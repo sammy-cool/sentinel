@@ -1,0 +1,352 @@
+'use client';
+
+import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
+import {
+  Project,
+  MetricPoint,
+  LogEntry,
+  TraceSpan,
+  ErrorEvent,
+  Incident,
+  AlertRule,
+  SyntheticProbe,
+  WebVitalMetric,
+  ApiEndpointMetric,
+  DatabaseMetric,
+  ServerFleetNode,
+  TeamMember,
+  ActiveTab,
+  TimeRange,
+} from '@/types';
+import {
+  INITIAL_PROJECTS,
+  INITIAL_METRICS,
+  INITIAL_LOGS,
+  INITIAL_TRACE,
+  INITIAL_ERRORS,
+  INITIAL_INCIDENTS,
+  INITIAL_ALERT_RULES,
+  INITIAL_PROBES,
+  INITIAL_WEB_VITALS,
+  INITIAL_API_ENDPOINTS,
+  INITIAL_DATABASE,
+  INITIAL_SERVERS,
+  INITIAL_TEAM,
+} from './mockData';
+
+export type Toast = {
+  id: string;
+  type: 'success' | 'info' | 'warning' | 'error';
+  title: string;
+  message?: string;
+};
+
+interface TelemetryContextType {
+  activeTab: ActiveTab;
+  setActiveTab: (tab: ActiveTab) => void;
+  selectedProjectId: string;
+  setSelectedProjectId: (id: string) => void;
+  timeRange: TimeRange;
+  setTimeRange: (range: TimeRange) => void;
+  isLive: boolean;
+  setIsLive: (live: boolean) => void;
+  searchQuery: string;
+  setSearchQuery: (query: string) => void;
+  commandPaletteOpen: boolean;
+  setCommandPaletteOpen: (open: boolean) => void;
+  onboardingOpen: boolean;
+  setOnboardingOpen: (open: boolean) => void;
+
+  // Data
+  projects: Project[];
+  metrics: MetricPoint[];
+  logs: LogEntry[];
+  trace: TraceSpan;
+  errors: ErrorEvent[];
+  incidents: Incident[];
+  alertRules: AlertRule[];
+  probes: SyntheticProbe[];
+  webVitals: WebVitalMetric[];
+  apiEndpoints: ApiEndpointMetric[];
+  database: DatabaseMetric;
+  servers: ServerFleetNode[];
+  team: TeamMember[];
+  toasts: Toast[];
+
+  // Actions
+  addToast: (toast: Omit<Toast, 'id'>) => void;
+  removeToast: (id: string) => void;
+  createProject: (name: string, platform: Project['platform'], environment: Project['environment']) => Project;
+  resolveIncident: (id: string) => void;
+  acknowledgeIncident: (id: string) => void;
+  toggleAlertRule: (id: string) => void;
+  ingestCustomTelemetry: (payload: { type: string; service: string; message: string; level: LogEntry['level'] }) => void;
+  triggerSimulatedAnomaly: () => void;
+}
+
+const TelemetryContext = createContext<TelemetryContextType | undefined>(undefined);
+
+export function TelemetryProvider({ children }: { children: ReactNode }) {
+  const [activeTab, setActiveTab] = useState<ActiveTab>('overview');
+  const [selectedProjectId, setSelectedProjectId] = useState<string>('all');
+  const [timeRange, setTimeRange] = useState<TimeRange>('24h');
+  const [isLive, setIsLive] = useState<boolean>(true);
+  const [searchQuery, setSearchQuery] = useState<string>('');
+  const [commandPaletteOpen, setCommandPaletteOpen] = useState<boolean>(false);
+  const [onboardingOpen, setOnboardingOpen] = useState<boolean>(false);
+
+  const [projects, setProjects] = useState<Project[]>(INITIAL_PROJECTS);
+  const [metrics, setMetrics] = useState<MetricPoint[]>(INITIAL_METRICS);
+  const [logs, setLogs] = useState<LogEntry[]>(INITIAL_LOGS);
+  const [trace] = useState<TraceSpan>(INITIAL_TRACE);
+  const [errors, setErrors] = useState<ErrorEvent[]>(INITIAL_ERRORS);
+  const [incidents, setIncidents] = useState<Incident[]>(INITIAL_INCIDENTS);
+  const [alertRules, setAlertRules] = useState<AlertRule[]>(INITIAL_ALERT_RULES);
+  const [probes] = useState<SyntheticProbe[]>(INITIAL_PROBES);
+  const [webVitals] = useState<WebVitalMetric[]>(INITIAL_WEB_VITALS);
+  const [apiEndpoints] = useState<ApiEndpointMetric[]>(INITIAL_API_ENDPOINTS);
+  const [database, setDatabase] = useState<DatabaseMetric>(INITIAL_DATABASE);
+  const [servers, setServers] = useState<ServerFleetNode[]>(INITIAL_SERVERS);
+  const [team, setTeam] = useState<TeamMember[]>(INITIAL_TEAM);
+  const [toasts, setToasts] = useState<Toast[]>([]);
+
+  const addToast = (toast: Omit<Toast, 'id'>) => {
+    const id = `toast-${Date.now()}-${Math.random()}`;
+    setToasts((prev) => [...prev, { ...toast, id }]);
+    setTimeout(() => {
+      setToasts((prev) => prev.filter((t) => t.id !== id));
+    }, 4500);
+  };
+
+  const removeToast = (id: string) => {
+    setToasts((prev) => prev.filter((t) => t.id !== id));
+  };
+
+  const createProject = (
+    name: string,
+    platform: Project['platform'],
+    environment: Project['environment']
+  ): Project => {
+    const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
+    const newProj: Project = {
+      id: `proj-${Date.now()}`,
+      name,
+      slug,
+      platform,
+      environment,
+      status: 'healthy',
+      uptime: 100.0,
+      requestRate: 12,
+      p95Latency: 48,
+      errorRate: 0.0,
+      ingestionKey: `snt_${environment}_${Math.random().toString(36).substring(2, 12)}`,
+      domain: `${slug}.internal`,
+      lastActive: 'Just registered',
+    };
+    setProjects((prev) => [newProj, ...prev]);
+    addToast({
+      type: 'success',
+      title: 'Project Created',
+      message: `${name} is ready. Use key: ${newProj.ingestionKey.substring(0, 16)}...`,
+    });
+    return newProj;
+  };
+
+  const resolveIncident = (id: string) => {
+    setIncidents((prev) =>
+      prev.map((inc) => (inc.id === id ? { ...inc, status: 'resolved' } : inc))
+    );
+    addToast({
+      type: 'info',
+      title: 'Incident Resolved',
+      message: 'Resolution timestamp and RCA recorded in audit log.',
+    });
+  };
+
+  const acknowledgeIncident = (id: string) => {
+    setIncidents((prev) =>
+      prev.map((inc) => (inc.id === id ? { ...inc, status: 'acknowledged' } : inc))
+    );
+    addToast({
+      type: 'info',
+      title: 'Incident Acknowledged',
+      message: 'Responder assigned. Escalation timer stopped.',
+    });
+  };
+
+  const toggleAlertRule = (id: string) => {
+    setAlertRules((prev) =>
+      prev.map((rule) => {
+        if (rule.id === id) {
+          const next = !rule.enabled;
+          addToast({
+            type: next ? 'success' : 'info',
+            title: next ? 'Alert Rule Enabled' : 'Alert Rule Paused',
+            message: rule.name,
+          });
+          return { ...rule, enabled: next };
+        }
+        return rule;
+      })
+    );
+  };
+
+  const ingestCustomTelemetry = (payload: {
+    type: string;
+    service: string;
+    message: string;
+    level: LogEntry['level'];
+  }) => {
+    const newLog: LogEntry = {
+      id: `log-${Date.now()}`,
+      timestamp: new Date().toISOString().substring(11, 23),
+      level: payload.level,
+      service: payload.service,
+      message: payload.message,
+      traceId: `tr_${Math.random().toString(36).substring(2, 14)}`,
+      attributes: {
+        custom_ingest: true,
+        type: payload.type,
+      },
+    };
+    setLogs((prev) => [newLog, ...prev.slice(0, 49)]);
+
+    if (payload.level === 'ERROR') {
+      const newErr: ErrorEvent = {
+        id: `err-${Date.now()}`,
+        type: payload.type || 'CustomIngestionError',
+        message: payload.message,
+        stackTrace: `Error: ${payload.message}\n    at TelemetryClient.dispatch (sdk/browser.js:42:11)`,
+        file: 'src/custom/handler.ts',
+        line: 12,
+        col: 8,
+        service: payload.service,
+        occurrences: 1,
+        affectedUsers: 1,
+        firstSeen: 'Just now',
+        lastSeen: 'Just now',
+        status: 'open',
+        environment: 'production',
+      };
+      setErrors((prev) => [newErr, ...prev]);
+    }
+
+    addToast({
+      type: 'success',
+      title: 'Telemetry Event Ingested',
+      message: `Received 1 ${payload.level} event from ${payload.service}`,
+    });
+  };
+
+  const triggerSimulatedAnomaly = () => {
+    addToast({
+      type: 'warning',
+      title: 'Simulated Anomaly Triggered',
+      message: 'Sudden 340% latency spike injected into Core API Gateway.',
+    });
+    // Add anomaly log
+    ingestCustomTelemetry({
+      type: 'LatencySurge',
+      service: 'core-api-gateway',
+      message: 'Synthetic load generator detected p95 latency exceeded 320ms threshold',
+      level: 'WARN',
+    });
+    // Update server metric
+    setServers((prev) =>
+      prev.map((s) => (s.id === 'node-api-01' ? { ...s, cpuPercent: 88, eventLoopLagMs: 14.2 } : s))
+    );
+  };
+
+  // Keyboard shortcut listener for Command Palette (Cmd+K / Ctrl+K)
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key === 'k') {
+        e.preventDefault();
+        setCommandPaletteOpen((prev) => !prev);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, []);
+
+  // Live telemetry pulse simulation (every 4 seconds when isLive is true)
+  useEffect(() => {
+    if (!isLive) return;
+
+    const interval = setInterval(() => {
+      // subtly fluctuate last metric point requests and latency
+      setMetrics((prev) => {
+        const last = prev[prev.length - 1];
+        if (!last) return prev;
+        const jitter = (Math.random() - 0.5) * 40;
+        const newReq = Math.max(1200, Math.round(last.requests + jitter));
+        const newLat = Math.max(120, Math.round(last.latency + (Math.random() - 0.5) * 6));
+        return [...prev.slice(0, prev.length - 1), { ...last, requests: newReq, latency: newLat }];
+      });
+
+      // subtly fluctuate database active connections
+      setDatabase((prev) => ({
+        ...prev,
+        activeConnections: Math.min(
+          prev.maxConnections,
+          Math.max(12, prev.activeConnections + (Math.random() > 0.5 ? 1 : -1))
+        ),
+      }));
+    }, 4000);
+
+    return () => clearInterval(interval);
+  }, [isLive]);
+
+  return (
+    <TelemetryContext.Provider
+      value={{
+        activeTab,
+        setActiveTab,
+        selectedProjectId,
+        setSelectedProjectId,
+        timeRange,
+        setTimeRange,
+        isLive,
+        setIsLive,
+        searchQuery,
+        setSearchQuery,
+        commandPaletteOpen,
+        setCommandPaletteOpen,
+        onboardingOpen,
+        setOnboardingOpen,
+        projects,
+        metrics,
+        logs,
+        trace,
+        errors,
+        incidents,
+        alertRules,
+        probes,
+        webVitals,
+        apiEndpoints,
+        database,
+        servers,
+        team,
+        toasts,
+        addToast,
+        removeToast,
+        createProject,
+        resolveIncident,
+        acknowledgeIncident,
+        toggleAlertRule,
+        ingestCustomTelemetry,
+        triggerSimulatedAnomaly,
+      }}
+    >
+      {children}
+    </TelemetryContext.Provider>
+  );
+}
+
+export function useTelemetry() {
+  const context = useContext(TelemetryContext);
+  if (!context) {
+    throw new Error('useTelemetry must be used within a TelemetryProvider');
+  }
+  return context;
+}

@@ -1,0 +1,212 @@
+'use client';
+
+import React, { useState } from 'react';
+import { useTelemetry } from '@/lib/telemetryContext';
+import {
+  Settings,
+  ShieldCheck,
+  Lock,
+  Save,
+  CheckCircle2,
+  AlertTriangle,
+  Clock,
+  Layers,
+} from 'lucide-react';
+
+export function SettingsView() {
+  const { addToast } = useTelemetry();
+
+  const [maskInputs, setMaskInputs] = useState(true);
+  const [redactHeaders, setRedactHeaders] = useState(true);
+  const [anonymizeIps, setAnonymizeIps] = useState(true);
+  const [retentionMetrics, setRetentionMetrics] = useState('30');
+  const [retentionLogs, setRetentionLogs] = useState('14');
+  const [retentionTraces, setRetentionTraces] = useState('7');
+  const [allowedDomains, setAllowedDomains] = useState('store.acme.co\napp.acme.co\nauth.acme.co');
+
+  const handleSave = () => {
+    addToast({
+      type: 'success',
+      title: 'Privacy & Retention Rules Saved',
+      message: 'Ingestion gateways synchronized with zero downtime.',
+    });
+  };
+
+  return (
+    <div className="space-y-6 animate-fadeIn pb-12">
+      {/* Header */}
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-4 border-b border-border">
+        <div>
+          <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-forest-700">
+            <Lock className="w-3.5 h-3.5" />
+            <span>Telemetry Governance & Data Protection</span>
+          </div>
+          <h1 className="font-display text-2xl sm:text-3xl text-ink-900 font-bold mt-1">
+            Privacy & Retention Settings
+          </h1>
+          <p className="text-xs sm:text-sm text-ink-600 mt-1 max-w-2xl leading-relaxed">
+            Configure PII sanitization pipelines, domain origin allowlists for client SDKs, and ClickHouse time-to-live (TTL) retention schedules.
+          </p>
+        </div>
+
+        <button
+          onClick={handleSave}
+          className="flex items-center gap-1.5 px-4 py-2 rounded-lg bg-forest-800 text-white text-xs font-semibold hover:bg-forest-900 transition-colors shadow-2xs self-start md:self-auto"
+        >
+          <Save className="w-3.5 h-3.5" />
+          <span>Save Settings</span>
+        </button>
+      </div>
+
+      {/* PII Scrubbing Controls */}
+      <div className="p-6 bg-white rounded-xl border border-border shadow-soft space-y-4">
+        <div className="pb-3 border-b border-border">
+          <h3 className="font-display text-base font-semibold text-ink-900">
+            Client-Side PII Scrubbing Rules
+          </h3>
+          <p className="text-xs text-ink-500">
+            Rules executed locally inside the customer&apos;s browser or Node.js runtime before any payload is dispatched over the wire.
+          </p>
+        </div>
+
+        <div className="space-y-3">
+          <label className="flex items-start justify-between p-3 rounded-lg border border-border-subtle bg-paper-50 hover:bg-paper-100 transition-colors cursor-pointer">
+            <div>
+              <div className="text-xs font-bold text-ink-900">
+                Mask HTML Input & Textarea Values
+              </div>
+              <div className="text-[11px] text-ink-500 mt-0.5">
+                Automatically masks credit card numbers, passwords, emails, and form values with asterisks.
+              </div>
+            </div>
+            <input
+              type="checkbox"
+              checked={maskInputs}
+              onChange={(e) => setMaskInputs(e.target.checked)}
+              className="mt-1 w-4 h-4 text-forest-800 rounded focus:ring-forest-600"
+            />
+          </label>
+
+          <label className="flex items-start justify-between p-3 rounded-lg border border-border-subtle bg-paper-50 hover:bg-paper-100 transition-colors cursor-pointer">
+            <div>
+              <div className="text-xs font-bold text-ink-900">
+                Redact Sensitive HTTP Headers & Tokens
+              </div>
+              <div className="text-[11px] text-ink-500 mt-0.5">
+                Strips <code>Authorization</code>, <code>Cookie</code>, <code>Set-Cookie</code>, and <code>X-API-Key</code> headers from all spans.
+              </div>
+            </div>
+            <input
+              type="checkbox"
+              checked={redactHeaders}
+              onChange={(e) => setRedactHeaders(e.target.checked)}
+              className="mt-1 w-4 h-4 text-forest-800 rounded focus:ring-forest-600"
+            />
+          </label>
+
+          <label className="flex items-start justify-between p-3 rounded-lg border border-border-subtle bg-paper-50 hover:bg-paper-100 transition-colors cursor-pointer">
+            <div>
+              <div className="text-xs font-bold text-ink-900">
+                Anonymize Client IP Addresses
+              </div>
+              <div className="text-[11px] text-ink-500 mt-0.5">
+                Truncates the last octet of IPv4 addresses and retains only geo-country and city resolution.
+              </div>
+            </div>
+            <input
+              type="checkbox"
+              checked={anonymizeIps}
+              onChange={(e) => setAnonymizeIps(e.target.checked)}
+              className="mt-1 w-4 h-4 text-forest-800 rounded focus:ring-forest-600"
+            />
+          </label>
+        </div>
+      </div>
+
+      {/* Data Retention Policies */}
+      <div className="p-6 bg-white rounded-xl border border-border shadow-soft space-y-4">
+        <div className="pb-3 border-b border-border">
+          <h3 className="font-display text-base font-semibold text-ink-900">
+            ClickHouse Telemetry TTL & Retention Tiers
+          </h3>
+          <p className="text-xs text-ink-500">
+            Define automated retention periods after which older raw events are pruned to manage storage budgets.
+          </p>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div className="p-4 bg-paper-50 rounded-lg border border-border-subtle">
+            <label className="block text-xs font-bold text-ink-900 mb-1">
+              Raw Metrics Retention
+            </label>
+            <select
+              value={retentionMetrics}
+              onChange={(e) => setRetentionMetrics(e.target.value)}
+              className="w-full px-3 py-2 rounded-lg border border-border bg-white text-xs font-mono text-ink-800"
+            >
+              <option value="14">14 days</option>
+              <option value="30">30 days (Recommended)</option>
+              <option value="60">60 days</option>
+              <option value="90">90 days (Enterprise)</option>
+            </select>
+            <span className="text-[10px] text-ink-400 mt-1 block">
+              Rollups preserved for 13 months
+            </span>
+          </div>
+
+          <div className="p-4 bg-paper-50 rounded-lg border border-border-subtle">
+            <label className="block text-xs font-bold text-ink-900 mb-1">
+              Structured Logs Retention
+            </label>
+            <select
+              value={retentionLogs}
+              onChange={(e) => setRetentionLogs(e.target.value)}
+              className="w-full px-3 py-2 rounded-lg border border-border bg-white text-xs font-mono text-ink-800"
+            >
+              <option value="7">7 days</option>
+              <option value="14">14 days (Recommended)</option>
+              <option value="30">30 days</option>
+            </select>
+            <span className="text-[10px] text-ink-400 mt-1 block">
+              Full text search indexed
+            </span>
+          </div>
+
+          <div className="p-4 bg-paper-50 rounded-lg border border-border-subtle">
+            <label className="block text-xs font-bold text-ink-900 mb-1">
+              Trace Spans Retention
+            </label>
+            <select
+              value={retentionTraces}
+              onChange={(e) => setRetentionTraces(e.target.value)}
+              className="w-full px-3 py-2 rounded-lg border border-border bg-white text-xs font-mono text-ink-800"
+            >
+              <option value="3">3 days</option>
+              <option value="7">7 days (Standard)</option>
+              <option value="14">14 days (Extended)</option>
+            </select>
+            <span className="text-[10px] text-ink-400 mt-1 block">
+              Distributed waterfall spans
+            </span>
+          </div>
+        </div>
+      </div>
+
+      {/* Allowed Domain Whitelist */}
+      <div className="p-6 bg-white rounded-xl border border-border shadow-soft space-y-3">
+        <h3 className="font-display text-base font-semibold text-ink-900">
+          Client-Side SDK Origin Allowlist
+        </h3>
+        <p className="text-xs text-ink-500">
+          Only telemetry requests originating from these exact domains will be accepted by your public browser ingestion endpoint.
+        </p>
+        <textarea
+          rows={3}
+          value={allowedDomains}
+          onChange={(e) => setAllowedDomains(e.target.value)}
+          className="w-full p-3 rounded-lg border border-border font-mono text-xs text-ink-900 bg-paper-50 focus:outline-none focus:ring-2 focus:ring-forest-600"
+        />
+      </div>
+    </div>
+  );
+}

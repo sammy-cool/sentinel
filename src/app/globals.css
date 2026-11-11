@@ -1,0 +1,125 @@
+@import url('https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,300..700;1,6..72,300..700&family=Plus+Jakarta+Sans:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap');
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --background: #FAF9F5;
+  --foreground: #17201B;
+  --surface: #FFFFFF;
+  --surface-muted: #F4F3ED;
+  --surface-subtle: #FAF9F4;
+  --border-color: #DFE3DA;
+  --brand-forest: #103623;
+  --brand-forest-hover: #0C2B1C;
+  --brand-sage: #E9F0EB;
+  --brand-sage-text: #1B5637;
+  --brand-coral: #FFF3EA;
+  --brand-coral-text: #B83B14;
+}
+
+/* Ensure pure serene light aesthetic across all systems (ignoring OS dark mode override as required) */
+html {
+  background-color: #FAF9F5;
+  color: #17201B;
+  font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+body {
+  background-color: #FAF9F5;
+  color: #17201B;
+  margin: 0;
+  padding: 0;
+  min-height: 100vh;
+  overflow-x: hidden;
+}
+
+/* Editorial Serif Headings */
+.font-display {
+  font-family: 'Newsreader', Georgia, serif;
+}
+
+/* Tabular numbers for clean financial/metrics alignment */
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Custom serene scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: #D7DDD3;
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #BAC3B4;
+}
+
+/* Delicate text selection */
+::selection {
+  background: #D4E7DC;
+  color: #0C2719;
+}
+
+/* Subtle pulse skeleton */
+@keyframes shimmer {
+  0% {
+    background-position: -200% 0;
+  }
+  100% {
+    background-position: 200% 0;
+  }
+}
+
+.skeleton-shimmer {
+  background: linear-gradient(
+    90deg,
+    #F0EFE9 0%,
+    #F8F7F2 50%,
+    #F0EFE9 100%
+  );
+  background-size: 200% 100%;
+  animation: shimmer 1.8s infinite ease-in-out;
+}
+
+/* Quiet pulse for live monitoring status */
+@keyframes calm-pulse {
+  0%, 100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.65;
+    transform: scale(0.95);
+  }
+}
+
+.animate-calm-pulse {
+  animation: calm-pulse 3s infinite ease-in-out;
+}
+
+/* Micro border styling */
+.border-card {
+  border: 1px solid #E3E7DE;
+}
+
+.border-subtle {
+  border: 1px solid #EDEFEA;
+}
+
+/* Interactive card hover */
+.card-hover {
+  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.card-hover:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 4px 16px rgba(16, 54, 35, 0.05);
+}
