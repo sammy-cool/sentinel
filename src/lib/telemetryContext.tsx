@@ -269,11 +269,31 @@ export function TelemetryProvider({ children }: { children: ReactNode }) {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, []);
 
-  // Live telemetry pulse simulation (every 4 seconds when isLive is true)
+  // Live telemetry pulse and server sync (every 3 seconds when isLive is true)
   useEffect(() => {
     if (!isLive) return;
 
+    // Fetch newly ingested server events from real API
+    const syncServerEvents = async () => {
+      try {
+        const res = await fetch('/api/v1/telemetry/stream?limit=25');
+        if (res.ok) {
+          const json = await res.json();
+          if (json.data && json.data.logs) {
+            setLogs(json.data.logs);
+          }
+          if (json.data && json.data.errors) {
+            setErrors(json.data.errors);
+          }
+        }
+      } catch (e) {
+        // Silent local fallback
+      }
+    };
+
     const interval = setInterval(() => {
+      syncServerEvents();
+
       // subtly fluctuate last metric point requests and latency
       setMetrics((prev) => {
         const last = prev[prev.length - 1];
@@ -292,7 +312,7 @@ export function TelemetryProvider({ children }: { children: ReactNode }) {
           Math.max(12, prev.activeConnections + (Math.random() > 0.5 ? 1 : -1))
         ),
       }));
-    }, 4000);
+    }, 3000);
 
     return () => clearInterval(interval);
   }, [isLive]);
