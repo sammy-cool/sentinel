@@ -24,6 +24,7 @@ export async function POST(req: NextRequest) {
 
     // Record error in store
     const errorEvent = serverStore.addError({
+      projectId,
       type,
       message: message || 'Unknown error occurred',
       stack,
@@ -35,6 +36,7 @@ export async function POST(req: NextRequest) {
 
     // Also record structured error log entry
     serverStore.addLog({
+      projectId,
       level: 'ERROR',
       service,
       message: `${type}: ${message} at ${file}:${line}`,

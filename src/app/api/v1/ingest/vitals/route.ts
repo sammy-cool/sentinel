@@ -22,9 +22,10 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    serverStore.updateWebVital(name, Number(value));
+    serverStore.recordVital(projectId, name, Number(value), service);
 
     serverStore.addLog({
+      projectId,
       level: 'INFO',
       service,
       message: `Web Vital measured: ${name} = ${value}`,

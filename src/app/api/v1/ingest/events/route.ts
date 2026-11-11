@@ -24,6 +24,7 @@ export async function POST(req: NextRequest) {
     }
 
     const logEntry = serverStore.addLog({
+      projectId,
       level: (level.toUpperCase() as any) || 'INFO',
       service: service || 'external-app',
       message: message || `Custom event: ${event || 'unnamed'}`,

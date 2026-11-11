@@ -4,15 +4,22 @@ import { serverStore } from '@/lib/serverStore';
 export async function GET(req: NextRequest) {
   const { searchParams } = new URL(req.url);
   const limit = parseInt(searchParams.get('limit') || '50', 10);
+  const projectId = searchParams.get('projectId') || undefined;
+
+  const logs = serverStore.getLogs(limit, projectId);
+  const errors = serverStore.getErrors(projectId);
+  const stats = serverStore.getStats();
+  const servers = serverStore.getServerNodes();
 
   return NextResponse.json(
     {
       success: true,
       data: {
-        logs: serverStore.logs.slice(0, limit),
-        errors: serverStore.errors,
-        webVitals: serverStore.webVitals,
-        totalEvents: serverStore.recentEventCount,
+        logs,
+        errors,
+        servers,
+        totalEvents: stats.totalLogs,
+        openErrorsCount: stats.totalErrors,
       },
     },
     {

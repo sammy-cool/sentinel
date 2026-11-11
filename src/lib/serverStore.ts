@@ -1,15 +1,8 @@
-import { LogEntry, ErrorEvent, WebVitalMetric, Project } from '@/types';
-import { INITIAL_PROJECTS, INITIAL_LOGS, INITIAL_ERRORS, INITIAL_WEB_VITALS } from './mockData';
+import db from './db';
+import { LogEntry, ErrorEvent, WebVitalMetric, Project, ServerFleetNode } from '@/types';
 
-// Persistent in-memory + session storage singleton for Sentinel Server
 class TelemetryStore {
   private static instance: TelemetryStore;
-
-  public projects: Project[] = [...INITIAL_PROJECTS];
-  public logs: LogEntry[] = [...INITIAL_LOGS];
-  public errors: ErrorEvent[] = [...INITIAL_ERRORS];
-  public webVitals: WebVitalMetric[] = [...INITIAL_WEB_VITALS];
-  public recentEventCount: number = 1482900;
 
   private constructor() {}
 
@@ -20,40 +13,99 @@ class TelemetryStore {
     return TelemetryStore.instance;
   }
 
-  // Validate Project Ingestion Key
+  // Validate Project Key from Database
   public validateKey(projectId: string, key?: string | null): boolean {
     if (!key) return false;
-    const proj = this.projects.find((p) => p.id === projectId);
-    if (!proj) return false;
-    // Strip "Bearer " if present
     const cleanKey = key.replace(/^Bearer\s+/i, '').trim();
-    return proj.ingestionKey === cleanKey;
+    const row = db.prepare('SELECT id FROM projects WHERE id = ? AND ingestion_key = ?').get(projectId, cleanKey);
+    return !!row;
   }
 
-  // Add Log / Event with PII sanitization
-  public addLog(log: Omit<LogEntry, 'id' | 'timestamp'> & { timestamp?: string }): LogEntry {
+  // Get Projects
+  public getProjects(): Project[] {
+    const rows = db.prepare('SELECT * FROM projects ORDER BY created_at DESC').all() as any[];
+    return rows.map((r) => ({
+      id: r.id,
+      name: r.name,
+      slug: r.slug,
+      platform: r.platform,
+      environment: r.environment,
+      status: r.status,
+      uptime: r.uptime,
+      requestRate: 840,
+      p95Latency: 142,
+      errorRate: 0.04,
+      ingestionKey: r.ingestion_key,
+      domain: r.domain,
+      lastActive: 'Just now',
+    }));
+  }
+
+  // Insert Log Entry
+  public addLog(log: {
+    projectId: string;
+    level: string;
+    service: string;
+    message: string;
+    traceId?: string;
+    spanId?: string;
+    attributes?: Record<string, any>;
+  }): LogEntry {
+    const id = `log-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`;
+    const timestamp = new Date().toISOString().substring(11, 23);
     const sanitizedMsg = this.sanitizePii(log.message);
-    const newEntry: LogEntry = {
-      id: `log-live-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
-      timestamp: log.timestamp || new Date().toISOString().substring(11, 23),
-      level: log.level,
+
+    db.prepare(`
+      INSERT INTO telemetry_logs (id, project_id, timestamp, level, service, message, trace_id, span_id, attributes_json)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(
+      id,
+      log.projectId,
+      timestamp,
+      log.level.toUpperCase(),
+      log.service,
+      sanitizedMsg,
+      log.traceId || null,
+      log.spanId || null,
+      JSON.stringify(log.attributes || {})
+    );
+
+    return {
+      id,
+      timestamp,
+      level: log.level as any,
       service: log.service,
       message: sanitizedMsg,
-      traceId: log.traceId || `tr_${Math.random().toString(36).substring(2, 12)}`,
+      traceId: log.traceId,
       spanId: log.spanId,
       attributes: log.attributes || {},
     };
-
-    this.logs.unshift(newEntry);
-    if (this.logs.length > 200) {
-      this.logs.pop();
-    }
-    this.recentEventCount += 1;
-    return newEntry;
   }
 
-  // Add Error Event with deduplication / fingerprint grouping
+  // Query Recent Logs
+  public getLogs(limit = 100, projectId?: string): LogEntry[] {
+    let rows: any[];
+    if (projectId && projectId !== 'all') {
+      rows = db.prepare('SELECT * FROM telemetry_logs WHERE project_id = ? ORDER BY created_at DESC LIMIT ?').all(projectId, limit);
+    } else {
+      rows = db.prepare('SELECT * FROM telemetry_logs ORDER BY created_at DESC LIMIT ?').all(limit);
+    }
+
+    return rows.map((r) => ({
+      id: r.id,
+      timestamp: r.timestamp,
+      level: r.level as any,
+      service: r.service,
+      message: r.message,
+      traceId: r.trace_id,
+      spanId: r.span_id,
+      attributes: r.attributes_json ? JSON.parse(r.attributes_json) : {},
+    }));
+  }
+
+  // Insert or Increment Error
   public addError(err: {
+    projectId: string;
     type: string;
     message: string;
     stack?: string;
@@ -61,25 +113,61 @@ class TelemetryStore {
     line?: number;
     col?: number;
     service: string;
-    environment?: 'production' | 'staging' | 'development';
+    environment?: string;
   }): ErrorEvent {
-    const existing = this.errors.find(
-      (e) => e.type === err.type && e.service === err.service
-    );
+    const existing = db.prepare(`
+      SELECT * FROM telemetry_errors WHERE project_id = ? AND type = ? AND service = ?
+    `).get(err.projectId, err.type, err.service) as any;
 
     if (existing) {
-      existing.occurrences += 1;
-      existing.affectedUsers += 1;
-      existing.lastSeen = 'Just now';
-      existing.status = 'open';
-      return existing;
+      db.prepare(`
+        UPDATE telemetry_errors 
+        SET occurrences = occurrences + 1, last_seen = 'Just now', status = 'open'
+        WHERE id = ?
+      `).run(existing.id);
+
+      return {
+        id: existing.id,
+        type: existing.type,
+        message: existing.message,
+        stackTrace: existing.stack || '',
+        file: existing.file,
+        line: existing.line,
+        col: existing.col,
+        service: existing.service,
+        occurrences: existing.occurrences + 1,
+        affectedUsers: existing.affected_users,
+        firstSeen: existing.first_seen,
+        lastSeen: 'Just now',
+        status: 'open',
+        environment: existing.environment as any,
+      };
     }
 
-    const newError: ErrorEvent = {
-      id: `err-${Date.now()}`,
+    const id = `err-${Date.now()}`;
+    const sanitizedMsg = this.sanitizePii(err.message);
+
+    db.prepare(`
+      INSERT INTO telemetry_errors (id, project_id, type, message, stack, file, line, col, service, occurrences, affected_users, first_seen, last_seen, status, environment)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 1, 'Just now', 'Just now', 'open', ?)
+    `).run(
+      id,
+      err.projectId,
+      err.type,
+      sanitizedMsg,
+      err.stack || '',
+      err.file || 'unknown.js',
+      err.line || 1,
+      err.col || 1,
+      err.service,
+      err.environment || 'production'
+    );
+
+    return {
+      id,
       type: err.type,
-      message: this.sanitizePii(err.message),
-      stackTrace: err.stack || `Error: ${err.message}\n    at ${err.file || 'script.js'}:${err.line || 1}`,
+      message: sanitizedMsg,
+      stackTrace: err.stack || '',
       file: err.file || 'unknown.js',
       line: err.line || 1,
       col: err.col || 1,
@@ -89,34 +177,133 @@ class TelemetryStore {
       firstSeen: 'Just now',
       lastSeen: 'Just now',
       status: 'open',
-      environment: err.environment || 'production',
+      environment: (err.environment as any) || 'production',
     };
-
-    this.errors.unshift(newError);
-    return newError;
   }
 
-  // Record Web Vital
-  public updateWebVital(name: WebVitalMetric['name'], value: number) {
-    const vital = this.webVitals.find((v) => v.name === name);
-    if (vital) {
-      vital.value = Number(value.toFixed(2));
-      // Calibrate status
-      if (name === 'LCP') vital.status = value <= 2.5 ? 'good' : value <= 4.0 ? 'needs-improvement' : 'poor';
-      if (name === 'INP') vital.status = value <= 200 ? 'good' : value <= 500 ? 'needs-improvement' : 'poor';
-      if (name === 'CLS') vital.status = value <= 0.1 ? 'good' : value <= 0.25 ? 'needs-improvement' : 'poor';
+  // Get Errors
+  public getErrors(projectId?: string): ErrorEvent[] {
+    let rows: any[];
+    if (projectId && projectId !== 'all') {
+      rows = db.prepare('SELECT * FROM telemetry_errors WHERE project_id = ? ORDER BY last_seen DESC').all(projectId);
+    } else {
+      rows = db.prepare('SELECT * FROM telemetry_errors ORDER BY last_seen DESC').all();
     }
+
+    return rows.map((r) => ({
+      id: r.id,
+      type: r.type,
+      message: r.message,
+      stackTrace: r.stack || '',
+      file: r.file,
+      line: r.line,
+      col: r.col,
+      service: r.service,
+      occurrences: r.occurrences,
+      affectedUsers: r.affected_users,
+      firstSeen: r.first_seen,
+      lastSeen: r.last_seen,
+      status: r.status as any,
+      environment: r.environment as any,
+    }));
   }
 
-  // Basic PII Sanitization
+  // Record / Update Web Vital
+  public recordVital(projectId: string, name: string, value: number, service: string) {
+    const status =
+      name === 'LCP'
+        ? value <= 2.5 ? 'good' : value <= 4.0 ? 'needs-improvement' : 'poor'
+        : name === 'INP'
+        ? value <= 200 ? 'good' : value <= 500 ? 'needs-improvement' : 'poor'
+        : value <= 0.1 ? 'good' : 'poor';
+
+    const id = `vit-${Date.now()}`;
+    db.prepare(`
+      INSERT INTO telemetry_vitals (id, project_id, name, value, status, service)
+      VALUES (?, ?, ?, ?, ?, ?)
+    `).run(id, projectId, name, value, status, service);
+  }
+
+  // Record Server Node Heartbeat Telemetry
+  public recordServerNode(node: {
+    id: string;
+    projectId: string;
+    name: string;
+    role: string;
+    cpuPercent: number;
+    ramPercent: number;
+    heapUsedMb: number;
+    heapTotalMb: number;
+    eventLoopLagMs: number;
+    diskUsagePercent: number;
+    networkThroughputMb: number;
+    uptimeHours: number;
+    status: string;
+  }) {
+    db.prepare(`
+      INSERT INTO server_nodes (id, project_id, name, role, cpu_percent, ram_percent, heap_used_mb, heap_total_mb, event_loop_lag_ms, disk_usage_percent, network_throughput_mb, uptime_hours, status, last_heartbeat)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+      ON CONFLICT(id) DO UPDATE SET
+        cpu_percent = excluded.cpu_percent,
+        ram_percent = excluded.ram_percent,
+        heap_used_mb = excluded.heap_used_mb,
+        heap_total_mb = excluded.heap_total_mb,
+        event_loop_lag_ms = excluded.event_loop_lag_ms,
+        network_throughput_mb = excluded.network_throughput_mb,
+        uptime_hours = excluded.uptime_hours,
+        status = excluded.status,
+        last_heartbeat = CURRENT_TIMESTAMP
+    `).run(
+      node.id,
+      node.projectId,
+      node.name,
+      node.role,
+      node.cpuPercent,
+      node.ramPercent,
+      node.heapUsedMb,
+      node.heapTotalMb,
+      node.eventLoopLagMs,
+      node.diskUsagePercent,
+      node.networkThroughputMb,
+      node.uptimeHours,
+      node.status
+    );
+  }
+
+  // Get Server Nodes
+  public getServerNodes(): ServerFleetNode[] {
+    const rows = db.prepare('SELECT * FROM server_nodes ORDER BY name ASC').all() as any[];
+    return rows.map((r) => ({
+      id: r.id,
+      name: r.name,
+      role: r.role,
+      cpuPercent: r.cpu_percent,
+      ramPercent: r.ram_percent,
+      heapUsedMb: r.heap_used_mb,
+      heapTotalMb: r.heap_total_mb,
+      eventLoopLagMs: r.event_loop_lag_ms,
+      diskUsagePercent: r.disk_usage_percent,
+      networkThroughputMb: r.network_throughput_mb,
+      uptimeHours: r.uptime_hours,
+      status: r.status as any,
+    }));
+  }
+
+  // Get Aggregated Stats
+  public getStats() {
+    const totalLogs = db.prepare('SELECT COUNT(*) as count FROM telemetry_logs').get() as { count: number };
+    const totalErrors = db.prepare('SELECT COUNT(*) as count FROM telemetry_errors WHERE status = "open"').get() as { count: number };
+    return {
+      totalLogs: totalLogs.count,
+      totalErrors: totalErrors.count,
+    };
+  }
+
   private sanitizePii(text: string): string {
     if (!text) return '';
     return text
-      // Redact emails
       .replace(/[a-zA-Z0-9_.+-]+@[a-zA-Z0-9-]+\.[a-zA-Z0-9-.]+/g, '[REDACTED_EMAIL]')
-      // Redact credit card numbers
       .replace(/\b(?:\d{4}[ -]?){3}\d{4}\b/g, '[REDACTED_CC]')
-      // Redact bearer tokens
       .replace(/Bearer\s+[A-Za-z0-9-_=]+/gi, 'Bearer [REDACTED_TOKEN]');
   }
 }
