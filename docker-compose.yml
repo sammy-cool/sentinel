@@ -1,0 +1,85 @@
+version: '3.8'
+
+services:
+  # Sentinel Web Application & Ingestion API
+  sentinel-web:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: sentinel-web
+    restart: unless-stopped
+    ports:
+      - '3000:3000'
+    environment:
+      - NODE_ENV=production
+      - PORT=3000
+      - DATABASE_URL=postgresql://sentinel_user:sentinel_secret@postgres:5432/sentinel_db
+      - REDIS_URL=redis://redis:6379
+      - CLICKHOUSE_URL=http://clickhouse:8123
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - sentinel-network
+
+  # Relational Store (Organizations, Users, Projects, Alert Rules)
+  postgres:
+    image: postgres:16-alpine
+    container_name: sentinel-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: sentinel_user
+      POSTGRES_PASSWORD: sentinel_secret
+      POSTGRES_DB: sentinel_db
+    ports:
+      - '5432:5432'
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U sentinel_user -d sentinel_db']
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    networks:
+      - sentinel-network
+
+  # Low Latency In-Memory Cache & Rate Limiting
+  redis:
+    image: redis:7-alpine
+    container_name: sentinel-redis
+    restart: unless-stopped
+    ports:
+      - '6379:6379'
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    networks:
+      - sentinel-network
+
+  # Analytical Telemetry Store (High-Volume Logs, Metrics, Spans)
+  clickhouse:
+    image: clickhouse/clickhouse-server:latest
+    container_name: sentinel-clickhouse
+    restart: unless-stopped
+    ports:
+      - '8123:8123'
+      - '9000:9000'
+    volumes:
+      - clickhouse_data:/var/lib/clickhouse
+    networks:
+      - sentinel-network
+
+volumes:
+  postgres_data:
+  redis_data:
+  clickhouse_data:
+
+networks:
+  sentinel-network:
+    driver: bridge

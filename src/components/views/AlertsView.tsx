@@ -14,22 +14,64 @@ import {
   Webhook,
   Clock,
   Sparkles,
+  X,
+  ExternalLink,
 } from 'lucide-react';
 
 export function AlertsView() {
   const { alertRules, toggleAlertRule, addToast } = useTelemetry();
-  const [testingChannel, setTestingChannel] = useState(false);
+  const [webhookModalOpen, setWebhookModalOpen] = useState(false);
+  const [webhookUrl, setWebhookUrl] = useState('');
+  const [webhookSeverity, setWebhookSeverity] = useState<'critical' | 'warning' | 'info'>('critical');
+  const [customMsg, setCustomMsg] = useState('High API Error Rate exceeded 2.0% threshold in payment-service.');
+  const [dispatching, setDispatching] = useState(false);
+  const [dispatchResult, setDispatchResult] = useState<{ success: boolean; status?: number; error?: string } | null>(null);
 
-  const handleTestAlert = () => {
-    setTestingChannel(true);
-    setTimeout(() => {
-      setTestingChannel(false);
-      addToast({
-        type: 'success',
-        title: 'Test Notification Delivered',
-        message: 'Payload verified across Slack (#alerts-prod) and Webhook endpoints.',
+  const handleDispatchLiveWebhook = async () => {
+    if (!webhookUrl.trim()) return;
+    setDispatching(true);
+    setDispatchResult(null);
+
+    try {
+      const res = await fetch('/api/v1/alerts/test-webhook', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          webhookUrl: webhookUrl.trim(),
+          severity: webhookSeverity,
+          title: '🚨 Sentinel Alert: High API Error Rate',
+          message: customMsg,
+          service: 'payment-service',
+          project: 'Core API Gateway',
+        }),
       });
-    }, 800);
+
+      const json = await res.json();
+      setDispatching(false);
+      setDispatchResult(json);
+
+      if (json.success) {
+        addToast({
+          type: 'success',
+          title: 'Webhook Delivered Successfully',
+          message: `Dispatched to endpoint with HTTP status ${json.data?.status || 200}`,
+        });
+      } else {
+        addToast({
+          type: 'error',
+          title: 'Webhook Delivery Failed',
+          message: json.error || 'Server rejected payload',
+        });
+      }
+    } catch (e: any) {
+      setDispatching(false);
+      setDispatchResult({ success: false, error: e.message });
+      addToast({
+        type: 'error',
+        title: 'Network Error',
+        message: e.message,
+      });
+    }
   };
 
   return (
@@ -51,12 +93,11 @@ export function AlertsView() {
 
         <div className="flex items-center gap-2">
           <button
-            onClick={handleTestAlert}
-            disabled={testingChannel}
+            onClick={() => setWebhookModalOpen(true)}
             className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-border bg-white text-ink-700 text-xs font-medium hover:bg-paper-100 transition-colors shadow-2xs"
           >
-            <Send className="w-3.5 h-3.5 text-forest-700" />
-            <span>{testingChannel ? 'Dispatching...' : 'Test Notification Channels'}</span>
+            <Webhook className="w-3.5 h-3.5 text-forest-700" />
+            <span>Configure Real Webhook (Discord / Slack)</span>
           </button>
         </div>
       </div>
@@ -165,6 +206,121 @@ export function AlertsView() {
           </table>
         </div>
       </div>
+
+      {/* Real Webhook Dispatch Modal */}
+      {webhookModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-ink-900/40 backdrop-blur-sm animate-fadeIn">
+          <div className="fixed inset-0" onClick={() => setWebhookModalOpen(false)} />
+          <div className="relative w-full max-w-lg bg-white rounded-2xl shadow-2xl border border-border p-6 z-10 space-y-4">
+            <div className="flex items-center justify-between pb-3 border-b border-border">
+              <div className="flex items-center gap-2">
+                <Webhook className="w-5 h-5 text-forest-700" />
+                <h3 className="font-display text-lg font-bold text-ink-900">
+                  Real Webhook Channel Dispatcher
+                </h3>
+              </div>
+              <button
+                onClick={() => setWebhookModalOpen(false)}
+                className="p-1 rounded text-ink-400 hover:text-ink-800"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <p className="text-xs text-ink-600 leading-relaxed">
+              Paste a real Discord or Slack incoming webhook URL below. Sentinel will format and deliver a live incident alert payload directly into your channel.
+            </p>
+
+            <div className="space-y-3">
+              <div>
+                <label className="block text-xs font-semibold text-ink-800 mb-1">
+                  Target Webhook URL
+                </label>
+                <input
+                  type="url"
+                  placeholder="https://discord.com/api/webhooks/... or https://hooks.slack.com/services/..."
+                  value={webhookUrl}
+                  onChange={(e) => setWebhookUrl(e.target.value)}
+                  className="w-full px-3.5 py-2.5 rounded-lg border border-border text-xs font-mono text-ink-900 focus:outline-none focus:ring-2 focus:ring-forest-600"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-ink-800 mb-1">
+                    Alert Severity
+                  </label>
+                  <select
+                    value={webhookSeverity}
+                    onChange={(e) => setWebhookSeverity(e.target.value as any)}
+                    className="w-full px-3 py-2 rounded-lg border border-border bg-paper-50 text-xs text-ink-800"
+                  >
+                    <option value="critical">Critical (P1)</option>
+                    <option value="warning">Warning (P2)</option>
+                    <option value="info">Informational (P3)</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-ink-800 mb-1">
+                    Service Context
+                  </label>
+                  <input
+                    type="text"
+                    value="payment-service"
+                    readOnly
+                    className="w-full px-3 py-2 rounded-lg border border-border bg-paper-100 text-xs font-mono text-ink-600"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-ink-800 mb-1">
+                  Alert Message
+                </label>
+                <input
+                  type="text"
+                  value={customMsg}
+                  onChange={(e) => setCustomMsg(e.target.value)}
+                  className="w-full px-3 py-2 rounded-lg border border-border text-xs text-ink-900"
+                />
+              </div>
+
+              {dispatchResult && (
+                <div
+                  className={`p-3 rounded-lg border text-xs font-mono leading-relaxed ${
+                    dispatchResult.success
+                      ? 'bg-forest-50 border-forest-200 text-forest-800'
+                      : 'bg-coral-50 border-coral-200 text-coral-800'
+                  }`}
+                >
+                  {dispatchResult.success ? (
+                    <div>✓ Webhook received HTTP {dispatchResult.status || 200} OK! Check your channel.</div>
+                  ) : (
+                    <div>✗ Dispatch failed: {dispatchResult.error}</div>
+                  )}
+                </div>
+              )}
+            </div>
+
+            <div className="pt-3 border-t border-border flex justify-end gap-2">
+              <button
+                onClick={() => setWebhookModalOpen(false)}
+                className="px-3 py-1.5 rounded-lg border border-border text-xs text-ink-600 hover:bg-paper-100"
+              >
+                Close
+              </button>
+              <button
+                onClick={handleDispatchLiveWebhook}
+                disabled={!webhookUrl.trim() || dispatching}
+                className="px-4 py-2 bg-forest-800 hover:bg-forest-900 text-white text-xs font-semibold rounded-lg transition-colors flex items-center gap-1.5 disabled:opacity-50"
+              >
+                <Send className="w-3.5 h-3.5" />
+                <span>{dispatching ? 'Sending...' : 'Send Live Test Alert'}</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
