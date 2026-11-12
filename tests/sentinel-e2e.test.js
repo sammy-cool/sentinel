@@ -703,4 +703,19 @@ describe('Sentinel Enterprise Platform Verification Suite', () => {
     assert.ok(json.paths['/api/v1/health'] !== undefined);
     assert.ok(json.paths['/api/v1/ingest/batch'] !== undefined);
   });
+
+  test('27. Custom Serene Green 404 Not Found Page Verification', async () => {
+    const res = await fetch(`${BASE_URL}/non-existent-cluster-probe-404`);
+    assert.equal(res.status, 404);
+    const html = await res.text();
+    assert.ok(html.includes('404 • Page Not Found'));
+    assert.ok(html.includes('Return to Sentinel Dashboard'));
+  });
+
+  test('28. Public Embed Telemetry Widget Route Verification', async () => {
+    const res = await fetch(`${BASE_URL}/embed/proj-1`);
+    assert.equal(res.status, 200);
+    const html = await res.text();
+    assert.ok(html.includes('Sentinel'));
+  });
 });
