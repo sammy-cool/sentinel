@@ -11,7 +11,10 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "typecheck": "tsc --noEmit",
-    "test": "npx tsx --test tests/sentinel-unit.test.ts && node --test tests/sentinel-e2e.test.js",
+    "test:unit": "node --import tsx --test tests/sentinel-unit.test.ts",
+    "test:ui": "node --import tsx --test tests/sentinel-ui.test.tsx",
+    "test:e2e": "node --test tests/sentinel-e2e.test.js",
+    "test": "npm run test:unit && npm run test:ui && npm run test:e2e",
     "check:all": "npm run format:check && npm run typecheck && npm run lint && npm test && npm run build"
   },
   "dependencies": {
@@ -26,15 +29,20 @@
     "tailwind-merge": "^3.7.0"
   },
   "devDependencies": {
+    "@testing-library/jest-dom": "^7.0.1",
+    "@testing-library/react": "^16.3.3",
+    "@types/jsdom": "^30.0.0",
     "@types/node": "^20",
     "@types/react": "^18",
     "@types/react-dom": "^18",
     "eslint": "^8",
     "eslint-config-next": "14.2.15",
     "eslint-plugin-sonarjs": "^4.2.2",
+    "jsdom": "^31.0.0",
     "postcss": "^8",
     "prettier": "^3.10.1",
     "tailwindcss": "^3.4.1",
+    "tsx": "^4.23.15",
     "typescript": "^5"
   }
 }

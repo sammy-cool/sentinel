@@ -33,8 +33,16 @@ jobs:
       - name: 'Pillar 3: SonarQube Clean Code Linter'
         run: npm run lint
 
-      - name: 'Pillar 4: Core Unit & Platform E2E Tests with Coverage'
-        run: npm test
+      - name: 'Pillar 4: Core Unit & React UI Component Tests'
+        run: |
+          npm run test:unit
+          npm run test:ui
 
       - name: 'Pillar 5: Production Build Compilation Gate'
         run: npm run build
+
+      - name: 'Pillar 6: Platform E2E & HTTP Integration Gate'
+        run: |
+          npm run start -- -p 3000 &
+          until curl -s http://localhost:3000/api/v1/health > /dev/null; do sleep 1; done
+          npm run test:e2e

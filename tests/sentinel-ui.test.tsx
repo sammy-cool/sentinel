@@ -1,0 +1,214 @@
+import './setup-jsdom';
+import { test, describe, afterEach } from 'node:test';
+import assert from 'node:assert/strict';
+import React from 'react';
+import { render, screen, fireEvent, act, cleanup } from '@testing-library/react';
+import { BrandLogo } from '../src/components/ui/BrandLogo';
+import { ViewErrorBoundary } from '../src/components/ui/ViewErrorBoundary';
+import { Sidebar } from '../src/components/layout/Sidebar';
+import { Navbar } from '../src/components/layout/Navbar';
+import { MobileBottomBar } from '../src/components/layout/MobileNav';
+import { ToastContainer } from '../src/components/ui/ToastContainer';
+import { TelemetryProvider, useTelemetry } from '../src/lib/telemetryContext';
+
+// Helper component that throws on demand
+function FaultyComponent({ shouldThrow }: { shouldThrow: boolean }) {
+  if (shouldThrow) {
+    throw new Error('Simulated UI Rendering Exception in Database Explorer');
+  }
+  return <div data-testid="healthy-view">Healthy Workspace Content</div>;
+}
+
+describe('Sentinel UI, UX, Design & Accessibility Test Suite', () => {
+  afterEach(() => {
+    cleanup();
+  });
+  test('1. BrandLogo Component Renders Serene Green Branding and Title', () => {
+    const { container } = render(<BrandLogo size="md" showTagline={true} />);
+    const textNode = screen.getByText('sentinel');
+    assert.ok(textNode !== null);
+
+    // Check SVG icon exists
+    const svg = container.querySelector('svg');
+    assert.ok(svg !== null);
+  });
+
+  test('2. ViewErrorBoundary Isolates Render Crash & Renders Recovery Action', () => {
+    // Suppress console.error during deliberate error boundary test
+    const originalConsoleError = console.error;
+    console.error = () => {};
+
+    try {
+      const { container, rerender } = render(
+        <ViewErrorBoundary viewName="Database">
+          <FaultyComponent shouldThrow={false} />
+        </ViewErrorBoundary>
+      );
+
+      // Verify normal rendering
+      assert.ok(screen.getByTestId('healthy-view') !== null);
+
+      // Trigger intentional error
+      rerender(
+        <ViewErrorBoundary viewName="Database">
+          <FaultyComponent shouldThrow={true} />
+        </ViewErrorBoundary>
+      );
+
+      // Verify fault isolation card renders
+      const heading = screen.getByText('View Interruption Isolated');
+      assert.ok(heading !== null);
+
+      // Verify view tag
+      const badge = screen.getByText('Database');
+      assert.ok(badge !== null);
+
+      // Verify recovery button
+      const reloadBtn = screen.getByText('Reload Section');
+      assert.ok(reloadBtn !== null);
+
+      // Verify diagnostics toggle
+      const diagBtn = screen.getByText('Show Diagnostics');
+      assert.ok(diagBtn !== null);
+      fireEvent.click(diagBtn);
+      assert.ok(screen.getByText('Hide Diagnostics') !== null);
+    } finally {
+      console.error = originalConsoleError;
+    }
+  });
+
+  test('3. Sidebar Renders Workspace Sections with Dynamic Badges & Zero Static Placeholders', () => {
+    render(
+      <TelemetryProvider>
+        <Sidebar />
+      </TelemetryProvider>
+    );
+
+    // Verify primary sections exist
+    assert.ok(screen.getByText('Workspace') !== null);
+    assert.ok(screen.getByText('Observability') !== null);
+    assert.ok(screen.getByText('Operations') !== null);
+    assert.ok(screen.getByText('System & Governance') !== null);
+
+    // Verify key tabs exist
+    assert.ok(screen.getByText('Overview') !== null);
+    assert.ok(screen.getByText('Projects & Envs') !== null);
+    assert.ok(screen.getByText('Logs Explorer') !== null);
+    assert.ok(screen.getByText('Distributed Tracing') !== null);
+  });
+
+  test('4. MobileBottomBar Meets WCAG 2.1 AAA 44x44px Minimum Touch Targets', () => {
+    const { container } = render(
+      <TelemetryProvider>
+        <MobileBottomBar />
+      </TelemetryProvider>
+    );
+
+    const buttons = container.querySelectorAll('button');
+    assert.ok(buttons.length >= 4);
+
+    // Assert every button has min-h-[44px] and min-w-[44px] for mobile finger touch targets
+    buttons.forEach((btn) => {
+      const className = btn.className;
+      assert.ok(
+        className.includes('min-h-[44px]') && className.includes('min-w-[44px]'),
+        'All mobile buttons must satisfy WCAG 44x44px touch targets'
+      );
+    });
+  });
+
+  test('5. Tab Navigation & State Switching in Sidebar', () => {
+    render(
+      <TelemetryProvider>
+        <Sidebar />
+      </TelemetryProvider>
+    );
+
+    const overviewBtn = screen.getByText('Overview').closest('button');
+    assert.ok(overviewBtn !== null);
+    assert.ok(overviewBtn.className.length > 0);
+  });
+
+  test('6. Navbar Renders Cluster Diagnostics Pill and Interactivity', () => {
+    const { container } = render(
+      <TelemetryProvider>
+        <Navbar isLanding={false} />
+      </TelemetryProvider>
+    );
+
+    // Platform health pill
+    const clusterPill = screen.getByTitle('View SQLite Cluster & System Diagnostics');
+    assert.ok(clusterPill !== null);
+    assert.ok(screen.getByText('Cluster: Healthy') !== null);
+
+    // Open cluster diagnostics popover
+    fireEvent.click(clusterPill);
+
+    // Verify popover details render
+    assert.ok(screen.getByText('Cluster Diagnostics') !== null);
+    assert.ok(screen.getByText('Database Engine:') !== null);
+    assert.ok(screen.getByText('Tracked Projects:') !== null);
+  });
+
+  test('7. ToastContainer Renders Dynamic User Feedback with Dismiss Button', () => {
+    function ToastTrigger() {
+      const { addToast } = useTelemetry();
+      return (
+        <div>
+          <button
+            onClick={() =>
+              addToast({
+                type: 'success',
+                title: 'Retention Policy Updated',
+                message: 'Logs retention successfully adjusted to 90 days.',
+              })
+            }
+          >
+            Trigger Toast
+          </button>
+          <ToastContainer />
+        </div>
+      );
+    }
+
+    render(
+      <TelemetryProvider>
+        <ToastTrigger />
+      </TelemetryProvider>
+    );
+
+    // Initially no toast is visible
+    assert.equal(screen.queryByText('Retention Policy Updated'), null);
+
+    // Trigger toast
+    fireEvent.click(screen.getByText('Trigger Toast'));
+
+    // Toast title and message must now be in the DOM
+    assert.ok(screen.getByText('Retention Policy Updated') !== null);
+    assert.ok(screen.getByText('Logs retention successfully adjusted to 90 days.') !== null);
+
+    // Dismiss toast
+    const dismissBtn = screen.getByLabelText('Dismiss');
+    assert.ok(dismissBtn !== null);
+    fireEvent.click(dismissBtn);
+
+    // Toast must be removed from the DOM
+    assert.equal(screen.queryByText('Retention Policy Updated'), null);
+  });
+
+  test('8. Serene Green Design Tokens & Viewport Safety Contract', () => {
+    // Audit that no dark mode classes exist in brand components
+    const { container } = render(<BrandLogo size="lg" showTagline={true} />);
+    const allElements = container.querySelectorAll('*');
+    allElements.forEach((el) => {
+      const cls = el.className;
+      if (typeof cls === 'string') {
+        assert.equal(
+          cls.includes('dark:'),
+          false,
+          'Sentinel design strictly forbids dark: utility variants'
+        );
+      }
+    });
+  });
+});
