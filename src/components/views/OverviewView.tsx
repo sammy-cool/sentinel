@@ -40,13 +40,25 @@ export function OverviewView() {
   const selectedProject = projects.find((p) => p.id === selectedProjectId);
   const activeIncidents = incidents.filter((i) => i.status !== 'resolved');
 
-  // Compute aggregate stats
-  const totalUptime = selectedProject ? selectedProject.uptime : 99.98;
+  // Compute aggregate stats dynamically from real project fleet
+  const totalUptime = selectedProject
+    ? selectedProject.uptime
+    : projects.length > 0
+    ? Number((projects.reduce((acc, p) => acc + (p.uptime || 100), 0) / projects.length).toFixed(2))
+    : 100.0;
   const totalRequests = selectedProject
-    ? `${(selectedProject.requestRate * 1.8).toFixed(1)}k`
-    : '1.48M';
-  const avgLatency = selectedProject ? `${selectedProject.p95Latency}ms` : '204ms';
-  const errorRate = selectedProject ? `${selectedProject.errorRate}%` : '0.08%';
+    ? `${selectedProject.requestRate} req/s`
+    : `${projects.reduce((acc, p) => acc + (p.requestRate || 0), 0)} req/s`;
+  const avgLatency = selectedProject
+    ? `${selectedProject.p95Latency}ms`
+    : projects.length > 0
+    ? `${Math.round(projects.reduce((acc, p) => acc + (p.p95Latency || 0), 0) / projects.length)}ms`
+    : '0ms';
+  const errorRate = selectedProject
+    ? `${selectedProject.errorRate}%`
+    : projects.length > 0
+    ? `${(projects.reduce((acc, p) => acc + (p.errorRate || 0), 0) / projects.length).toFixed(2)}%`
+    : '0.00%';
 
   // SVG Chart Calculation for Requests & Latency
   const maxReq = Math.max(...metrics.map((m) => m.requests), 3000);
@@ -71,7 +83,7 @@ export function OverviewView() {
             <span className="w-2 h-2 rounded-full bg-forest-600 animate-calm-pulse" />
             <span>Workspace Fleet Monitoring</span>
             <span className="text-ink-400">•</span>
-            <span className="text-ink-500 font-normal">Scope: {selectedProject ? selectedProject.name : 'Acme Technologies (All 5 Projects)'}</span>
+            <span className="text-ink-500 font-normal">Scope: {selectedProject ? selectedProject.name : `All Applications (${projects.length})`}</span>
           </div>
           <h1 className="font-display text-2xl sm:text-3xl text-ink-900 font-bold mt-1 tracking-tight">
             Workspace Overview

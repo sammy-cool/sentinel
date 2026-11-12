@@ -95,9 +95,9 @@ export function Navbar({ onToggleMobileNav, isLanding = false, setIsLanding, onO
               >
                 <div className="flex items-center gap-1.5">
                   <span className="w-2 h-2 rounded-full bg-forest-600 animate-calm-pulse" />
-                  <span className="text-ink-400 font-normal">Acme /</span>
+                  <span className="text-ink-400 font-normal">Workspace /</span>
                   <span className="font-semibold text-ink-900 max-w-[140px] truncate">
-                    {selectedProject ? selectedProject.name : 'All Projects (5)'}
+                    {selectedProject ? selectedProject.name : `All Projects (${projects.length})`}
                   </span>
                 </div>
                 <ChevronDown className="w-3.5 h-3.5 text-ink-400 ml-1" />

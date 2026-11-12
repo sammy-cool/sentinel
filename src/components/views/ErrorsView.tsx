@@ -20,27 +20,27 @@ import {
 
 export function ErrorsView() {
   const { errors, setActiveTab, addToast } = useTelemetry();
-  const [selectedError, setSelectedError] = useState<ErrorEvent>(errors[0]);
+  const [selectedError, setSelectedError] = useState<ErrorEvent | undefined>(errors[0]);
   const [copiedStack, setCopiedStack] = useState(false);
   const [localErrors, setLocalErrors] = useState<ErrorEvent[]>(errors);
 
   // Sync with live stream of errors
   React.useEffect(() => {
     setLocalErrors(errors);
-    setSelectedError((prev) => prev || errors[0]);
+    setSelectedError((prev) => (prev && errors.some((e) => e.id === prev.id) ? prev : errors[0]));
   }, [errors]);
 
   const handleResolve = (id: string) => {
     setLocalErrors((prev) =>
       prev.map((err) => (err.id === id ? { ...err, status: 'resolved' } : err))
     );
-    if (selectedError.id === id) {
-      setSelectedError((prev) => ({ ...prev, status: 'resolved' }));
+    if (selectedError?.id === id) {
+      setSelectedError((prev) => (prev ? { ...prev, status: 'resolved' } : undefined));
     }
     addToast({
       type: 'success',
       title: 'Exception Marked as Resolved',
-      message: `${selectedError.type} resolution registered in release tracking.`,
+      message: `${selectedError?.type || 'Exception'} resolution registered in release tracking.`,
     });
   };
 
@@ -89,15 +89,24 @@ export function ErrorsView() {
             Active Exception Groups ({localErrors.length})
           </div>
 
-          {localErrors.map((err) => {
-            const isSelected = selectedError.id === err.id;
-            const isResolved = err.status === 'resolved';
+          {localErrors.length === 0 ? (
+            <div className="p-8 text-center bg-white rounded-xl border border-border border-dashed">
+              <CheckCircle2 className="w-8 h-8 text-forest-600 mx-auto mb-2" />
+              <div className="font-semibold text-ink-900 text-xs">Zero Uncaught Exceptions</div>
+              <p className="text-[11px] text-ink-500 mt-1">
+                Your application fleet is running error-free with clean crash-free session rates.
+              </p>
+            </div>
+          ) : (
+            localErrors.map((err) => {
+              const isSelected = selectedError?.id === err.id;
+              const isResolved = err.status === 'resolved';
 
-            return (
-              <div
-                key={err.id}
-                onClick={() => setSelectedError(err)}
-                className={`p-4 rounded-xl border transition-all cursor-pointer ${
+              return (
+                <div
+                  key={err.id}
+                  onClick={() => setSelectedError(err)}
+                  className={`p-4 rounded-xl border transition-all cursor-pointer ${
                   isSelected
                     ? 'border-forest-700 bg-forest-50/50 shadow-soft ring-1 ring-forest-700'
                     : 'border-border bg-white hover:border-ink-300'
@@ -128,7 +137,7 @@ export function ErrorsView() {
                 </div>
               </div>
             );
-          })}
+          }))}
         </div>
 
         {/* Right 2 Col: Stack Trace & Impact Deep Dive */}
