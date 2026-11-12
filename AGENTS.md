@@ -71,3 +71,10 @@ Before marking any task, refactor, or bugfix complete, execute the 4-layer quali
 - **Upfront Tool & Skill Orchestration**: At the transformation stage, systematically determine the exact tools, plugins, and skills to deploy (`software-engineering-efficiency`, `typesafe-ai`, `sonarqube-code-quality`, `ui-ux-responsive-design`, `figma-design-sync`, `indic-i18n-localization`, `reverse-engineer-anything`).
 - **SonarQube & Clean Code Standard**: Enforce 0 code smells, 0 security hotspots, cognitive complexity <= 15, and 100% test coverage verification across all core logic and endpoints.
 - **Empirical Zero-Assumption Verification**: Every claim and completion must be cross-checked with real command outputs, actual data, and zero hallucinations.
+
+---
+
+## 7. Dialectical Self-Critical Reasoning & Official Standards Doctrine
+
+- **Dialectical Socratic Argumentation**: For every technical or architectural decision, actively evaluate opposing perspectives (Thesis vs Antithesis -> Synthesis). Rigorously justify why the selected design pattern is superior to alternatives.
+- **Official Documentation Authority**: Ground all engineering implementations strictly in official documentation (Next.js App Router, W3C OpenTelemetry TraceContext, OWASP ASVS 4.0, SonarQube Clean Code, WCAG 2.1 AAA). Never rely on assumptions or unverified third-party blogs.
