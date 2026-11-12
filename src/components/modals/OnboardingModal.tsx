@@ -252,7 +252,7 @@ export function OnboardingModal() {
                 </label>
                 <input
                   type="text"
-                  placeholder="e.g. Acme Mobile API, Global Checkout, Storefront..."
+                  placeholder="e.g. Production Mobile API, Global Checkout, Storefront..."
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   onKeyDown={(e) => {

@@ -37,6 +37,7 @@ export function CommandPalette() {
     setSelectedProjectId,
     triggerSimulatedAnomaly,
     setOnboardingOpen,
+    currentUser,
   } = useTelemetry();
 
   const [query, setQuery] = useState('');
@@ -216,7 +217,7 @@ export function CommandPalette() {
             <span>Use ↑ ↓ to navigate</span>
             <span>↵ to select</span>
           </div>
-          <span>Acme Technologies • Sentinel 2.4</span>
+          <span>{currentUser?.name || 'Workspace'} • Sentinel 2.4</span>
         </div>
       </div>
     </div>

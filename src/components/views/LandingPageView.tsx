@@ -29,7 +29,7 @@ interface LandingPageProps {
 }
 
 export function LandingPageView({ onOpenApp, onOpenAuth }: LandingPageProps) {
-  const { setOnboardingOpen, triggerSimulatedAnomaly } = useTelemetry();
+  const { setOnboardingOpen, triggerSimulatedAnomaly, projects } = useTelemetry();
   const [openFaq, setOpenFaq] = useState<number | null>(0);
 
   const faqs = [
@@ -105,10 +105,10 @@ export function LandingPageView({ onOpenApp, onOpenAuth }: LandingPageProps) {
                 <span className="w-3 h-3 rounded-full bg-forest-600 animate-pulse" />
                 <div>
                   <h3 className="font-display text-base sm:text-lg font-bold text-ink-900">
-                    Acme Global Storefront & API Fleet
+                    {projects[0]?.name || 'Production Storefront & API Fleet'}
                   </h3>
                   <span className="text-xs text-ink-500 font-mono">
-                    5 Applications Connected • 24/7 Telemetry Streaming
+                    {projects.length} {projects.length === 1 ? 'Application' : 'Applications'} Connected • 24/7 Telemetry Streaming
                   </span>
                 </div>
               </div>

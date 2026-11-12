@@ -126,7 +126,7 @@ export function TelemetryProvider({ children }: { children: ReactNode }) {
   const [currentUser, setCurrentUser] = useState<TeamMember>(INITIAL_TEAM[0] || {
     id: 'usr-1',
     name: 'Alex Rivera',
-    email: 'alex@acme.dev',
+    email: 'alex@sentinel.dev',
     role: 'Owner',
     avatarBg: 'AR',
     status: 'active',

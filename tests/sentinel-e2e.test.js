@@ -380,4 +380,41 @@ describe('Sentinel Enterprise Platform Verification Suite', () => {
     assert.equal(mockJson.success, true);
   });
 
+  test('16. TypeSafe AI System One Telemetry Triage Endpoint', async () => {
+    // 1. Nominal system triage
+    const nominalRes = await fetch(`${BASE_URL}/api/v1/ai/triage`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        p95Latency: 35,
+        openErrorsCount: 0,
+        unhealthyNodesCount: 0,
+        activeIncidentsCount: 0,
+      }),
+    });
+    assert.equal(nominalRes.status, 200);
+    const nominalJson = await nominalRes.json();
+    assert.equal(nominalJson.success, true);
+    assert.equal(nominalJson.category, 'nominal');
+    assert.equal(nominalJson.isActionable, false);
+
+    // 2. Critical surge triage
+    const surgeRes = await fetch(`${BASE_URL}/api/v1/ai/triage`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        p95Latency: 280,
+        openErrorsCount: 12,
+        affectedUsers: 140,
+        activeIncidentsCount: 2,
+      }),
+    });
+    assert.equal(surgeRes.status, 200);
+    const surgeJson = await surgeRes.json();
+    assert.equal(surgeJson.success, true);
+    assert.equal(surgeJson.severity, 'P1');
+    assert.equal(surgeJson.isActionable, true);
+    assert.ok(surgeJson.categoryConfidence > 0.8);
+  });
+
 });

@@ -34,7 +34,7 @@ interface MobileNavProps {
 }
 
 export function MobileNav({ isOpen, onClose }: MobileNavProps) {
-  const { activeTab, setActiveTab, setCommandPaletteOpen, incidents, errors } = useTelemetry();
+  const { activeTab, setActiveTab, setCommandPaletteOpen, incidents, errors, currentUser } = useTelemetry();
 
   if (!isOpen) return null;
 
@@ -156,7 +156,7 @@ export function MobileNav({ isOpen, onClose }: MobileNavProps) {
 
         {/* Footer info */}
         <div className="p-4 border-t border-border bg-white text-xs text-ink-500 flex items-center justify-between">
-          <span>Acme Technologies</span>
+          <span className="truncate max-w-[200px]">{currentUser?.name || 'Workspace'}</span>
           <span className="text-[10px] px-1.5 py-0.5 rounded bg-forest-100 text-forest-800 font-semibold">
             SaaS Live
           </span>

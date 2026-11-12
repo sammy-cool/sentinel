@@ -77,10 +77,14 @@ I operate deterministically using EWMA change-point detection, Median Absolute D
   const [input, setInput] = useState('');
   const [isAnalyzing, setIsAnalyzing] = useState(false);
 
-  // Deterministic SRE Reasoning Engine
-  const generateSreResponse = (query: string): ChatMessage => {
+  // Deterministic SRE Reasoning Engine with TypeSafe AI System One Triage
+  const generateSreResponse = (query: string, triage?: any): ChatMessage => {
     const q = query.toLowerCase();
     const timeStr = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+
+    const triageSuffix = triage && triage.success
+      ? `\n\n**TypeSafe System One Triage:**\n• Severity Score: **${triage.severity}** (Level: ${typeof triage.severityScore === 'number' ? triage.severityScore.toFixed(1) : triage.severityScore})\n• Categorization (Choice): \`${triage.category}\` (${Math.round((triage.categoryConfidence || 0.9) * 100)}% confidence)\n• Actionable (Noul): ${triage.isActionable ? '⚠️ YES — Immediate On-Call Escalation' : '✅ NO — Background Monitoring'}\n• Model: ${triage.provider === 'typesafe-ai' ? 'TypeSafe Jev System One' : 'Calibrated Deterministic SRE'}`
+      : '';
 
     // 1. Latency & Performance Queries
     if (q.includes('latency') || q.includes('slow') || q.includes('spike') || q.includes('p95') || q.includes('p99')) {
@@ -102,7 +106,7 @@ Root Cause Analysis:
 
 Recommended SRE Actions:
 • Inspect slow query executions in Database view.
-• Verify upstream third-party service latency thresholds.`,
+• Verify upstream third-party service latency thresholds.${triageSuffix}`,
         evidence: [
           { title: `Average Latency: ${recentAvgLatency}ms`, type: 'Metric', link: 'api' },
           { title: `Fleet Lag: ${worstServerNode?.eventLoopLagMs.toFixed(1) || 0}ms`, type: 'Server', link: 'servers' },
@@ -133,7 +137,7 @@ ${
 }
 
 SRE Runbook Assessment:
-Deterministic pattern matches unhandled runtime exceptions. Error fingerprint deduplicated in SQLite with WAL persistence.`,
+Deterministic pattern matches unhandled runtime exceptions. Error fingerprint deduplicated in SQLite with WAL persistence.${triageSuffix}`,
         evidence: topError
           ? [
               { title: `Error: ${topError.type} (${topError.occurrences}x)`, type: 'Error', link: 'errors' },
@@ -176,7 +180,7 @@ At ${new Date().toISOString().substring(11, 16)} UTC, automated alerting rules f
 
 **Permanent Corrective Actions (PCA):**
 1. Ensure database indices are present on active query predicates.
-2. Maintain synthetic probe cadence at 30s intervals.`,
+2. Maintain synthetic probe cadence at 30s intervals.${triageSuffix}`,
         evidence: [
           { title: `Incident: ${topInc.title}`, type: 'Incident', link: 'incidents' },
           { title: `Active Logs: ${logs.length} events`, type: 'Logs', link: 'logs' },
@@ -203,7 +207,7 @@ ${servers
   .join('\n')}
 
 Diagnostics:
-Event loop delays under 20ms indicate healthy Node.js non-blocking I/O cycles.`,
+Event loop delays under 20ms indicate healthy Node.js non-blocking I/O cycles.${triageSuffix}`,
         evidence: servers.slice(0, 3).map((s) => ({
           title: `${s.name}: ${s.cpuPercent}% CPU, ${s.eventLoopLagMs.toFixed(1)}ms lag`,
           type: 'Node',
@@ -230,7 +234,7 @@ You can ask me to:
 - "Explain latency surge"
 - "Show open errors and blast radius"
 - "Generate postmortem report"
-- "Audit server fleet health"`,
+- "Audit server fleet health"${triageSuffix}`,
       evidence: [
         { title: `P95 Latency: ${recentAvgLatency}ms`, type: 'Metric' },
         { title: `Open Errors: ${openErrors.length}`, type: 'Errors' },
@@ -238,7 +242,7 @@ You can ask me to:
     };
   };
 
-  const handleSend = () => {
+  const handleSend = async () => {
     if (!input.trim() || isAnalyzing) return;
     const query = input.trim();
     setInput('');
@@ -253,11 +257,30 @@ You can ask me to:
     setMessages((prev) => [...prev, userMsg]);
     setIsAnalyzing(true);
 
-    setTimeout(() => {
-      const reply = generateSreResponse(query);
+    try {
+      const triageRes = await fetch('/api/v1/ai/triage', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          query,
+          p95Latency: recentAvgLatency,
+          openErrorsCount: openErrors.length,
+          unhealthyNodesCount: servers.filter((s) => s.status !== 'healthy').length,
+          activeIncidentsCount: activeIncidents.length,
+          slowQueriesCount: database.slowQueriesCount,
+          affectedUsers: openErrors.reduce((acc, e) => acc + e.affectedUsers, 0),
+        }),
+      });
+
+      const triageData = triageRes.ok ? await triageRes.json() : null;
+      const reply = generateSreResponse(query, triageData);
       setMessages((prev) => [...prev, reply]);
+    } catch (_) {
+      const reply = generateSreResponse(query, null);
+      setMessages((prev) => [...prev, reply]);
+    } finally {
       setIsAnalyzing(false);
-    }, 450);
+    }
   };
 
   const triggerProbeRun = async () => {

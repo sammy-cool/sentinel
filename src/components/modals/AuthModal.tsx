@@ -253,7 +253,7 @@ export function AuthModal({
                 <input
                   type="text"
                   required
-                  placeholder="e.g. Acme Technologies"
+                  placeholder="e.g. Starlight Media, CloudScale"
                   value={organization}
                   onChange={(e) => setOrganization(e.target.value)}
                   className="w-full pl-9 pr-3 py-2 rounded-lg border border-border bg-paper-50 focus:bg-white text-ink-900 focus:outline-none focus:ring-2 focus:ring-forest-600 transition-all text-xs"
