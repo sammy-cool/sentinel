@@ -5,6 +5,7 @@ This document outlines mandatory architectural guidelines, UI/UX design standard
 ---
 
 ## 1. Visual & Brand Identity (Serene Green)
+
 - **Palette**:
   - Primary Forest Dark: `#103623` (or Tailwind `forest-900`/`forest-800`).
   - Warm Paper Background: `#FAF9F5` (or Tailwind `paper-50`/`paper-100`).
@@ -19,6 +20,7 @@ This document outlines mandatory architectural guidelines, UI/UX design standard
 ---
 
 ## 2. Zero-Assumption Data Integrity
+
 - **No Mock Placeholders**: Never render fake hardcoded company names ("Acme") or static counts (e.g. `"All Projects (5)"`).
 - **Dynamic State Flow**: Always query or bind to dynamic SQLite state via `serverStore.ts`, `telemetryContext.tsx`, and Next.js API routes (`/api/v1/*`).
 - **Dynamic Project Credentials**: Always preserve and propagate dynamically generated `projectId` and `ingestionKey` across client and server.
@@ -27,6 +29,7 @@ This document outlines mandatory architectural guidelines, UI/UX design standard
 ---
 
 ## 3. Role-Based Access Control (RBAC)
+
 - All state-mutating UI actions and administrative operations must be gated by `canUser(user.role, action)` from `@/lib/rbac`:
   - `project:create`: Owner, Admin.
   - `project:delete`: Owner, Admin.
@@ -43,7 +46,9 @@ This document outlines mandatory architectural guidelines, UI/UX design standard
 ---
 
 ## 4. Multi-Layer Verification Pipeline (4-Pillars Protocol)
+
 Before marking any task, refactor, or bugfix complete, execute the 4-layer quality gate:
+
 1. **E2E & Integration Tests**: `npm test` -> 100% test pass rate.
 2. **Type Safety**: `npm run typecheck` -> 0 TypeScript diagnostics.
 3. **Linter & Formatting**: `npm run lint` -> 0 ESLint warnings or errors.
@@ -52,6 +57,7 @@ Before marking any task, refactor, or bugfix complete, execute the 4-layer quali
 ---
 
 ## 5. Scope & Git Policy
+
 - All git commits must be made exclusively to the Sentinel repository (`/home/smarty/projects/sentinel`).
 - Use atomic conventional commit messages (`feat:`, `fix:`, `refactor:`, `test:`, `chore:`).
 - Postpone Option 4 (standalone NPM packages) until the user explicitly requests it.
@@ -59,6 +65,7 @@ Before marking any task, refactor, or bugfix complete, execute the 4-layer quali
 ---
 
 ## 6. TypeSafe-AI First & Global Senior Staff Standards
+
 - **AI-Friendly Transformation First**: Every incoming user instruction must first be processed and transformed into an AI-friendly, typed representation using TypeSafe System One judgments (`choice`, `score`, `noul`) before any action is taken.
 - **Zero Misinterpretation & Exhaustive Scope**: Decompose all user requirements into unambiguous, typed constraints to ensure no instructions get missed or misinterpreted.
 - **Upfront Tool & Skill Orchestration**: At the transformation stage, systematically determine the exact tools, plugins, and skills to deploy (`software-engineering-efficiency`, `typesafe-ai`, `sonarqube-code-quality`, `ui-ux-responsive-design`, `figma-design-sync`, `indic-i18n-localization`, `reverse-engineer-anything`).

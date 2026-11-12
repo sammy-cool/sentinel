@@ -90,18 +90,43 @@ interface TelemetryContextType {
   // Actions
   addToast: (toast: Omit<Toast, 'id'>) => void;
   removeToast: (id: string) => void;
-  recordAuditAction: (action: string, targetType: string, targetId: string, details: string) => Promise<void>;
-  createProject: (name: string, platform: Project['platform'], environment: Project['environment']) => Project;
+  recordAuditAction: (
+    action: string,
+    targetType: string,
+    targetId: string,
+    details: string
+  ) => Promise<void>;
+  createProject: (
+    name: string,
+    platform: Project['platform'],
+    environment: Project['environment']
+  ) => Project;
   toggleProjectPause: (id: string) => Promise<void>;
   deleteProject: (id: string) => Promise<boolean>;
   resolveIncident: (id: string) => void;
   acknowledgeIncident: (id: string) => void;
   toggleAlertRule: (id: string) => void;
-  createAlertRule: (rule: { name: string; signal: string; threshold: string; severity: AlertRule['severity']; duration: string }) => Promise<void>;
+  createAlertRule: (rule: {
+    name: string;
+    signal: string;
+    threshold: string;
+    severity: AlertRule['severity'];
+    duration: string;
+  }) => Promise<void>;
   deleteAlertRule: (id: string) => Promise<void>;
-  createSyntheticProbe: (probe: { name: string; url: string; city: string; region: string }) => Promise<void>;
+  createSyntheticProbe: (probe: {
+    name: string;
+    url: string;
+    city: string;
+    region: string;
+  }) => Promise<void>;
   deleteSyntheticProbe: (id: string) => Promise<void>;
-  ingestCustomTelemetry: (payload: { type: string; service: string; message: string; level: LogEntry['level'] }) => void;
+  ingestCustomTelemetry: (payload: {
+    type: string;
+    service: string;
+    message: string;
+    level: LogEntry['level'];
+  }) => void;
   triggerSimulatedAnomaly: () => void;
 }
 
@@ -131,15 +156,17 @@ export function TelemetryProvider({ children }: { children: ReactNode }) {
   const [servers, setServers] = useState<ServerFleetNode[]>(INITIAL_SERVERS);
   const [team, setTeam] = useState<TeamMember[]>(INITIAL_TEAM);
   const [auditLogs, setAuditLogs] = useState<AuditLogEntry[]>([]);
-  const [currentUser, setCurrentUser] = useState<TeamMember>(INITIAL_TEAM[0] || {
-    id: 'usr-1',
-    name: 'Alex Rivera',
-    email: 'alex@sentinel.dev',
-    role: 'Owner',
-    avatarBg: 'AR',
-    status: 'active',
-    lastActive: 'Now',
-  });
+  const [currentUser, setCurrentUser] = useState<TeamMember>(
+    INITIAL_TEAM[0] || {
+      id: 'usr-1',
+      name: 'Alex Rivera',
+      email: 'alex@sentinel.dev',
+      role: 'Owner',
+      avatarBg: 'AR',
+      status: 'active',
+      lastActive: 'Now',
+    }
+  );
   const [toasts, setToasts] = useState<Toast[]>([]);
 
   const addToast = (toast: Omit<Toast, 'id'>) => {
@@ -154,7 +181,12 @@ export function TelemetryProvider({ children }: { children: ReactNode }) {
     setToasts((prev) => prev.filter((t) => t.id !== id));
   };
 
-  const recordAuditAction = async (action: string, targetType: string, targetId: string, details: string) => {
+  const recordAuditAction = async (
+    action: string,
+    targetType: string,
+    targetId: string,
+    details: string
+  ) => {
     try {
       const res = await fetch('/api/v1/audit', {
         method: 'POST',
@@ -184,7 +216,10 @@ export function TelemetryProvider({ children }: { children: ReactNode }) {
     platform: Project['platform'],
     environment: Project['environment']
   ): Project => {
-    const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
+    const slug = name
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/(^-|-$)/g, '');
     const newProj: Project = {
       id: `proj-${Date.now()}`,
       name,
@@ -215,7 +250,12 @@ export function TelemetryProvider({ children }: { children: ReactNode }) {
       }),
     }).catch(() => {});
 
-    recordAuditAction('project:create', 'project', newProj.id, `Created workspace ${name} (${platform}, ${environment})`);
+    recordAuditAction(
+      'project:create',
+      'project',
+      newProj.id,
+      `Created workspace ${name} (${platform}, ${environment})`
+    );
 
     addToast({
       type: 'success',
@@ -244,10 +284,18 @@ export function TelemetryProvider({ children }: { children: ReactNode }) {
       });
       const json = await res.json();
       if (json.success) {
-        recordAuditAction('project:pause', 'project', id, `Toggled project status to ${json.data.status}`);
+        recordAuditAction(
+          'project:pause',
+          'project',
+          id,
+          `Toggled project status to ${json.data.status}`
+        );
         addToast({
           type: json.data.status === 'paused' ? 'warning' : 'success',
-          title: json.data.status === 'paused' ? 'Service Ingestion Paused' : 'Service Ingestion Resumed',
+          title:
+            json.data.status === 'paused'
+              ? 'Service Ingestion Paused'
+              : 'Service Ingestion Resumed',
           message:
             json.data.status === 'paused'
               ? 'Incoming telemetry events for this project are temporarily dropped'
@@ -270,7 +318,12 @@ export function TelemetryProvider({ children }: { children: ReactNode }) {
       const res = await fetch(`/api/v1/projects?id=${id}`, { method: 'DELETE' });
       const json = await res.json();
       if (json.success) {
-        recordAuditAction('project:delete', 'project', id, `Permanently purged project workspace and associated telemetry`);
+        recordAuditAction(
+          'project:delete',
+          'project',
+          id,
+          `Permanently purged project workspace and associated telemetry`
+        );
         addToast({
           type: 'info',
           title: 'Project Removed',
@@ -291,7 +344,12 @@ export function TelemetryProvider({ children }: { children: ReactNode }) {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ id, status: 'resolved' }),
     }).catch(() => {});
-    recordAuditAction('incident:resolve', 'incident', id, `Marked incident ${id} as resolved and closed active escalation`);
+    recordAuditAction(
+      'incident:resolve',
+      'incident',
+      id,
+      `Marked incident ${id} as resolved and closed active escalation`
+    );
     addToast({
       type: 'info',
       title: 'Incident Resolved',
@@ -308,7 +366,12 @@ export function TelemetryProvider({ children }: { children: ReactNode }) {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ id, status: 'acknowledged' }),
     }).catch(() => {});
-    recordAuditAction('incident:acknowledge', 'incident', id, `Acknowledged incident ${id} and halted escalation timer`);
+    recordAuditAction(
+      'incident:acknowledge',
+      'incident',
+      id,
+      `Acknowledged incident ${id} and halted escalation timer`
+    );
     addToast({
       type: 'info',
       title: 'Incident Acknowledged',
@@ -321,7 +384,12 @@ export function TelemetryProvider({ children }: { children: ReactNode }) {
       prev.map((rule) => {
         if (rule.id === id) {
           const next = !rule.enabled;
-          recordAuditAction('alert:manage', 'alert_rule', id, `Toggled alert rule ${rule.name} to ${next ? 'enabled' : 'disabled'}`);
+          recordAuditAction(
+            'alert:manage',
+            'alert_rule',
+            id,
+            `Toggled alert rule ${rule.name} to ${next ? 'enabled' : 'disabled'}`
+          );
           addToast({
             type: next ? 'success' : 'info',
             title: next ? 'Alert Rule Enabled' : 'Alert Rule Paused',
@@ -364,7 +432,12 @@ export function TelemetryProvider({ children }: { children: ReactNode }) {
         const json = await res.json();
         if (json.data) {
           setAlertRules((prev) => [...prev, json.data]);
-          recordAuditAction('alert:create', 'alert_rule', json.data.id, `Created alert rule: ${rule.name} (${rule.signal} > ${rule.threshold})`);
+          recordAuditAction(
+            'alert:create',
+            'alert_rule',
+            json.data.id,
+            `Created alert rule: ${rule.name} (${rule.signal} > ${rule.threshold})`
+          );
           addToast({
             type: 'success',
             title: 'Alert Rule Created',
@@ -407,7 +480,12 @@ export function TelemetryProvider({ children }: { children: ReactNode }) {
         const json = await res.json();
         if (json.data) {
           setProbes((prev) => [...prev, json.data]);
-          recordAuditAction('probe:create', 'synthetic_probe', json.data.id, `Created synthetic probe for ${probe.url} (${probe.region})`);
+          recordAuditAction(
+            'probe:create',
+            'synthetic_probe',
+            json.data.id,
+            `Created synthetic probe for ${probe.url} (${probe.region})`
+          );
           addToast({
             type: 'success',
             title: 'Synthetic Probe Created',

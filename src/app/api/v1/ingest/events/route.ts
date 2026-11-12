@@ -45,7 +45,11 @@ export async function POST(req: NextRequest) {
 
     if (!rateLimit.allowed) {
       return NextResponse.json(
-        { success: false, error: 'Rate limit exceeded. Ingestion quota throttled.', retryAfter: 60 },
+        {
+          success: false,
+          error: 'Rate limit exceeded. Ingestion quota throttled.',
+          retryAfter: 60,
+        },
         { status: 429, headers: { ...rateHeaders, 'Retry-After': '60' } }
       );
     }

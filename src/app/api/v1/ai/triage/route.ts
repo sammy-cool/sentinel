@@ -56,12 +56,17 @@ export async function POST(req: Request) {
               'p2_high',
               'p1_critical',
             ]),
-            isActionable: noul('Does this condition require immediate SRE paging or on-call intervention?'),
+            isActionable: noul(
+              'Does this condition require immediate SRE paging or on-call intervention?'
+            ),
           },
         });
 
         const categoryVal = result.answers.category.choice || 'nominal';
-        const severityIdx = typeof result.answers.severity.score === 'number' ? Math.round(result.answers.severity.score) : 1;
+        const severityIdx =
+          typeof result.answers.severity.score === 'number'
+            ? Math.round(result.answers.severity.score)
+            : 1;
         const severityLabels = ['P5', 'P4', 'P3', 'P2', 'P1'];
         const severityLabel = severityLabels[Math.min(Math.max(severityIdx, 0), 4)];
         const isActionableVal = result.answers.isActionable.noul > 0.5;
@@ -78,7 +83,10 @@ export async function POST(req: Request) {
           timestamp: new Date().toISOString(),
         });
       } catch (err: any) {
-        console.warn('TypeSafe remote call failed, falling back to calibrated deterministic engine:', err?.message);
+        console.warn(
+          'TypeSafe remote call failed, falling back to calibrated deterministic engine:',
+          err?.message
+        );
       }
     }
 

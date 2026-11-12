@@ -59,7 +59,10 @@ export function LandingPageView({ onOpenApp, onOpenAuth }: LandingPageProps) {
     <div className="bg-background text-ink-900 min-h-screen font-sans selection:bg-forest-100 selection:text-forest-900">
       {/* Top Banner */}
       <div className="bg-forest-800 text-paper-100 text-[11px] py-1.5 px-4 text-center font-medium">
-        <span>Sentinel 2.4 is live • Zero dark-room fatigue. Deep visibility into distributed web applications.</span>
+        <span>
+          Sentinel 2.4 is live • Zero dark-room fatigue. Deep visibility into distributed web
+          applications.
+        </span>
       </div>
 
       {/* Hero Section */}
@@ -75,13 +78,14 @@ export function LandingPageView({ onOpenApp, onOpenAuth }: LandingPageProps) {
         </h1>
 
         <p className="text-base sm:text-xl text-ink-600 max-w-2xl mx-auto leading-relaxed">
-          Deep, holistic monitoring across client browsers, server runtimes, databases, and APIs. No frantic alert overload. Clean, quiet, comprehensive.
+          Deep, holistic monitoring across client browsers, server runtimes, databases, and APIs. No
+          frantic alert overload. Clean, quiet, comprehensive.
         </p>
 
         {/* CTA Buttons */}
         <div className="pt-2 flex flex-col sm:flex-row items-center justify-center gap-3">
           <button
-            onClick={() => onOpenAuth ? onOpenAuth('register') : onOpenApp()}
+            onClick={() => (onOpenAuth ? onOpenAuth('register') : onOpenApp())}
             className="w-full sm:w-auto px-6 py-3 bg-forest-800 hover:bg-forest-900 text-white font-semibold text-sm rounded-xl transition-all shadow-md flex items-center justify-center gap-2 group"
           >
             <span>Start Free Project</span>
@@ -89,7 +93,7 @@ export function LandingPageView({ onOpenApp, onOpenAuth }: LandingPageProps) {
           </button>
 
           <button
-            onClick={() => onOpenAuth ? onOpenAuth('login') : onOpenApp()}
+            onClick={() => (onOpenAuth ? onOpenAuth('login') : onOpenApp())}
             className="w-full sm:w-auto px-6 py-3 bg-white hover:bg-paper-100 border border-border text-ink-800 font-semibold text-sm rounded-xl transition-all shadow-2xs flex items-center justify-center gap-2"
           >
             <Activity className="w-4 h-4 text-forest-700" />
@@ -108,7 +112,8 @@ export function LandingPageView({ onOpenApp, onOpenAuth }: LandingPageProps) {
                     {projects[0]?.name || 'Production Storefront & API Fleet'}
                   </h3>
                   <span className="text-xs text-ink-500 font-mono">
-                    {projects.length} {projects.length === 1 ? 'Application' : 'Applications'} Connected • 24/7 Telemetry Streaming
+                    {projects.length} {projects.length === 1 ? 'Application' : 'Applications'}{' '}
+                    Connected • 24/7 Telemetry Streaming
                   </span>
                 </div>
               </div>
@@ -125,22 +130,30 @@ export function LandingPageView({ onOpenApp, onOpenAuth }: LandingPageProps) {
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
               <div className="p-3 bg-paper-50 rounded-xl border border-border-subtle">
                 <span className="text-[10px] text-ink-500 uppercase font-mono">Uptime SLO</span>
-                <div className="font-display text-xl font-bold text-ink-900 mt-0.5 tabular-nums">99.98%</div>
+                <div className="font-display text-xl font-bold text-ink-900 mt-0.5 tabular-nums">
+                  99.98%
+                </div>
                 <span className="text-[10px] text-forest-700 font-medium">✓ 6 Global Probes</span>
               </div>
               <div className="p-3 bg-paper-50 rounded-xl border border-border-subtle">
                 <span className="text-[10px] text-ink-500 uppercase font-mono">Throughput</span>
-                <div className="font-display text-xl font-bold text-ink-900 mt-0.5 tabular-nums">1.48M</div>
+                <div className="font-display text-xl font-bold text-ink-900 mt-0.5 tabular-nums">
+                  1.48M
+                </div>
                 <span className="text-[10px] text-forest-700 font-medium">+14.2% Growth</span>
               </div>
               <div className="p-3 bg-paper-50 rounded-xl border border-border-subtle">
                 <span className="text-[10px] text-ink-500 uppercase font-mono">p95 Latency</span>
-                <div className="font-display text-xl font-bold text-ink-900 mt-0.5 tabular-nums">204ms</div>
+                <div className="font-display text-xl font-bold text-ink-900 mt-0.5 tabular-nums">
+                  204ms
+                </div>
                 <span className="text-[10px] text-ink-500 font-medium">Fast Execution</span>
               </div>
               <div className="p-3 bg-paper-50 rounded-xl border border-border-subtle">
                 <span className="text-[10px] text-ink-500 uppercase font-mono">HTTP Errors</span>
-                <div className="font-display text-xl font-bold text-coral-700 mt-0.5 tabular-nums">0.08%</div>
+                <div className="font-display text-xl font-bold text-coral-700 mt-0.5 tabular-nums">
+                  0.08%
+                </div>
                 <span className="text-[10px] text-coral-600 font-medium">1 Active Incident</span>
               </div>
             </div>
@@ -158,7 +171,8 @@ export function LandingPageView({ onOpenApp, onOpenAuth }: LandingPageProps) {
             Less noise. More understanding.
           </h2>
           <p className="text-sm text-ink-600 leading-relaxed">
-            Every layer of your production stack instrumented with lightweight SDKs and unified into a single pane of glass.
+            Every layer of your production stack instrumented with lightweight SDKs and unified into
+            a single pane of glass.
           </p>
         </div>
 
@@ -172,7 +186,8 @@ export function LandingPageView({ onOpenApp, onOpenAuth }: LandingPageProps) {
               Real User Monitoring (RUM)
             </h3>
             <p className="text-xs text-ink-600 leading-relaxed">
-              Track Google Core Web Vitals (LCP, INP, CLS), browser runtime exceptions, slow page transitions, and geographical latency with zero PII retention.
+              Track Google Core Web Vitals (LCP, INP, CLS), browser runtime exceptions, slow page
+              transitions, and geographical latency with zero PII retention.
             </p>
           </div>
 
@@ -185,7 +200,8 @@ export function LandingPageView({ onOpenApp, onOpenAuth }: LandingPageProps) {
               Node.js & Container Fleet
             </h3>
             <p className="text-xs text-ink-600 leading-relaxed">
-              Deep V8 engine diagnostics: Resident Set Size (RSS), heap allocated vs used, event loop lag, active handles, and garbage collection duration.
+              Deep V8 engine diagnostics: Resident Set Size (RSS), heap allocated vs used, event
+              loop lag, active handles, and garbage collection duration.
             </p>
           </div>
 
@@ -198,7 +214,8 @@ export function LandingPageView({ onOpenApp, onOpenAuth }: LandingPageProps) {
               API Latency & Percentiles
             </h3>
             <p className="text-xs text-ink-600 leading-relaxed">
-              Benchmark every endpoint with p50, p95, and p99 percentiles, HTTP status code distributions (2xx/4xx/5xx), and timeout frequency alerts.
+              Benchmark every endpoint with p50, p95, and p99 percentiles, HTTP status code
+              distributions (2xx/4xx/5xx), and timeout frequency alerts.
             </p>
           </div>
 
@@ -211,7 +228,8 @@ export function LandingPageView({ onOpenApp, onOpenAuth }: LandingPageProps) {
               Database & Connection Pools
             </h3>
             <p className="text-xs text-ink-600 leading-relaxed">
-              Track PostgreSQL connection pool saturation, parameterized slow queries, transaction lock contention, and Redis cache hit/miss ratios.
+              Track PostgreSQL connection pool saturation, parameterized slow queries, transaction
+              lock contention, and Redis cache hit/miss ratios.
             </p>
           </div>
 
@@ -224,7 +242,8 @@ export function LandingPageView({ onOpenApp, onOpenAuth }: LandingPageProps) {
               Sentinel AI & Deterministic RCA
             </h3>
             <p className="text-xs text-ink-600 leading-relaxed">
-              Statistical EWMA and MAD change-point anomaly detection coupled with evidence-linked LLM reasoning. No guesswork, no destructive actions.
+              Statistical EWMA and MAD change-point anomaly detection coupled with evidence-linked
+              LLM reasoning. No guesswork, no destructive actions.
             </p>
           </div>
 
@@ -233,11 +252,10 @@ export function LandingPageView({ onOpenApp, onOpenAuth }: LandingPageProps) {
             <div className="w-10 h-10 rounded-lg bg-forest-50 border border-forest-200 flex items-center justify-center text-forest-800">
               <Radio className="w-5 h-5" />
             </div>
-            <h3 className="font-display text-lg font-bold text-ink-900">
-              Global Synthetic Uptime
-            </h3>
+            <h3 className="font-display text-lg font-bold text-ink-900">Global Synthetic Uptime</h3>
             <p className="text-xs text-ink-600 leading-relaxed">
-              Independent multi-location probes testing availability, TLS certificate expiration dates, DNS propagation, and TCP connection timings every 30s.
+              Independent multi-location probes testing availability, TLS certificate expiration
+              dates, DNS propagation, and TCP connection timings every 30s.
             </p>
           </div>
         </div>
@@ -259,7 +277,9 @@ export function LandingPageView({ onOpenApp, onOpenAuth }: LandingPageProps) {
             <div className="w-7 h-7 rounded-full bg-forest-800 text-white font-mono font-bold text-xs flex items-center justify-center">
               1
             </div>
-            <h4 className="font-display text-base font-bold text-ink-900">Install Lightweight SDK</h4>
+            <h4 className="font-display text-base font-bold text-ink-900">
+              Install Lightweight SDK
+            </h4>
             <div className="bg-paper-100 p-2 rounded font-mono text-[11px] text-forest-900">
               npm i @sentinel-observability/browser
             </div>
@@ -272,7 +292,9 @@ export function LandingPageView({ onOpenApp, onOpenAuth }: LandingPageProps) {
             <div className="w-7 h-7 rounded-full bg-forest-800 text-white font-mono font-bold text-xs flex items-center justify-center">
               2
             </div>
-            <h4 className="font-display text-base font-bold text-ink-900">Initialize Credentials</h4>
+            <h4 className="font-display text-base font-bold text-ink-900">
+              Initialize Credentials
+            </h4>
             <div className="bg-paper-100 p-2 rounded font-mono text-[11px] text-forest-900">
               initMonitoring({`{ projectId, key }`})
             </div>
@@ -285,7 +307,9 @@ export function LandingPageView({ onOpenApp, onOpenAuth }: LandingPageProps) {
             <div className="w-7 h-7 rounded-full bg-forest-800 text-white font-mono font-bold text-xs flex items-center justify-center">
               3
             </div>
-            <h4 className="font-display text-base font-bold text-ink-900">Gain Total Calm Visibility</h4>
+            <h4 className="font-display text-base font-bold text-ink-900">
+              Gain Total Calm Visibility
+            </h4>
             <div className="bg-forest-50 p-2 rounded font-mono text-[11px] text-forest-800 font-semibold">
               ✓ 24/7 Signals streaming live
             </div>

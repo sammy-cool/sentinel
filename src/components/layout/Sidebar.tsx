@@ -51,7 +51,12 @@ export function Sidebar({ className = '' }: { className?: string }) {
       title: 'Workspace',
       items: [
         { id: 'overview', label: 'Overview', icon: <Activity className="w-4 h-4" /> },
-        { id: 'projects', label: 'Projects & Envs', icon: <Layers className="w-4 h-4" />, badge: '5' },
+        {
+          id: 'projects',
+          label: 'Projects & Envs',
+          icon: <Layers className="w-4 h-4" />,
+          badge: '5',
+        },
       ],
     },
     {
@@ -61,7 +66,12 @@ export function Sidebar({ className = '' }: { className?: string }) {
         { id: 'servers', label: 'Servers & Node Fleet', icon: <Server className="w-4 h-4" /> },
         { id: 'api', label: 'API Performance', icon: <Zap className="w-4 h-4" /> },
         { id: 'database', label: 'Databases & Pools', icon: <Database className="w-4 h-4" /> },
-        { id: 'logs', label: 'Logs Explorer', icon: <FileText className="w-4 h-4" />, badge: 'Live' },
+        {
+          id: 'logs',
+          label: 'Logs Explorer',
+          icon: <FileText className="w-4 h-4" />,
+          badge: 'Live',
+        },
         { id: 'traces', label: 'Distributed Tracing', icon: <GitBranch className="w-4 h-4" /> },
         {
           id: 'errors',
@@ -70,7 +80,12 @@ export function Sidebar({ className = '' }: { className?: string }) {
           badge: activeErrorsCount,
           badgeVariant: 'coral',
         },
-        { id: 'uptime', label: 'Uptime & Synthetics', icon: <Radio className="w-4 h-4" />, badge: '100%' },
+        {
+          id: 'uptime',
+          label: 'Uptime & Synthetics',
+          icon: <Radio className="w-4 h-4" />,
+          badge: '100%',
+        },
       ],
     },
     {
@@ -112,7 +127,11 @@ export function Sidebar({ className = '' }: { className?: string }) {
         { id: 'team', label: 'Team & RBAC', icon: <Users className="w-4 h-4" /> },
         { id: 'settings', label: 'Privacy & Retention', icon: <Settings className="w-4 h-4" /> },
         { id: 'billing', label: 'Billing & Self-Hosted', icon: <CreditCard className="w-4 h-4" /> },
-        { id: 'design-system', label: 'Design System Guide', icon: <Palette className="w-4 h-4" /> },
+        {
+          id: 'design-system',
+          label: 'Design System Guide',
+          icon: <Palette className="w-4 h-4" />,
+        },
       ],
     },
   ];
@@ -143,9 +162,7 @@ export function Sidebar({ className = '' }: { className?: string }) {
                     <div className="flex items-center gap-2.5 min-w-0">
                       <span
                         className={`flex-shrink-0 transition-colors ${
-                          isActive
-                            ? 'text-paper-100'
-                            : 'text-ink-500 group-hover:text-forest-700'
+                          isActive ? 'text-paper-100' : 'text-ink-500 group-hover:text-forest-700'
                         }`}
                       >
                         {item.icon}
@@ -159,10 +176,10 @@ export function Sidebar({ className = '' }: { className?: string }) {
                           isActive
                             ? 'bg-forest-700 text-forest-100'
                             : item.badgeVariant === 'coral'
-                            ? 'bg-coral-100 text-coral-800 font-semibold'
-                            : item.badgeVariant === 'forest'
-                            ? 'bg-forest-100 text-forest-800 font-semibold'
-                            : 'bg-paper-200 text-ink-600'
+                              ? 'bg-coral-100 text-coral-800 font-semibold'
+                              : item.badgeVariant === 'forest'
+                                ? 'bg-forest-100 text-forest-800 font-semibold'
+                                : 'bg-paper-200 text-ink-600'
                         }`}
                       >
                         {item.badge}
@@ -186,9 +203,7 @@ export function Sidebar({ className = '' }: { className?: string }) {
               99.98%
             </span>
           </div>
-          <p className="text-[11px] text-ink-400 mt-1">
-            2.1k events/sec • 6 regions
-          </p>
+          <p className="text-[11px] text-ink-400 mt-1">2.1k events/sec • 6 regions</p>
           <div className="mt-2.5 w-full bg-paper-200 h-1.5 rounded-full overflow-hidden">
             <div className="bg-forest-600 h-full rounded-full w-[99.9%]" />
           </div>

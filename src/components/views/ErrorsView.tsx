@@ -44,7 +44,12 @@ export function ErrorsView() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ id, status: 'resolved' }),
       });
-      recordAuditAction?.('error:resolve', 'error', id, `Resolved ${selectedError?.type || 'exception'} in release tracking`);
+      recordAuditAction?.(
+        'error:resolve',
+        'error',
+        id,
+        `Resolved ${selectedError?.type || 'exception'} in release tracking`
+      );
     } catch (_) {}
 
     addToast({
@@ -78,7 +83,8 @@ export function ErrorsView() {
             Errors & Releases
           </h1>
           <p className="text-xs sm:text-sm text-ink-600 mt-1 max-w-2xl leading-relaxed">
-            Fingerprinted runtime exceptions across browser client rendering and backend microservices with source map symbolication.
+            Fingerprinted runtime exceptions across browser client rendering and backend
+            microservices with source map symbolication.
           </p>
         </div>
 
@@ -117,37 +123,36 @@ export function ErrorsView() {
                   key={err.id}
                   onClick={() => setSelectedError(err)}
                   className={`p-4 rounded-xl border transition-all cursor-pointer ${
-                  isSelected
-                    ? 'border-forest-700 bg-forest-50/50 shadow-soft ring-1 ring-forest-700'
-                    : 'border-border bg-white hover:border-ink-300'
-                }`}
-              >
-                <div className="flex items-start justify-between gap-2">
-                  <h4 className="font-mono text-xs font-bold text-coral-800 break-all">
-                    {err.type}
-                  </h4>
-                  <span
-                    className={`text-[10px] font-semibold px-2 py-0.5 rounded capitalize ${
-                      isResolved
-                        ? 'bg-forest-100 text-forest-800'
-                        : 'bg-coral-100 text-coral-800'
-                    }`}
-                  >
-                    {err.status}
-                  </span>
-                </div>
+                    isSelected
+                      ? 'border-forest-700 bg-forest-50/50 shadow-soft ring-1 ring-forest-700'
+                      : 'border-border bg-white hover:border-ink-300'
+                  }`}
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <h4 className="font-mono text-xs font-bold text-coral-800 break-all">
+                      {err.type}
+                    </h4>
+                    <span
+                      className={`text-[10px] font-semibold px-2 py-0.5 rounded capitalize ${
+                        isResolved ? 'bg-forest-100 text-forest-800' : 'bg-coral-100 text-coral-800'
+                      }`}
+                    >
+                      {err.status}
+                    </span>
+                  </div>
 
-                <p className="text-xs text-ink-700 mt-1 line-clamp-2 leading-relaxed">
-                  {err.message}
-                </p>
+                  <p className="text-xs text-ink-700 mt-1 line-clamp-2 leading-relaxed">
+                    {err.message}
+                  </p>
 
-                <div className="mt-3 pt-2.5 border-t border-border-subtle flex items-center justify-between text-[11px] text-ink-500 font-mono">
-                  <span>{err.occurrences} events</span>
-                  <span>{err.affectedUsers} users affected</span>
+                  <div className="mt-3 pt-2.5 border-t border-border-subtle flex items-center justify-between text-[11px] text-ink-500 font-mono">
+                    <span>{err.occurrences} events</span>
+                    <span>{err.affectedUsers} users affected</span>
+                  </div>
                 </div>
-              </div>
-            );
-          }))}
+              );
+            })
+          )}
         </div>
 
         {/* Right 2 Col: Stack Trace & Impact Deep Dive */}
@@ -163,9 +168,7 @@ export function ErrorsView() {
                   <h3 className="font-mono text-base font-bold text-ink-900 mt-0.5">
                     {selectedError.type}
                   </h3>
-                  <p className="text-xs text-ink-600 mt-1 font-sans">
-                    {selectedError.message}
-                  </p>
+                  <p className="text-xs text-ink-600 mt-1 font-sans">{selectedError.message}</p>
                 </div>
 
                 <div className="flex items-center gap-2">
@@ -173,7 +176,11 @@ export function ErrorsView() {
                     onClick={() => handleCopyStack(selectedError.stackTrace)}
                     className="flex items-center gap-1.5 px-3 py-1.5 bg-paper-100 hover:bg-paper-200 border border-border rounded-lg text-xs font-medium text-ink-700 transition-colors"
                   >
-                    {copiedStack ? <Check className="w-3.5 h-3.5 text-forest-700" /> : <Copy className="w-3.5 h-3.5" />}
+                    {copiedStack ? (
+                      <Check className="w-3.5 h-3.5 text-forest-700" />
+                    ) : (
+                      <Copy className="w-3.5 h-3.5" />
+                    )}
                     <span>{copiedStack ? 'Copied' : 'Copy Trace'}</span>
                   </button>
                   {selectedError.status !== 'resolved' && (
@@ -196,13 +203,17 @@ export function ErrorsView() {
                   </div>
                 </div>
                 <div>
-                  <span className="text-[10px] text-ink-400 font-mono uppercase">Impacted Users</span>
+                  <span className="text-[10px] text-ink-400 font-mono uppercase">
+                    Impacted Users
+                  </span>
                   <div className="font-display text-lg font-bold text-ink-900 mt-0.5 tabular-nums">
                     {selectedError.affectedUsers}
                   </div>
                 </div>
                 <div>
-                  <span className="text-[10px] text-ink-400 font-mono uppercase">First / Last Seen</span>
+                  <span className="text-[10px] text-ink-400 font-mono uppercase">
+                    First / Last Seen
+                  </span>
                   <div className="text-[11px] text-ink-700 mt-0.5 font-mono">
                     {selectedError.firstSeen} / {selectedError.lastSeen}
                   </div>
@@ -227,7 +238,9 @@ export function ErrorsView() {
 
             {/* Breadcrumbs or Context Note */}
             <div className="p-3 bg-paper-100 rounded-lg border border-border-subtle text-xs text-ink-600 flex items-center justify-between">
-              <span>SDK error breadcrumbs recorded 12 user navigation actions leading up to exception.</span>
+              <span>
+                SDK error breadcrumbs recorded 12 user navigation actions leading up to exception.
+              </span>
               <button
                 onClick={() => setActiveTab('logs')}
                 className="text-forest-800 font-semibold hover:underline"

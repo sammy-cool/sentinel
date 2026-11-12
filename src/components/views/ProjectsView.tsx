@@ -101,7 +101,8 @@ export function ProjectsView() {
             Projects & Environments
           </h1>
           <p className="text-xs sm:text-sm text-ink-600 mt-1 max-w-2xl leading-relaxed">
-            Centralized multi-tenant project registry. Connect 1, 5, or 100 applications under your organization with isolated ingestion credentials.
+            Centralized multi-tenant project registry. Connect 1, 5, or 100 applications under your
+            organization with isolated ingestion credentials.
           </p>
         </div>
 
@@ -150,9 +151,12 @@ export function ProjectsView() {
             <div className="w-12 h-12 rounded-full bg-forest-50 border border-forest-200 flex items-center justify-center text-forest-800 mb-3">
               <Plus className="w-6 h-6" />
             </div>
-            <h3 className="font-display text-lg font-bold text-ink-900">No applications registered</h3>
+            <h3 className="font-display text-lg font-bold text-ink-900">
+              No applications registered
+            </h3>
             <p className="text-xs text-ink-600 max-w-md mx-auto mt-1 mb-5">
-              Connect your first application to get an isolated ingestion key, track Web Vitals, and inspect real-time logs.
+              Connect your first application to get an isolated ingestion key, track Web Vitals, and
+              inspect real-time logs.
             </p>
             <button
               onClick={() => setOnboardingOpen(true)}
@@ -164,144 +168,159 @@ export function ProjectsView() {
           </div>
         ) : (
           filteredProjects.map((proj) => {
-          const isPaused = proj.status === 'paused';
-          const isHealthy = proj.status === 'healthy';
-          return (
-            <div
-              key={proj.id}
-              className={`p-5 rounded-xl bg-white border shadow-soft card-hover flex flex-col justify-between transition-all ${
-                isPaused ? 'border-sand-300 opacity-80' : 'border-border'
-              }`}
-            >
-              <div>
-                {/* Header row */}
-                <div className="flex items-start justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <span
-                      className={`w-2.5 h-2.5 rounded-full ${
-                        isPaused ? 'bg-sand-500' : isHealthy ? 'bg-forest-600' : 'bg-coral-500'
-                      }`}
-                    />
-                    <h3 className="font-display text-base font-bold text-ink-900 hover:text-forest-800 cursor-pointer" onClick={() => handleOpenProject(proj.id)}>
-                      {proj.name}
-                    </h3>
-                  </div>
-                  <div className="flex items-center gap-1.5">
-                    {isPaused && (
-                      <span className="text-[10px] uppercase font-mono font-bold px-2 py-0.5 rounded bg-sand-100 text-sand-800 border border-sand-300">
-                        Paused
-                      </span>
-                    )}
-                    <span
-                      className={`text-[10px] uppercase font-mono font-semibold px-2 py-0.5 rounded ${
-                        proj.environment === 'production'
-                          ? 'bg-forest-100 text-forest-800'
-                          : 'bg-paper-200 text-ink-700'
-                      }`}
-                    >
-                      {proj.environment}
-                    </span>
-                  </div>
-                </div>
-
-                {/* Subtitle & Domain */}
-                <div className="mt-2 flex items-center justify-between text-xs text-ink-500">
-                  <span className="font-mono text-[11px] text-ink-600">
-                    {platformIcons[proj.platform]}
-                  </span>
-                  <span className="text-[11px] text-forest-700 flex items-center gap-1">
-                    <CheckCircle2 className="w-3 h-3 text-forest-600" /> {proj.domain}
-                  </span>
-                </div>
-
-                {/* Metric Tiles */}
-                <div className="mt-4 grid grid-cols-3 gap-2 p-2.5 rounded-lg bg-paper-50 border border-border-subtle text-center">
-                  <div>
-                    <div className="text-[10px] text-ink-500 font-semibold uppercase">Uptime</div>
-                    <div className="font-display text-sm font-bold text-ink-900 mt-0.5 tabular-nums">
-                      {proj.uptime}%
+            const isPaused = proj.status === 'paused';
+            const isHealthy = proj.status === 'healthy';
+            return (
+              <div
+                key={proj.id}
+                className={`p-5 rounded-xl bg-white border shadow-soft card-hover flex flex-col justify-between transition-all ${
+                  isPaused ? 'border-sand-300 opacity-80' : 'border-border'
+                }`}
+              >
+                <div>
+                  {/* Header row */}
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <span
+                        className={`w-2.5 h-2.5 rounded-full ${
+                          isPaused ? 'bg-sand-500' : isHealthy ? 'bg-forest-600' : 'bg-coral-500'
+                        }`}
+                      />
+                      <h3
+                        className="font-display text-base font-bold text-ink-900 hover:text-forest-800 cursor-pointer"
+                        onClick={() => handleOpenProject(proj.id)}
+                      >
+                        {proj.name}
+                      </h3>
                     </div>
-                  </div>
-                  <div>
-                    <div className="text-[10px] text-ink-500 font-semibold uppercase">p95 Latency</div>
-                    <div className="font-display text-sm font-bold text-ink-900 mt-0.5 tabular-nums">
-                      {proj.p95Latency}ms
-                    </div>
-                  </div>
-                  <div>
-                    <div className="text-[10px] text-ink-500 font-semibold uppercase">Error Rate</div>
-                    <div className="font-display text-sm font-bold text-ink-900 mt-0.5 tabular-nums">
-                      {proj.errorRate}%
-                    </div>
-                  </div>
-                </div>
-
-                {/* Ingestion Key copy bar */}
-                <div className="mt-4 pt-3 border-t border-border-subtle">
-                  <div className="flex items-center justify-between text-[11px] text-ink-500 mb-1">
-                    <span>Ingestion API Key</span>
-                    <span className="font-mono text-[10px]">Active</span>
-                  </div>
-                  <div className="flex items-center gap-1.5 p-1.5 bg-paper-100 rounded-lg border border-border">
-                    <span className="font-mono text-[10px] text-ink-600 truncate flex-1 px-1">
-                      {proj.ingestionKey.substring(0, 18)}••••••••
-                    </span>
-                    <button
-                      onClick={() => handleCopyKey(proj.ingestionKey, proj.id)}
-                      className="p-1 rounded text-ink-500 hover:text-ink-900 hover:bg-white transition-colors"
-                      title="Copy Key"
-                    >
-                      {copiedKeyId === proj.id ? (
-                        <Check className="w-3.5 h-3.5 text-forest-600" />
-                      ) : (
-                        <Copy className="w-3.5 h-3.5" />
+                    <div className="flex items-center gap-1.5">
+                      {isPaused && (
+                        <span className="text-[10px] uppercase font-mono font-bold px-2 py-0.5 rounded bg-sand-100 text-sand-800 border border-sand-300">
+                          Paused
+                        </span>
                       )}
-                    </button>
+                      <span
+                        className={`text-[10px] uppercase font-mono font-semibold px-2 py-0.5 rounded ${
+                          proj.environment === 'production'
+                            ? 'bg-forest-100 text-forest-800'
+                            : 'bg-paper-200 text-ink-700'
+                        }`}
+                      >
+                        {proj.environment}
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* Subtitle & Domain */}
+                  <div className="mt-2 flex items-center justify-between text-xs text-ink-500">
+                    <span className="font-mono text-[11px] text-ink-600">
+                      {platformIcons[proj.platform]}
+                    </span>
+                    <span className="text-[11px] text-forest-700 flex items-center gap-1">
+                      <CheckCircle2 className="w-3 h-3 text-forest-600" /> {proj.domain}
+                    </span>
+                  </div>
+
+                  {/* Metric Tiles */}
+                  <div className="mt-4 grid grid-cols-3 gap-2 p-2.5 rounded-lg bg-paper-50 border border-border-subtle text-center">
+                    <div>
+                      <div className="text-[10px] text-ink-500 font-semibold uppercase">Uptime</div>
+                      <div className="font-display text-sm font-bold text-ink-900 mt-0.5 tabular-nums">
+                        {proj.uptime}%
+                      </div>
+                    </div>
+                    <div>
+                      <div className="text-[10px] text-ink-500 font-semibold uppercase">
+                        p95 Latency
+                      </div>
+                      <div className="font-display text-sm font-bold text-ink-900 mt-0.5 tabular-nums">
+                        {proj.p95Latency}ms
+                      </div>
+                    </div>
+                    <div>
+                      <div className="text-[10px] text-ink-500 font-semibold uppercase">
+                        Error Rate
+                      </div>
+                      <div className="font-display text-sm font-bold text-ink-900 mt-0.5 tabular-nums">
+                        {proj.errorRate}%
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Ingestion Key copy bar */}
+                  <div className="mt-4 pt-3 border-t border-border-subtle">
+                    <div className="flex items-center justify-between text-[11px] text-ink-500 mb-1">
+                      <span>Ingestion API Key</span>
+                      <span className="font-mono text-[10px]">Active</span>
+                    </div>
+                    <div className="flex items-center gap-1.5 p-1.5 bg-paper-100 rounded-lg border border-border">
+                      <span className="font-mono text-[10px] text-ink-600 truncate flex-1 px-1">
+                        {proj.ingestionKey.substring(0, 18)}••••••••
+                      </span>
+                      <button
+                        onClick={() => handleCopyKey(proj.ingestionKey, proj.id)}
+                        className="p-1 rounded text-ink-500 hover:text-ink-900 hover:bg-white transition-colors"
+                        title="Copy Key"
+                      >
+                        {copiedKeyId === proj.id ? (
+                          <Check className="w-3.5 h-3.5 text-forest-600" />
+                        ) : (
+                          <Copy className="w-3.5 h-3.5" />
+                        )}
+                      </button>
+                    </div>
                   </div>
                 </div>
-              </div>
 
-              {/* Bottom Actions */}
-              <div className="mt-5 pt-3 border-t border-border-subtle flex items-center justify-between gap-2">
-                <div className="flex items-center gap-1.5">
-                  {canPause && (
-                    <button
-                      onClick={() => handleTogglePause(proj.id)}
-                      className={`flex items-center gap-1 text-[11px] font-medium px-2 py-1 rounded-md border transition-colors ${
-                        isPaused
-                          ? 'border-forest-600 bg-forest-50 text-forest-800 hover:bg-forest-100'
-                          : 'border-border bg-paper-100 text-ink-700 hover:bg-paper-200'
-                      }`}
-                      title={isPaused ? 'Resume live telemetry ingestion' : 'Temporarily drop incoming telemetry'}
-                    >
-                      {isPaused ? <Play className="w-3 h-3 text-forest-700" /> : <Pause className="w-3 h-3 text-ink-500" />}
-                      <span>{isPaused ? 'Resume' : 'Pause'}</span>
-                    </button>
-                  )}
+                {/* Bottom Actions */}
+                <div className="mt-5 pt-3 border-t border-border-subtle flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5">
+                    {canPause && (
+                      <button
+                        onClick={() => handleTogglePause(proj.id)}
+                        className={`flex items-center gap-1 text-[11px] font-medium px-2 py-1 rounded-md border transition-colors ${
+                          isPaused
+                            ? 'border-forest-600 bg-forest-50 text-forest-800 hover:bg-forest-100'
+                            : 'border-border bg-paper-100 text-ink-700 hover:bg-paper-200'
+                        }`}
+                        title={
+                          isPaused
+                            ? 'Resume live telemetry ingestion'
+                            : 'Temporarily drop incoming telemetry'
+                        }
+                      >
+                        {isPaused ? (
+                          <Play className="w-3 h-3 text-forest-700" />
+                        ) : (
+                          <Pause className="w-3 h-3 text-ink-500" />
+                        )}
+                        <span>{isPaused ? 'Resume' : 'Pause'}</span>
+                      </button>
+                    )}
 
-                  {canDelete && (
-                    <button
-                      onClick={() => handleDeleteProject(proj.id, proj.name)}
-                      className="p-1 rounded text-ink-400 hover:text-coral-600 hover:bg-coral-50 transition-colors"
-                      title="Delete project permanently"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
-                  )}
+                    {canDelete && (
+                      <button
+                        onClick={() => handleDeleteProject(proj.id, proj.name)}
+                        className="p-1 rounded text-ink-400 hover:text-coral-600 hover:bg-coral-50 transition-colors"
+                        title="Delete project permanently"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
+
+                  <button
+                    onClick={() => handleOpenProject(proj.id)}
+                    className="flex items-center gap-1 text-xs text-forest-800 font-semibold hover:text-forest-950 transition-colors"
+                  >
+                    <span>Open Metrics</span>
+                    <ArrowUpRight className="w-3.5 h-3.5" />
+                  </button>
                 </div>
-
-                <button
-                  onClick={() => handleOpenProject(proj.id)}
-                  className="flex items-center gap-1 text-xs text-forest-800 font-semibold hover:text-forest-950 transition-colors"
-                >
-                  <span>Open Metrics</span>
-                  <ArrowUpRight className="w-3.5 h-3.5" />
-                </button>
               </div>
-            </div>
-          );
-        })
-      )}
+            );
+          })
+        )}
       </div>
     </div>
   );

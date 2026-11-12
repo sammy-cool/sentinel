@@ -26,7 +26,11 @@ export async function dispatchWebhookAlert(
     if (isDiscord) {
       // Discord Rich Embed
       const color =
-        alert.severity === 'critical' ? 0xdf5626 : alert.severity === 'warning' ? 0xf4a783 : 0x1b5637;
+        alert.severity === 'critical'
+          ? 0xdf5626
+          : alert.severity === 'warning'
+            ? 0xf4a783
+            : 0x1b5637;
 
       body = {
         username: 'Sentinel Observability',

@@ -46,7 +46,16 @@ export function ReportsView() {
 
   // Real CSV Export 1: Incidents Audit Log
   const exportIncidentsCsv = () => {
-    const headers = ['Incident ID', 'Title', 'Severity', 'Status', 'Service', 'Started At', 'Duration', 'Root Cause'];
+    const headers = [
+      'Incident ID',
+      'Title',
+      'Severity',
+      'Status',
+      'Service',
+      'Started At',
+      'Duration',
+      'Root Cause',
+    ];
     const rows = incidents.map((inc) => [
       `"${inc.id}"`,
       `"${inc.title.replace(/"/g, '""')}"`,
@@ -59,7 +68,11 @@ export function ReportsView() {
     ]);
 
     const csvContent = [headers.join(','), ...rows.map((r) => r.join(','))].join('\n');
-    downloadBlob(csvContent, `sentinel-incidents-audit-${new Date().toISOString().substring(0, 10)}.csv`, 'text/csv');
+    downloadBlob(
+      csvContent,
+      `sentinel-incidents-audit-${new Date().toISOString().substring(0, 10)}.csv`,
+      'text/csv'
+    );
 
     addToast({
       type: 'success',
@@ -71,15 +84,14 @@ export function ReportsView() {
   // Real CSV Export 2: Telemetry Metrics & Latency
   const exportMetricsCsv = () => {
     const headers = ['Timestamp', 'Requests Per Second', 'Latency (ms)', 'Errors Count'];
-    const rows = metrics.map((m) => [
-      `"${m.timestamp}"`,
-      m.requests,
-      m.latency,
-      m.errors || 0,
-    ]);
+    const rows = metrics.map((m) => [`"${m.timestamp}"`, m.requests, m.latency, m.errors || 0]);
 
     const csvContent = [headers.join(','), ...rows.map((r) => r.join(','))].join('\n');
-    downloadBlob(csvContent, `sentinel-metrics-report-${new Date().toISOString().substring(0, 10)}.csv`, 'text/csv');
+    downloadBlob(
+      csvContent,
+      `sentinel-metrics-report-${new Date().toISOString().substring(0, 10)}.csv`,
+      'text/csv'
+    );
 
     addToast({
       type: 'success',
@@ -90,7 +102,17 @@ export function ReportsView() {
 
   // Real CSV Export 3: Administrative SOC2 Audit Trail
   const exportAuditTrailCsv = () => {
-    const headers = ['Timestamp', 'Actor Name', 'Actor Email', 'Role', 'Action', 'Target Type', 'Target ID', 'Details', 'IP Address'];
+    const headers = [
+      'Timestamp',
+      'Actor Name',
+      'Actor Email',
+      'Role',
+      'Action',
+      'Target Type',
+      'Target ID',
+      'Details',
+      'IP Address',
+    ];
     const rows = auditLogs.map((entry) => [
       `"${entry.createdAt}"`,
       `"${entry.actorName.replace(/"/g, '""')}"`,
@@ -104,7 +126,11 @@ export function ReportsView() {
     ]);
 
     const csvContent = [headers.join(','), ...rows.map((r) => r.join(','))].join('\n');
-    downloadBlob(csvContent, `sentinel-soc2-audit-trail-${new Date().toISOString().substring(0, 10)}.csv`, 'text/csv');
+    downloadBlob(
+      csvContent,
+      `sentinel-soc2-audit-trail-${new Date().toISOString().substring(0, 10)}.csv`,
+      'text/csv'
+    );
 
     addToast({
       type: 'success',
@@ -141,7 +167,8 @@ export function ReportsView() {
             Reports & Status Pages
           </h1>
           <p className="text-xs sm:text-sm text-ink-600 mt-1 max-w-2xl leading-relaxed">
-            Generate verifiable SLA compliance documents, download incident audit logs, and inspect public system status pages.
+            Generate verifiable SLA compliance documents, download incident audit logs, and inspect
+            public system status pages.
           </p>
         </div>
 
@@ -237,20 +264,34 @@ export function ReportsView() {
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
           <div className="p-3.5 rounded-lg bg-paper-50 border border-border-subtle">
-            <span className="text-ink-500 font-mono text-[10px] uppercase">Service Level Target</span>
+            <span className="text-ink-500 font-mono text-[10px] uppercase">
+              Service Level Target
+            </span>
             <div className="font-display text-xl font-bold text-ink-900 mt-1">99.90% Monthly</div>
-            <div className="text-[11px] text-ink-500 mt-0.5">Permitted downtime: 43.2 mins/month</div>
+            <div className="text-[11px] text-ink-500 mt-0.5">
+              Permitted downtime: 43.2 mins/month
+            </div>
           </div>
 
           <div className="p-3.5 rounded-lg bg-paper-50 border border-border-subtle">
-            <span className="text-ink-500 font-mono text-[10px] uppercase">Actual Availability</span>
-            <div className="font-display text-xl font-bold text-forest-800 mt-1">{avgUptime}% Achieved</div>
-            <div className="text-[11px] text-forest-700 mt-0.5">Zero SLA breach penalties incurred</div>
+            <span className="text-ink-500 font-mono text-[10px] uppercase">
+              Actual Availability
+            </span>
+            <div className="font-display text-xl font-bold text-forest-800 mt-1">
+              {avgUptime}% Achieved
+            </div>
+            <div className="text-[11px] text-forest-700 mt-0.5">
+              Zero SLA breach penalties incurred
+            </div>
           </div>
 
           <div className="p-3.5 rounded-lg bg-paper-50 border border-border-subtle">
-            <span className="text-ink-500 font-mono text-[10px] uppercase">Error Budget Remaining</span>
-            <div className="font-display text-xl font-bold text-forest-800 mt-1">84.2% Remaining</div>
+            <span className="text-ink-500 font-mono text-[10px] uppercase">
+              Error Budget Remaining
+            </span>
+            <div className="font-display text-xl font-bold text-forest-800 mt-1">
+              84.2% Remaining
+            </div>
             <div className="text-[11px] text-ink-500 mt-0.5">36.4 minutes safe error margin</div>
           </div>
         </div>
@@ -263,7 +304,11 @@ export function ReportsView() {
           role="dialog"
           aria-modal="true"
         >
-          <div className="fixed inset-0" onClick={() => setReportModalOpen(false)} aria-hidden="true" />
+          <div
+            className="fixed inset-0"
+            onClick={() => setReportModalOpen(false)}
+            aria-hidden="true"
+          />
           <div className="relative z-10 bg-white rounded-2xl max-w-3xl w-full max-h-[92vh] overflow-y-auto border border-border shadow-dropdown p-5 sm:p-6 space-y-6">
             <div className="flex items-center justify-between pb-4 border-b border-border">
               <div className="flex items-center gap-2.5">
@@ -303,21 +348,29 @@ export function ReportsView() {
                 1. Executive Summary
               </h3>
               <p>
-                During the current reporting period, the platform maintained an aggregate availability of{' '}
-                <strong>{avgUptime}%</strong> across {projects.length} mission-critical production environments, comfortably exceeding the contractual 99.90% service level objective (SLO).
+                During the current reporting period, the platform maintained an aggregate
+                availability of <strong>{avgUptime}%</strong> across {projects.length}{' '}
+                mission-critical production environments, comfortably exceeding the contractual
+                99.90% service level objective (SLO).
               </p>
 
               <div className="grid grid-cols-3 gap-3 p-3 bg-paper-50 rounded-xl border border-border-subtle my-3">
                 <div>
-                  <span className="text-[10px] text-ink-400 uppercase font-mono block">Aggregate Uptime</span>
+                  <span className="text-[10px] text-ink-400 uppercase font-mono block">
+                    Aggregate Uptime
+                  </span>
                   <span className="font-bold text-sm text-forest-800">{avgUptime}%</span>
                 </div>
                 <div>
-                  <span className="text-[10px] text-ink-400 uppercase font-mono block">Total Incidents</span>
+                  <span className="text-[10px] text-ink-400 uppercase font-mono block">
+                    Total Incidents
+                  </span>
                   <span className="font-bold text-sm text-ink-900">{totalIncidents}</span>
                 </div>
                 <div>
-                  <span className="text-[10px] text-ink-400 uppercase font-mono block">MTTR (Mean Time to Resolve)</span>
+                  <span className="text-[10px] text-ink-400 uppercase font-mono block">
+                    MTTR (Mean Time to Resolve)
+                  </span>
                   <span className="font-bold text-sm text-ink-900">4.2 Minutes</span>
                 </div>
               </div>

@@ -27,7 +27,10 @@ export function LogsView() {
   const [copiedTrace, setCopiedTrace] = useState(false);
 
   // Dynamically extract all services reporting logs
-  const availableServices = ['ALL', ...Array.from(new Set(logs.map((l) => l.service))).filter(Boolean)];
+  const availableServices = [
+    'ALL',
+    ...Array.from(new Set(logs.map((l) => l.service))).filter(Boolean),
+  ];
 
   const filteredLogs = logs.filter((log) => {
     if (levelFilter !== 'ALL' && log.level !== levelFilter) return false;
@@ -73,7 +76,8 @@ export function LogsView() {
             Logs Explorer
           </h1>
           <p className="text-xs sm:text-sm text-ink-600 mt-1 max-w-2xl leading-relaxed">
-            Correlated structured JSON logs indexed with ClickHouse MergeTree storage and linked to distributed traces.
+            Correlated structured JSON logs indexed with ClickHouse MergeTree storage and linked to
+            distributed traces.
           </p>
         </div>
 
@@ -179,7 +183,9 @@ export function LogsView() {
               <div className="p-12 text-center text-ink-500 font-sans">
                 <FileText className="w-8 h-8 text-ink-300 mx-auto mb-2" />
                 <p className="text-sm font-medium text-ink-700">No logs matching query</p>
-                <p className="text-xs text-ink-400 mt-1">Try adjusting your filters or click Emit Test Log</p>
+                <p className="text-xs text-ink-400 mt-1">
+                  Try adjusting your filters or click Emit Test Log
+                </p>
               </div>
             ) : (
               filteredLogs.map((log) => {
@@ -192,8 +198,8 @@ export function LogsView() {
                       isSelected
                         ? 'bg-forest-50/70'
                         : log.level === 'ERROR'
-                        ? 'bg-coral-50/30 hover:bg-coral-50/60'
-                        : 'hover:bg-paper-50'
+                          ? 'bg-coral-50/30 hover:bg-coral-50/60'
+                          : 'hover:bg-paper-50'
                     }`}
                   >
                     <span className="text-[11px] text-ink-400 whitespace-nowrap pt-0.5">
@@ -247,25 +253,35 @@ export function LogsView() {
               <div className="mt-4 space-y-3 text-xs">
                 <div>
                   <span className="text-[10px] uppercase font-mono text-ink-400">Timestamp</span>
-                  <div className="font-mono text-ink-900 font-semibold">{selectedLog.timestamp} UTC</div>
+                  <div className="font-mono text-ink-900 font-semibold">
+                    {selectedLog.timestamp} UTC
+                  </div>
                 </div>
 
                 <div>
-                  <span className="text-[10px] uppercase font-mono text-ink-400">Severity Level</span>
+                  <span className="text-[10px] uppercase font-mono text-ink-400">
+                    Severity Level
+                  </span>
                   <div className="mt-0.5">
-                    <span className={`text-[10px] px-2 py-0.5 rounded font-bold ${levelStyles[selectedLog.level]}`}>
+                    <span
+                      className={`text-[10px] px-2 py-0.5 rounded font-bold ${levelStyles[selectedLog.level]}`}
+                    >
                       {selectedLog.level}
                     </span>
                   </div>
                 </div>
 
                 <div>
-                  <span className="text-[10px] uppercase font-mono text-ink-400">Source Service</span>
+                  <span className="text-[10px] uppercase font-mono text-ink-400">
+                    Source Service
+                  </span>
                   <div className="font-mono text-ink-900 font-medium">{selectedLog.service}</div>
                 </div>
 
                 <div>
-                  <span className="text-[10px] uppercase font-mono text-ink-400">Message Payload</span>
+                  <span className="text-[10px] uppercase font-mono text-ink-400">
+                    Message Payload
+                  </span>
                   <div className="p-2.5 bg-paper-50 rounded-lg border border-border-subtle text-ink-900 font-sans text-xs mt-0.5 leading-relaxed">
                     {selectedLog.message}
                   </div>
@@ -273,7 +289,9 @@ export function LogsView() {
 
                 {selectedLog.traceId && (
                   <div>
-                    <span className="text-[10px] uppercase font-mono text-ink-400">Distributed Trace Link</span>
+                    <span className="text-[10px] uppercase font-mono text-ink-400">
+                      Distributed Trace Link
+                    </span>
                     <div className="flex items-center gap-2 mt-0.5">
                       <span className="font-mono text-xs text-forest-800 bg-forest-50 px-2 py-1 rounded border border-forest-200">
                         {selectedLog.traceId}
@@ -283,14 +301,20 @@ export function LogsView() {
                         className="p-1 text-ink-500 hover:text-ink-800 rounded bg-paper-100"
                         title="Copy Trace ID"
                       >
-                        {copiedTrace ? <Check className="w-3.5 h-3.5 text-forest-600" /> : <Copy className="w-3.5 h-3.5" />}
+                        {copiedTrace ? (
+                          <Check className="w-3.5 h-3.5 text-forest-600" />
+                        ) : (
+                          <Copy className="w-3.5 h-3.5" />
+                        )}
                       </button>
                     </div>
                   </div>
                 )}
 
                 <div>
-                  <span className="text-[10px] uppercase font-mono text-ink-400">Structured Attributes JSON</span>
+                  <span className="text-[10px] uppercase font-mono text-ink-400">
+                    Structured Attributes JSON
+                  </span>
                   <pre className="p-2.5 bg-paper-100 rounded-lg text-[11px] font-mono text-ink-800 overflow-x-auto mt-0.5 max-h-40">
                     {JSON.stringify(selectedLog.attributes, null, 2)}
                   </pre>

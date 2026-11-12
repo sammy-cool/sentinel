@@ -54,27 +54,132 @@ export function CommandPalette() {
 
   const activeIncidentsCount = incidents.filter((i) => i.status !== 'resolved').length;
 
-  const navigationItems: { id: ActiveTab; label: string; category: string; icon: React.ReactNode }[] = [
-    { id: 'overview', label: 'Workspace Overview', category: 'Views', icon: <Activity className="w-4 h-4" /> },
-    { id: 'projects', label: 'All Projects & Environments', category: 'Views', icon: <Layers className="w-4 h-4" /> },
-    { id: 'rum', label: 'Real User Monitoring (RUM)', category: 'Observability', icon: <Globe className="w-4 h-4" /> },
-    { id: 'servers', label: 'Servers & Node Fleet', category: 'Observability', icon: <Server className="w-4 h-4" /> },
-    { id: 'api', label: 'API Performance & Latency', category: 'Observability', icon: <Zap className="w-4 h-4" /> },
-    { id: 'database', label: 'Database & Connection Pools', category: 'Observability', icon: <Database className="w-4 h-4" /> },
-    { id: 'logs', label: 'Logs Explorer', category: 'Observability', icon: <FileText className="w-4 h-4" /> },
-    { id: 'traces', label: 'Distributed Tracing & Waterfall', category: 'Observability', icon: <GitBranch className="w-4 h-4" /> },
-    { id: 'errors', label: 'Errors & Exceptions Grouping', category: 'Observability', icon: <AlertOctagon className="w-4 h-4" /> },
-    { id: 'uptime', label: 'Uptime & Synthetics Probes', category: 'Observability', icon: <Radio className="w-4 h-4" /> },
-    { id: 'ai', label: 'Sentinel AI & RCA Insights', category: 'Intelligence', icon: <Sparkles className="w-4 h-4" /> },
-    { id: 'incidents', label: `Incident Command & Triage (${activeIncidentsCount} active)`, category: 'Operations', icon: <AlertTriangle className="w-4 h-4" /> },
-    { id: 'alerts', label: 'Alert Rules & On-Call Rotation', category: 'Operations', icon: <Radio className="w-4 h-4" /> },
-    { id: 'analytics', label: 'Custom Dashboards & Metrics', category: 'Operations', icon: <BarChart3 className="w-4 h-4" /> },
-    { id: 'reports', label: 'Public Status Pages & SLA Reports', category: 'Operations', icon: <BookOpen className="w-4 h-4" /> },
-    { id: 'integrations', label: 'Developer SDKs & Ingestion Keys', category: 'Developer', icon: <Code2 className="w-4 h-4" /> },
-    { id: 'team', label: 'Team Members & RBAC Roles', category: 'Settings', icon: <Users className="w-4 h-4" /> },
-    { id: 'settings', label: 'Privacy, PII & Retention', category: 'Settings', icon: <Settings className="w-4 h-4" /> },
-    { id: 'billing', label: 'Billing, Quota & Self-Hosted', category: 'Settings', icon: <CreditCard className="w-4 h-4" /> },
-    { id: 'design-system', label: 'Design System & Component Showcase', category: 'Design', icon: <Palette className="w-4 h-4" /> },
+  const navigationItems: {
+    id: ActiveTab;
+    label: string;
+    category: string;
+    icon: React.ReactNode;
+  }[] = [
+    {
+      id: 'overview',
+      label: 'Workspace Overview',
+      category: 'Views',
+      icon: <Activity className="w-4 h-4" />,
+    },
+    {
+      id: 'projects',
+      label: 'All Projects & Environments',
+      category: 'Views',
+      icon: <Layers className="w-4 h-4" />,
+    },
+    {
+      id: 'rum',
+      label: 'Real User Monitoring (RUM)',
+      category: 'Observability',
+      icon: <Globe className="w-4 h-4" />,
+    },
+    {
+      id: 'servers',
+      label: 'Servers & Node Fleet',
+      category: 'Observability',
+      icon: <Server className="w-4 h-4" />,
+    },
+    {
+      id: 'api',
+      label: 'API Performance & Latency',
+      category: 'Observability',
+      icon: <Zap className="w-4 h-4" />,
+    },
+    {
+      id: 'database',
+      label: 'Database & Connection Pools',
+      category: 'Observability',
+      icon: <Database className="w-4 h-4" />,
+    },
+    {
+      id: 'logs',
+      label: 'Logs Explorer',
+      category: 'Observability',
+      icon: <FileText className="w-4 h-4" />,
+    },
+    {
+      id: 'traces',
+      label: 'Distributed Tracing & Waterfall',
+      category: 'Observability',
+      icon: <GitBranch className="w-4 h-4" />,
+    },
+    {
+      id: 'errors',
+      label: 'Errors & Exceptions Grouping',
+      category: 'Observability',
+      icon: <AlertOctagon className="w-4 h-4" />,
+    },
+    {
+      id: 'uptime',
+      label: 'Uptime & Synthetics Probes',
+      category: 'Observability',
+      icon: <Radio className="w-4 h-4" />,
+    },
+    {
+      id: 'ai',
+      label: 'Sentinel AI & RCA Insights',
+      category: 'Intelligence',
+      icon: <Sparkles className="w-4 h-4" />,
+    },
+    {
+      id: 'incidents',
+      label: `Incident Command & Triage (${activeIncidentsCount} active)`,
+      category: 'Operations',
+      icon: <AlertTriangle className="w-4 h-4" />,
+    },
+    {
+      id: 'alerts',
+      label: 'Alert Rules & On-Call Rotation',
+      category: 'Operations',
+      icon: <Radio className="w-4 h-4" />,
+    },
+    {
+      id: 'analytics',
+      label: 'Custom Dashboards & Metrics',
+      category: 'Operations',
+      icon: <BarChart3 className="w-4 h-4" />,
+    },
+    {
+      id: 'reports',
+      label: 'Public Status Pages & SLA Reports',
+      category: 'Operations',
+      icon: <BookOpen className="w-4 h-4" />,
+    },
+    {
+      id: 'integrations',
+      label: 'Developer SDKs & Ingestion Keys',
+      category: 'Developer',
+      icon: <Code2 className="w-4 h-4" />,
+    },
+    {
+      id: 'team',
+      label: 'Team Members & RBAC Roles',
+      category: 'Settings',
+      icon: <Users className="w-4 h-4" />,
+    },
+    {
+      id: 'settings',
+      label: 'Privacy, PII & Retention',
+      category: 'Settings',
+      icon: <Settings className="w-4 h-4" />,
+    },
+    {
+      id: 'billing',
+      label: 'Billing, Quota & Self-Hosted',
+      category: 'Settings',
+      icon: <CreditCard className="w-4 h-4" />,
+    },
+    {
+      id: 'design-system',
+      label: 'Design System & Component Showcase',
+      category: 'Design',
+      icon: <Palette className="w-4 h-4" />,
+    },
   ];
 
   const filteredNav = navigationItems.filter(
@@ -117,10 +222,7 @@ export function CommandPalette() {
 
   return (
     <div className="fixed inset-0 z-50 flex items-start justify-center pt-20 px-4 bg-ink-900/30 backdrop-blur-sm animate-fadeIn">
-      <div
-        className="fixed inset-0"
-        onClick={() => setCommandPaletteOpen(false)}
-      />
+      <div className="fixed inset-0" onClick={() => setCommandPaletteOpen(false)} />
       <div className="relative w-full max-w-xl bg-white rounded-xl shadow-2xl border border-border overflow-hidden z-10 flex flex-col max-h-[75vh]">
         {/* Search Input */}
         <div className="flex items-center px-4 py-3.5 border-b border-border bg-paper-50">
@@ -193,9 +295,7 @@ export function CommandPalette() {
                   </span>
                   <span className="font-medium">{item.label}</span>
                 </div>
-                <span className="text-[11px] text-ink-400 font-normal">
-                  {item.category}
-                </span>
+                <span className="text-[11px] text-ink-400 font-normal">{item.category}</span>
               </button>
             ))}
           </div>
@@ -223,9 +323,7 @@ export function CommandPalette() {
                       {p.platform}
                     </span>
                   </div>
-                  <span className="text-[11px] text-forest-700 font-mono">
-                    {p.uptime}%
-                  </span>
+                  <span className="text-[11px] text-forest-700 font-mono">{p.uptime}%</span>
                 </button>
               ))}
             </div>

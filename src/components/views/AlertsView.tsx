@@ -21,21 +21,32 @@ import {
 } from 'lucide-react';
 
 export function AlertsView() {
-  const { alertRules, currentUser, toggleAlertRule, createAlertRule, deleteAlertRule, addToast } = useTelemetry();
+  const { alertRules, currentUser, toggleAlertRule, createAlertRule, deleteAlertRule, addToast } =
+    useTelemetry();
   const canManageAlerts = hasPermission(currentUser.role, 'alert:manage');
   const [webhookModalOpen, setWebhookModalOpen] = useState(false);
   const [createRuleOpen, setCreateRuleOpen] = useState(false);
   const [webhookUrl, setWebhookUrl] = useState('');
-  const [webhookSeverity, setWebhookSeverity] = useState<'critical' | 'warning' | 'info'>('critical');
-  const [customMsg, setCustomMsg] = useState('High API Error Rate exceeded 2.0% threshold in payment-service.');
+  const [webhookSeverity, setWebhookSeverity] = useState<'critical' | 'warning' | 'info'>(
+    'critical'
+  );
+  const [customMsg, setCustomMsg] = useState(
+    'High API Error Rate exceeded 2.0% threshold in payment-service.'
+  );
   const [dispatching, setDispatching] = useState(false);
-  const [dispatchResult, setDispatchResult] = useState<{ success: boolean; status?: number; error?: string } | null>(null);
+  const [dispatchResult, setDispatchResult] = useState<{
+    success: boolean;
+    status?: number;
+    error?: string;
+  } | null>(null);
 
   // New rule state
   const [newRuleName, setNewRuleName] = useState('');
   const [newRuleSignal, setNewRuleSignal] = useState('api.latency.p95');
   const [newRuleThreshold, setNewRuleThreshold] = useState('250');
-  const [newRuleSeverity, setNewRuleSeverity] = useState<'critical' | 'warning' | 'info'>('warning');
+  const [newRuleSeverity, setNewRuleSeverity] = useState<'critical' | 'warning' | 'info'>(
+    'warning'
+  );
   const [newRuleDuration, setNewRuleDuration] = useState('5m');
 
   const handleSaveNewRule = async () => {
@@ -129,7 +140,8 @@ export function AlertsView() {
             Alerts & On-Call Rotation
           </h1>
           <p className="text-xs sm:text-sm text-ink-600 mt-1 max-w-2xl leading-relaxed">
-            Configure threshold and anomaly-based alert rules with deduplication, quiet hours, and multi-channel delivery.
+            Configure threshold and anomaly-based alert rules with deduplication, quiet hours, and
+            multi-channel delivery.
           </p>
         </div>
 
@@ -219,9 +231,7 @@ export function AlertsView() {
                   <td className="py-3 px-3 font-mono text-ink-700">
                     {rule.condition} {rule.threshold}
                   </td>
-                  <td className="py-3 px-3 font-mono text-ink-600">
-                    {rule.duration}
-                  </td>
+                  <td className="py-3 px-3 font-mono text-ink-600">{rule.duration}</td>
                   <td className="py-3 px-3">
                     <span
                       className={`text-[10px] font-bold px-2 py-0.5 rounded uppercase ${
@@ -254,10 +264,12 @@ export function AlertsView() {
                           !canManageAlerts
                             ? 'opacity-60 cursor-not-allowed bg-paper-100 text-ink-400'
                             : rule.enabled
-                            ? 'bg-forest-100 text-forest-800 hover:bg-forest-200'
-                            : 'bg-paper-200 text-ink-500 hover:bg-paper-300'
+                              ? 'bg-forest-100 text-forest-800 hover:bg-forest-200'
+                              : 'bg-paper-200 text-ink-500 hover:bg-paper-300'
                         }`}
-                        title={!canManageAlerts ? `Requires Responder, Admin, or Owner role` : undefined}
+                        title={
+                          !canManageAlerts ? `Requires Responder, Admin, or Owner role` : undefined
+                        }
                       >
                         {rule.enabled ? 'Enabled' : 'Paused'}
                       </button>
@@ -286,7 +298,11 @@ export function AlertsView() {
           role="dialog"
           aria-modal="true"
         >
-          <div className="fixed inset-0" onClick={() => setCreateRuleOpen(false)} aria-hidden="true" />
+          <div
+            className="fixed inset-0"
+            onClick={() => setCreateRuleOpen(false)}
+            aria-hidden="true"
+          />
           <div className="relative w-full max-w-md max-h-[92vh] overflow-y-auto bg-white rounded-2xl shadow-2xl border border-border p-5 sm:p-6 z-10 space-y-4">
             <div className="flex items-center justify-between pb-3 border-b border-border">
               <div className="flex items-center gap-2">
@@ -312,9 +328,7 @@ export function AlertsView() {
 
             <div className="space-y-3">
               <div>
-                <label className="block text-xs font-semibold text-ink-800 mb-1">
-                  Rule Name
-                </label>
+                <label className="block text-xs font-semibold text-ink-800 mb-1">Rule Name</label>
                 <input
                   type="text"
                   placeholder="e.g. p99 API Latency Exceeds 250ms"
@@ -372,9 +386,7 @@ export function AlertsView() {
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-ink-800 mb-1">
-                    Severity
-                  </label>
+                  <label className="block text-xs font-semibold text-ink-800 mb-1">Severity</label>
                   <select
                     value={newRuleSeverity}
                     onChange={(e) => setNewRuleSeverity(e.target.value as any)}
@@ -412,7 +424,11 @@ export function AlertsView() {
           role="dialog"
           aria-modal="true"
         >
-          <div className="fixed inset-0" onClick={() => setWebhookModalOpen(false)} aria-hidden="true" />
+          <div
+            className="fixed inset-0"
+            onClick={() => setWebhookModalOpen(false)}
+            aria-hidden="true"
+          />
           <div className="relative w-full max-w-lg max-h-[92vh] overflow-y-auto bg-white rounded-2xl shadow-2xl border border-border p-5 sm:p-6 z-10 space-y-4">
             <div className="flex items-center justify-between pb-3 border-b border-border">
               <div className="flex items-center gap-2">
@@ -430,7 +446,8 @@ export function AlertsView() {
             </div>
 
             <p className="text-xs text-ink-600 leading-relaxed">
-              Paste a real Discord or Slack incoming webhook URL below. Sentinel will format and deliver a live incident alert payload directly into your channel.
+              Paste a real Discord or Slack incoming webhook URL below. Sentinel will format and
+              deliver a live incident alert payload directly into your channel.
             </p>
 
             <div className="space-y-3">
@@ -496,7 +513,9 @@ export function AlertsView() {
                   }`}
                 >
                   {dispatchResult.success ? (
-                    <div>✓ Webhook received HTTP {dispatchResult.status || 200} OK! Check your channel.</div>
+                    <div>
+                      ✓ Webhook received HTTP {dispatchResult.status || 200} OK! Check your channel.
+                    </div>
                   ) : (
                     <div>✗ Dispatch failed: {dispatchResult.error}</div>
                   )}

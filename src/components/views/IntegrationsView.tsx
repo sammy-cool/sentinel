@@ -30,7 +30,9 @@ export function IntegrationsView() {
   // Ingestion Simulator form state
   const [testService, setTestService] = useState('ecommerce-storefront');
   const [testLevel, setTestLevel] = useState<'INFO' | 'WARN' | 'ERROR'>('INFO');
-  const [testMessage, setTestMessage] = useState('Payment authorization webhook processed successfully');
+  const [testMessage, setTestMessage] = useState(
+    'Payment authorization webhook processed successfully'
+  );
 
   const activeProject = projects.find((p) => p.id === selectedProjectId) || projects[0] || null;
   const origin = typeof window !== 'undefined' ? window.location.origin : 'http://localhost:3000';
@@ -161,7 +163,8 @@ curl -X POST ${origin}/api/v1/ingest/events \\
             Developer Integrations
           </h1>
           <p className="text-xs sm:text-sm text-ink-600 mt-1 max-w-2xl leading-relaxed">
-            Plug-and-play SDKs for Browser, Node.js, Next.js, and native OpenTelemetry OTLP collectors. Zero vendor lock-in.
+            Plug-and-play SDKs for Browser, Node.js, Next.js, and native OpenTelemetry OTLP
+            collectors. Zero vendor lock-in.
           </p>
         </div>
 
@@ -179,7 +182,9 @@ curl -X POST ${origin}/api/v1/ingest/events \\
         {/* Project Target Selector & SDK Tabs */}
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 border-b border-border pb-3">
           <div className="flex items-center gap-2">
-            <span className="text-xs text-ink-500 font-medium whitespace-nowrap">Target Application:</span>
+            <span className="text-xs text-ink-500 font-medium whitespace-nowrap">
+              Target Application:
+            </span>
             {projects.length > 0 ? (
               <select
                 value={activeProject?.id || ''}
@@ -247,15 +252,19 @@ curl -X POST ${origin}/api/v1/ingest/events \\
                   activeTabSdk === 'browser'
                     ? browserCode
                     : activeTabSdk === 'node'
-                    ? nodeCode
-                    : activeTabSdk === 'otel'
-                    ? otelCode
-                    : restCode;
+                      ? nodeCode
+                      : activeTabSdk === 'otel'
+                        ? otelCode
+                        : restCode;
                 handleCopy(code, 'tab-code');
               }}
               className="flex items-center gap-1.5 px-3 py-1.5 bg-paper-100 hover:bg-paper-200 border border-border rounded-lg text-xs font-medium text-ink-700 transition-colors"
             >
-              {copied === 'tab-code' ? <Check className="w-3.5 h-3.5 text-forest-700" /> : <Copy className="w-3.5 h-3.5" />}
+              {copied === 'tab-code' ? (
+                <Check className="w-3.5 h-3.5 text-forest-700" />
+              ) : (
+                <Copy className="w-3.5 h-3.5" />
+              )}
               <span>{copied === 'tab-code' ? 'Copied' : 'Copy Code'}</span>
             </button>
           </div>
@@ -282,7 +291,8 @@ curl -X POST ${origin}/api/v1/ingest/events \\
             </h3>
           </div>
           <p className="text-xs text-ink-500 mt-0.5">
-            Send a live simulated beacon to test ingestion pipelines, tenant scoping, and real-time visualization.
+            Send a live simulated beacon to test ingestion pipelines, tenant scoping, and real-time
+            visualization.
           </p>
         </div>
 

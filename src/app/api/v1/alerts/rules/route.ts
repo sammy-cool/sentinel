@@ -16,11 +16,23 @@ export async function POST(req: NextRequest) {
   const corsHeaders = getCorsHeaders(req);
   try {
     const body = await req.json();
-    const { name, metricTarget, condition, threshold, durationWindow, severity, channels, projectId } = body;
+    const {
+      name,
+      metricTarget,
+      condition,
+      threshold,
+      durationWindow,
+      severity,
+      channels,
+      projectId,
+    } = body;
 
     if (!name || !metricTarget || !threshold) {
       return NextResponse.json(
-        { success: false, error: 'Missing required rule parameters: name, metricTarget, threshold' },
+        {
+          success: false,
+          error: 'Missing required rule parameters: name, metricTarget, threshold',
+        },
         { status: 400, headers: corsHeaders }
       );
     }
@@ -38,7 +50,10 @@ export async function POST(req: NextRequest) {
 
     return NextResponse.json({ success: true, data: rule }, { status: 201, headers: corsHeaders });
   } catch (err: any) {
-    return NextResponse.json({ success: false, error: err.message }, { status: 500, headers: corsHeaders });
+    return NextResponse.json(
+      { success: false, error: err.message },
+      { status: 500, headers: corsHeaders }
+    );
   }
 }
 
@@ -82,7 +97,10 @@ export async function DELETE(req: NextRequest) {
     const deleted = serverStore.deleteAlertRule(id);
     return NextResponse.json({ success: deleted, id }, { headers: corsHeaders });
   } catch (err: any) {
-    return NextResponse.json({ success: false, error: err.message }, { status: 500, headers: corsHeaders });
+    return NextResponse.json(
+      { success: false, error: err.message },
+      { status: 500, headers: corsHeaders }
+    );
   }
 }
 

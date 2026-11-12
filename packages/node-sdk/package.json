@@ -4,5 +4,11 @@
   "description": "Production Node.js APM, tracing, and diagnostics SDK for Sentinel Observability",
   "main": "index.js",
   "types": "index.d.ts",
-  "keywords": ["observability", "apm", "monitoring", "tracing", "sentinel"]
+  "keywords": [
+    "observability",
+    "apm",
+    "monitoring",
+    "tracing",
+    "sentinel"
+  ]
 }

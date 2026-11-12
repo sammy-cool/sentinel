@@ -23,7 +23,10 @@ export function BillingView() {
 
   const totalEvents = logs.length + errors.length + traces.length;
   const quotaLimit = 5000000;
-  const eventPercent = Math.min(100, Math.max(1, Number(((totalEvents / quotaLimit) * 100).toFixed(2))));
+  const eventPercent = Math.min(
+    100,
+    Math.max(1, Number(((totalEvents / quotaLimit) * 100).toFixed(2)))
+  );
   const probeCount = probes.length;
   const maxProbes = 10;
   const probePercent = Math.min(100, Math.round((probeCount / maxProbes) * 100));
@@ -38,7 +41,8 @@ export function BillingView() {
   };
 
   const handleCopyCompose = () => {
-    const composeCmd = 'curl -fsSL https://get.sentinel-observability.com/docker-compose.yml | docker compose up -d';
+    const composeCmd =
+      'curl -fsSL https://get.sentinel-observability.com/docker-compose.yml | docker compose up -d';
     navigator.clipboard.writeText(composeCmd);
     setCopiedCompose(true);
     addToast({
@@ -62,7 +66,8 @@ export function BillingView() {
             Billing & Deployment Models
           </h1>
           <p className="text-xs sm:text-sm text-ink-600 mt-1 max-w-2xl leading-relaxed">
-            Multi-tenant Cloud SaaS or fully air-gapped self-hosted deployment on your private VPC infrastructure.
+            Multi-tenant Cloud SaaS or fully air-gapped self-hosted deployment on your private VPC
+            infrastructure.
           </p>
         </div>
 
@@ -116,9 +121,14 @@ export function BillingView() {
                   <span className="font-mono font-bold">{totalEvents.toLocaleString()} / 5.0M</span>
                 </div>
                 <div className="w-full bg-paper-200 h-2 rounded-full overflow-hidden">
-                  <div className="bg-forest-700 h-full rounded-full transition-all duration-500" style={{ width: `${eventPercent}%` }} />
+                  <div
+                    className="bg-forest-700 h-full rounded-full transition-all duration-500"
+                    style={{ width: `${eventPercent}%` }}
+                  />
                 </div>
-                <span className="text-[10px] text-ink-400 mt-1 block">{(100 - eventPercent).toFixed(1)}% quota available</span>
+                <span className="text-[10px] text-ink-400 mt-1 block">
+                  {(100 - eventPercent).toFixed(1)}% quota available
+                </span>
               </div>
 
               <div>
@@ -129,18 +139,27 @@ export function BillingView() {
                 <div className="w-full bg-paper-200 h-2 rounded-full overflow-hidden">
                   <div className="bg-forest-700 h-full rounded-full" style={{ width: '34%' }} />
                 </div>
-                <span className="text-[10px] text-ink-400 mt-1 block">Configured in System Settings</span>
+                <span className="text-[10px] text-ink-400 mt-1 block">
+                  Configured in System Settings
+                </span>
               </div>
 
               <div>
                 <div className="flex justify-between text-xs text-ink-700 mb-1">
                   <span>Synthetic Probe Endpoints</span>
-                  <span className="font-mono font-bold">{probeCount} / {maxProbes} Probes</span>
+                  <span className="font-mono font-bold">
+                    {probeCount} / {maxProbes} Probes
+                  </span>
                 </div>
                 <div className="w-full bg-paper-200 h-2 rounded-full overflow-hidden">
-                  <div className="bg-forest-700 h-full rounded-full transition-all duration-500" style={{ width: `${probePercent}%` }} />
+                  <div
+                    className="bg-forest-700 h-full rounded-full transition-all duration-500"
+                    style={{ width: `${probePercent}%` }}
+                  />
                 </div>
-                <span className="text-[10px] text-ink-400 mt-1 block">{probeCount} active probe targets</span>
+                <span className="text-[10px] text-ink-400 mt-1 block">
+                  {probeCount} active probe targets
+                </span>
               </div>
             </div>
           </div>
@@ -222,7 +241,8 @@ export function BillingView() {
               Self-Hosted Sentinel Distribution
             </h3>
             <p className="text-xs text-ink-600 mt-1 max-w-2xl leading-relaxed">
-              Run Sentinel inside your own AWS, GCP, Azure, or bare-metal environment. Telemetry data never leaves your network perimeter.
+              Run Sentinel inside your own AWS, GCP, Azure, or bare-metal environment. Telemetry
+              data never leaves your network perimeter.
             </p>
           </div>
 
@@ -236,12 +256,19 @@ export function BillingView() {
                 onClick={handleCopyCompose}
                 className="flex items-center gap-1.5 text-xs text-forest-700 font-medium hover:underline"
               >
-                {copiedCompose ? <Check className="w-3.5 h-3.5 text-forest-600" /> : <Copy className="w-3.5 h-3.5" />}
+                {copiedCompose ? (
+                  <Check className="w-3.5 h-3.5 text-forest-600" />
+                ) : (
+                  <Copy className="w-3.5 h-3.5" />
+                )}
                 <span>{copiedCompose ? 'Copied' : 'Copy Command'}</span>
               </button>
             </div>
             <div className="p-3 bg-forest-950 text-paper-100 rounded-xl font-mono text-xs overflow-x-auto leading-relaxed">
-              <code>curl -fsSL https://get.sentinel-observability.com/docker-compose.yml | docker compose up -d</code>
+              <code>
+                curl -fsSL https://get.sentinel-observability.com/docker-compose.yml | docker
+                compose up -d
+              </code>
             </div>
           </div>
 
@@ -252,7 +279,10 @@ export function BillingView() {
             </div>
             <div className="p-3 bg-forest-950 text-paper-100 rounded-xl font-mono text-xs overflow-x-auto leading-relaxed space-y-1">
               <div>helm repo add sentinel https://charts.sentinel-observability.com</div>
-              <div>helm install sentinel sentinel/sentinel-stack --namespace monitoring --create-namespace</div>
+              <div>
+                helm install sentinel sentinel/sentinel-stack --namespace monitoring
+                --create-namespace
+              </div>
             </div>
           </div>
 

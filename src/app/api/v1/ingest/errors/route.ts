@@ -17,7 +17,16 @@ export async function POST(req: NextRequest) {
       body = text ? JSON.parse(text) : {};
     }
 
-    const { projectId, type = 'Error', message, stack, file = 'unknown', line = 1, col = 1, service = 'browser-client' } = body;
+    const {
+      projectId,
+      type = 'Error',
+      message,
+      stack,
+      file = 'unknown',
+      line = 1,
+      col = 1,
+      service = 'browser-client',
+    } = body;
 
     if (!projectId || !message) {
       return NextResponse.json(
@@ -44,7 +53,11 @@ export async function POST(req: NextRequest) {
 
     if (!rateLimit.allowed) {
       return NextResponse.json(
-        { success: false, error: 'Rate limit exceeded. Ingestion quota throttled.', retryAfter: 60 },
+        {
+          success: false,
+          error: 'Rate limit exceeded. Ingestion quota throttled.',
+          retryAfter: 60,
+        },
         { status: 429, headers: { ...rateHeaders, 'Retry-After': '60' } }
       );
     }

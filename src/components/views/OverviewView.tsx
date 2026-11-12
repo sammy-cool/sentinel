@@ -44,21 +44,23 @@ export function OverviewView() {
   const totalUptime = selectedProject
     ? selectedProject.uptime
     : projects.length > 0
-    ? Number((projects.reduce((acc, p) => acc + (p.uptime || 100), 0) / projects.length).toFixed(2))
-    : 100.0;
+      ? Number(
+          (projects.reduce((acc, p) => acc + (p.uptime || 100), 0) / projects.length).toFixed(2)
+        )
+      : 100.0;
   const totalRequests = selectedProject
     ? `${selectedProject.requestRate} req/s`
     : `${projects.reduce((acc, p) => acc + (p.requestRate || 0), 0)} req/s`;
   const avgLatency = selectedProject
     ? `${selectedProject.p95Latency}ms`
     : projects.length > 0
-    ? `${Math.round(projects.reduce((acc, p) => acc + (p.p95Latency || 0), 0) / projects.length)}ms`
-    : '0ms';
+      ? `${Math.round(projects.reduce((acc, p) => acc + (p.p95Latency || 0), 0) / projects.length)}ms`
+      : '0ms';
   const errorRate = selectedProject
     ? `${selectedProject.errorRate}%`
     : projects.length > 0
-    ? `${(projects.reduce((acc, p) => acc + (p.errorRate || 0), 0) / projects.length).toFixed(2)}%`
-    : '0.00%';
+      ? `${(projects.reduce((acc, p) => acc + (p.errorRate || 0), 0) / projects.length).toFixed(2)}%`
+      : '0.00%';
 
   // SVG Chart Calculation for Requests & Latency
   const maxReq = Math.max(...metrics.map((m) => m.requests), 3000);
@@ -83,13 +85,17 @@ export function OverviewView() {
             <span className="w-2 h-2 rounded-full bg-forest-600 animate-calm-pulse" />
             <span>Workspace Fleet Monitoring</span>
             <span className="text-ink-400">•</span>
-            <span className="text-ink-500 font-normal">Scope: {selectedProject ? selectedProject.name : `All Applications (${projects.length})`}</span>
+            <span className="text-ink-500 font-normal">
+              Scope:{' '}
+              {selectedProject ? selectedProject.name : `All Applications (${projects.length})`}
+            </span>
           </div>
           <h1 className="font-display text-2xl sm:text-3xl text-ink-900 font-bold mt-1 tracking-tight">
             Workspace Overview
           </h1>
           <p className="text-xs sm:text-sm text-ink-600 mt-1 max-w-2xl leading-relaxed">
-            Quiet, holistic observability across all distributed frontend clients, core APIs, databases, and container nodes.
+            Quiet, holistic observability across all distributed frontend clients, core APIs,
+            databases, and container nodes.
           </p>
         </div>
 
@@ -202,7 +208,10 @@ export function OverviewView() {
           </div>
           <div className="mt-3 pt-3 border-t border-border-subtle flex items-center justify-between text-[11px] text-ink-500">
             <span>48 unhandled</span>
-            <span className="font-mono text-coral-700 font-medium hover:underline cursor-pointer" onClick={() => setActiveTab('errors')}>
+            <span
+              className="font-mono text-coral-700 font-medium hover:underline cursor-pointer"
+              onClick={() => setActiveTab('errors')}
+            >
               Investigate →
             </span>
           </div>
@@ -250,9 +259,30 @@ export function OverviewView() {
                 </defs>
 
                 {/* Horizontal reference lines */}
-                <line x1="0" y1="30" x2={chartWidth} y2="30" stroke="#EAECE6" strokeDasharray="3 3" />
-                <line x1="0" y1="80" x2={chartWidth} y2="80" stroke="#EAECE6" strokeDasharray="3 3" />
-                <line x1="0" y1="130" x2={chartWidth} y2="130" stroke="#EAECE6" strokeDasharray="3 3" />
+                <line
+                  x1="0"
+                  y1="30"
+                  x2={chartWidth}
+                  y2="30"
+                  stroke="#EAECE6"
+                  strokeDasharray="3 3"
+                />
+                <line
+                  x1="0"
+                  y1="80"
+                  x2={chartWidth}
+                  y2="80"
+                  stroke="#EAECE6"
+                  strokeDasharray="3 3"
+                />
+                <line
+                  x1="0"
+                  y1="130"
+                  x2={chartWidth}
+                  y2="130"
+                  stroke="#EAECE6"
+                  strokeDasharray="3 3"
+                />
 
                 {/* Area under curve */}
                 <path d={areaD} fill="url(#reqGradient)" />
@@ -292,20 +322,12 @@ export function OverviewView() {
 
               {/* Hover Tooltip Overlay */}
               {hoveredPoint !== null && (
-                <div
-                  className="absolute top-3 left-1/2 -translate-x-1/2 bg-ink-900 text-white text-[11px] px-3 py-1.5 rounded-lg shadow-dropdown flex items-center gap-3 z-10 font-mono pointer-events-none"
-                >
+                <div className="absolute top-3 left-1/2 -translate-x-1/2 bg-ink-900 text-white text-[11px] px-3 py-1.5 rounded-lg shadow-dropdown flex items-center gap-3 z-10 font-mono pointer-events-none">
                   <span>{metrics[hoveredPoint].timestamp} UTC</span>
-                  <span className="text-forest-200">
-                    {metrics[hoveredPoint].requests} req/s
-                  </span>
-                  <span className="text-coral-200">
-                    {metrics[hoveredPoint].latency}ms latency
-                  </span>
+                  <span className="text-forest-200">{metrics[hoveredPoint].requests} req/s</span>
+                  <span className="text-coral-200">{metrics[hoveredPoint].latency}ms latency</span>
                   {metrics[hoveredPoint].errors > 0 && (
-                    <span className="text-coral-300">
-                      {metrics[hoveredPoint].errors} errs
-                    </span>
+                    <span className="text-coral-300">{metrics[hoveredPoint].errors} errs</span>
                   )}
                 </div>
               )}
@@ -313,9 +335,11 @@ export function OverviewView() {
 
             {/* Chart X-axis timestamps */}
             <div className="flex justify-between text-[11px] text-ink-400 font-mono mt-2 px-1">
-              {metrics.filter((_, i) => i % 2 === 0).map((m, idx) => (
-                <span key={idx}>{m.timestamp}</span>
-              ))}
+              {metrics
+                .filter((_, i) => i % 2 === 0)
+                .map((m, idx) => (
+                  <span key={idx}>{m.timestamp}</span>
+                ))}
             </div>
           </div>
 
@@ -416,7 +440,8 @@ export function OverviewView() {
               <span>Sentinel AI • Root Cause Synthesis</span>
             </div>
             <p className="text-xs text-paper-200 mt-2 leading-relaxed">
-              &quot;Database pool reached 84% during inventory decrement in release v2.14.0, causing cascade timeout on Stripe payment gateway.&quot;
+              &quot;Database pool reached 84% during inventory decrement in release v2.14.0, causing
+              cascade timeout on Stripe payment gateway.&quot;
             </p>
             <div className="mt-3 pt-3 border-t border-forest-800 flex items-center justify-between text-[11px]">
               <span className="text-forest-300">Confidence: 89% (6 traces verified)</span>
@@ -459,9 +484,7 @@ export function OverviewView() {
               className="p-3.5 rounded-xl border border-border bg-paper-50/70 hover:bg-paper-50 transition-colors"
             >
               <div className="flex items-center justify-between text-xs">
-                <span className="font-mono font-semibold text-ink-900 truncate">
-                  {node.name}
-                </span>
+                <span className="font-mono font-semibold text-ink-900 truncate">{node.name}</span>
                 <span
                   className={`w-2 h-2 rounded-full ${
                     node.status === 'healthy' ? 'bg-forest-600' : 'bg-coral-500'

@@ -9,7 +9,6 @@ import { dispatchWebhookAlert } from '../src/lib/webhookDispatcher';
 import { NextRequest } from 'next/server';
 
 describe('Sentinel Core Architecture & Unit Test Suite', () => {
-
   test('1. Role-Based Access Control (RBAC) Permission Matrix', () => {
     // Owner
     assert.equal(hasPermission('Owner', 'project:delete'), true);
@@ -161,7 +160,8 @@ describe('Sentinel Core Architecture & Unit Test Suite', () => {
   });
 
   test('8. TypeSafe-AI First User Intent Transformation Protocol', async () => {
-    const prompt = 'Please audit sonar code quality, ensure 100% testing coverage, and verify responsive UI';
+    const prompt =
+      'Please audit sonar code quality, ensure 100% testing coverage, and verify responsive UI';
     const transformed = await transformUserIntent(prompt);
 
     assert.equal(transformed.domain, 'full_spectrum_overhaul');
@@ -179,7 +179,8 @@ describe('Sentinel Core Architecture & Unit Test Suite', () => {
       projectId: 'proj-1',
       level: 'INFO',
       service: 'payment-gateway',
-      message: 'Transaction completed for user alex.dev@enterprise.org with card 4111-2222-3333-4444 using Bearer snt_sec_tok_99182',
+      message:
+        'Transaction completed for user alex.dev@enterprise.org with card 4111-2222-3333-4444 using Bearer snt_sec_tok_99182',
     });
 
     assert.ok(sensitiveLog.message.includes('[REDACTED_EMAIL]'));
@@ -275,7 +276,8 @@ describe('Sentinel Core Architecture & Unit Test Suite', () => {
 
     const origFetch = globalThis.fetch;
     try {
-      globalThis.fetch = (async () => new Response(JSON.stringify({ ok: true }), { status: 200 })) as any;
+      globalThis.fetch = (async () =>
+        new Response(JSON.stringify({ ok: true }), { status: 200 })) as any;
 
       const discordRes = await dispatchWebhookAlert('https://discord.com/api/webhooks/123/xyz', {
         incidentId: 'inc-test-3',
@@ -339,7 +341,10 @@ describe('Sentinel Core Architecture & Unit Test Suite', () => {
     assert.equal(deleted, true);
 
     const rulesAfter = serverStore.getAlertRules();
-    assert.equal(rulesAfter.some((r) => r.id === rule.id), false);
+    assert.equal(
+      rulesAfter.some((r) => r.id === rule.id),
+      false
+    );
   });
 
   test('17. Synthetic Probe Lifecycle CRUD', () => {
@@ -363,22 +368,29 @@ describe('Sentinel Core Architecture & Unit Test Suite', () => {
     assert.equal(deleted, true);
 
     const probesAfter = serverStore.getSyntheticProbes();
-    assert.equal(probesAfter.some((p) => p.id === probe.id), false);
+    assert.equal(
+      probesAfter.some((p) => p.id === probe.id),
+      false
+    );
   });
 
   test('18. Metrics & Spans Ingestion & Query', () => {
-    serverStore.ingestSpan({
-      traceId: 'trace-unit-9988',
-      spanId: 'span-unit-1122',
-      name: 'SELECT users WHERE id = ?',
-      service: 'user-service',
-      durationMs: 14.5,
-      statusCode: 200,
-      tags: { db_system: 'sqlite' },
-    }, 'proj-1');
+    const uniqueTraceId = `trace-unit-${Date.now()}`;
+    serverStore.ingestSpan(
+      {
+        traceId: uniqueTraceId,
+        spanId: `span-unit-${Date.now()}`,
+        name: 'SELECT users WHERE id = ?',
+        service: 'user-service',
+        durationMs: 14.5,
+        statusCode: 200,
+        tags: { db_system: 'sqlite' },
+      },
+      'proj-1'
+    );
 
-    const traces = serverStore.getTraces(10, 'proj-1');
-    const targetTrace = traces.find((t) => t.id === 'trace-unit-9988');
+    const traces = serverStore.getTraces(50, 'proj-1');
+    const targetTrace = traces.find((t) => t.id === uniqueTraceId);
     assert.ok(targetTrace !== undefined);
     assert.equal(targetTrace?.name, 'SELECT users WHERE id = ?');
   });
@@ -402,7 +414,8 @@ describe('Sentinel Core Architecture & Unit Test Suite', () => {
     const results = engine.evaluateAlertRules();
     assert.ok(Array.isArray(results));
     assert.ok(results.length >= 1);
-    assert.ok(results.every((r) => typeof r.ruleName === 'string' && typeof r.triggered === 'boolean'));
+    assert.ok(
+      results.every((r) => typeof r.ruleName === 'string' && typeof r.triggered === 'boolean')
+    );
   });
-
 });

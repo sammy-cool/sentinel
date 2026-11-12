@@ -149,11 +149,7 @@ export function AuthModal({
       aria-labelledby="auth-modal-title"
     >
       {/* Backdrop overlay */}
-      <div
-        className="fixed inset-0"
-        onClick={onClose}
-        aria-hidden="true"
-      />
+      <div className="fixed inset-0" onClick={onClose} aria-hidden="true" />
 
       {/* Modal Dialog Card */}
       <div className="relative w-full max-w-md max-h-[92vh] overflow-y-auto bg-white rounded-2xl shadow-dropdown border border-border p-5 sm:p-6 z-10 space-y-4">
@@ -209,9 +205,7 @@ export function AuthModal({
         <form onSubmit={handleSubmit} className="space-y-3.5 text-xs">
           {mode === 'register' && (
             <div>
-              <label className="block font-semibold text-ink-800 mb-1">
-                Full Name
-              </label>
+              <label className="block font-semibold text-ink-800 mb-1">Full Name</label>
               <div className="relative">
                 <User className="w-3.5 h-3.5 text-ink-400 absolute left-3 top-3 pointer-events-none" />
                 <input
@@ -227,9 +221,7 @@ export function AuthModal({
           )}
 
           <div>
-            <label className="block font-semibold text-ink-800 mb-1">
-              Work Email Address
-            </label>
+            <label className="block font-semibold text-ink-800 mb-1">Work Email Address</label>
             <div className="relative">
               <Mail className="w-3.5 h-3.5 text-ink-400 absolute left-3 top-3 pointer-events-none" />
               <input
@@ -263,9 +255,7 @@ export function AuthModal({
           )}
 
           <div>
-            <label className="block font-semibold text-ink-800 mb-1">
-              Password
-            </label>
+            <label className="block font-semibold text-ink-800 mb-1">Password</label>
             <div className="relative">
               <Lock className="w-3.5 h-3.5 text-ink-400 absolute left-3 top-3 pointer-events-none" />
               <input

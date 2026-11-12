@@ -59,7 +59,8 @@ export function ApiView() {
             API Performance
           </h1>
           <p className="text-xs sm:text-sm text-ink-600 mt-1 max-w-2xl leading-relaxed">
-            Percentile response times (p50, p95, p99), HTTP status distribution, and slowest upstream service dependencies.
+            Percentile response times (p50, p95, p99), HTTP status distribution, and slowest
+            upstream service dependencies.
           </p>
         </div>
 
@@ -131,11 +132,14 @@ export function ApiView() {
               </tr>
             </thead>
             <tbody className="divide-y divide-border-subtle">
-              {(!apiEndpoints || apiEndpoints.length === 0) ? (
+              {!apiEndpoints || apiEndpoints.length === 0 ? (
                 <tr>
                   <td colSpan={7} className="py-8 text-center text-ink-500 font-sans">
                     <CheckCircle2 className="w-5 h-5 text-forest-600 mx-auto mb-1" />
-                    <span>No active HTTP routes recorded. Ingest spans or traces to view latency distributions.</span>
+                    <span>
+                      No active HTTP routes recorded. Ingest spans or traces to view latency
+                      distributions.
+                    </span>
                   </td>
                 </tr>
               ) : (
@@ -149,45 +153,42 @@ export function ApiView() {
                         isSelected ? 'bg-forest-50/70' : 'hover:bg-paper-50/70'
                       }`}
                     >
-                    <td className="py-2.5 px-3 flex items-center gap-2">
-                      <span
-                        className={`text-[10px] font-mono font-bold px-1.5 py-0.5 rounded border ${
-                          methodColors[ep.method]
-                        }`}
-                      >
-                        {ep.method}
-                      </span>
-                      <span className="font-mono font-semibold text-ink-900">{ep.path}</span>
-                    </td>
-                    <td className="py-2.5 px-3 font-mono text-ink-600">
-                      {ep.requests.toLocaleString()}
-                    </td>
-                    <td className="py-2.5 px-3 font-mono text-ink-900 font-medium">
-                      {ep.avgLatency}ms
-                    </td>
-                    <td className="py-2.5 px-3 font-mono text-ink-900 font-semibold">
-                      {ep.p95Latency}ms
-                    </td>
-                    <td className="py-2.5 px-3 font-mono text-ink-700">
-                      {ep.p99Latency}ms
-                    </td>
-                    <td className="py-2.5 px-3 font-mono font-semibold">
-                      <span
-                        className={ep.errorRate > 0.1 ? 'text-coral-600' : 'text-forest-700'}
-                      >
-                        {ep.errorRate}%
-                      </span>
-                    </td>
-                    <td className="py-2.5 px-3 text-right">
-                      <div className="flex items-center justify-end gap-1 font-mono text-[11px]">
-                        <span className="text-forest-700">{ep.status2xx}%</span>
-                        <span className="text-ink-400">/</span>
-                        <span className="text-coral-600">{ep.status5xx}%</span>
-                      </div>
-                    </td>
-                  </tr>
-                );
-              }))}
+                      <td className="py-2.5 px-3 flex items-center gap-2">
+                        <span
+                          className={`text-[10px] font-mono font-bold px-1.5 py-0.5 rounded border ${
+                            methodColors[ep.method]
+                          }`}
+                        >
+                          {ep.method}
+                        </span>
+                        <span className="font-mono font-semibold text-ink-900">{ep.path}</span>
+                      </td>
+                      <td className="py-2.5 px-3 font-mono text-ink-600">
+                        {ep.requests.toLocaleString()}
+                      </td>
+                      <td className="py-2.5 px-3 font-mono text-ink-900 font-medium">
+                        {ep.avgLatency}ms
+                      </td>
+                      <td className="py-2.5 px-3 font-mono text-ink-900 font-semibold">
+                        {ep.p95Latency}ms
+                      </td>
+                      <td className="py-2.5 px-3 font-mono text-ink-700">{ep.p99Latency}ms</td>
+                      <td className="py-2.5 px-3 font-mono font-semibold">
+                        <span className={ep.errorRate > 0.1 ? 'text-coral-600' : 'text-forest-700'}>
+                          {ep.errorRate}%
+                        </span>
+                      </td>
+                      <td className="py-2.5 px-3 text-right">
+                        <div className="flex items-center justify-end gap-1 font-mono text-[11px]">
+                          <span className="text-forest-700">{ep.status2xx}%</span>
+                          <span className="text-ink-400">/</span>
+                          <span className="text-coral-600">{ep.status5xx}%</span>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
             </tbody>
           </table>
         </div>
@@ -234,11 +235,10 @@ export function ApiView() {
         {testLatency !== null && (
           <div className="p-3 bg-forest-50 border border-forest-200 rounded-lg flex items-center justify-between text-xs animate-fadeIn">
             <span className="text-forest-900 font-mono">
-              Status: <strong>200 OK</strong> • Response header: <code>x-sentinel-trace: tr_8f9a2b71c49e</code>
+              Status: <strong>200 OK</strong> • Response header:{' '}
+              <code>x-sentinel-trace: tr_8f9a2b71c49e</code>
             </span>
-            <span className="font-mono font-bold text-forest-800">
-              Latency: {testLatency} ms
-            </span>
+            <span className="font-mono font-bold text-forest-800">Latency: {testLatency} ms</span>
           </div>
         )}
       </div>

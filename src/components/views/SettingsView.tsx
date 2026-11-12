@@ -25,7 +25,9 @@ export function SettingsView() {
   const [retentionMetrics, setRetentionMetrics] = useState('30');
   const [retentionLogs, setRetentionLogs] = useState('14');
   const [retentionTraces, setRetentionTraces] = useState('7');
-  const [allowedDomains, setAllowedDomains] = useState('store.sentinel.dev\napp.sentinel.dev\nauth.sentinel.dev');
+  const [allowedDomains, setAllowedDomains] = useState(
+    'store.sentinel.dev\napp.sentinel.dev\nauth.sentinel.dev'
+  );
   const [pruning, setPruning] = useState(false);
 
   React.useEffect(() => {
@@ -54,7 +56,12 @@ export function SettingsView() {
       });
       const json = await res.json();
       if (json.success) {
-        recordAuditAction?.('settings:prune', 'database', 'sqlite', `Pruned telemetry data older than ${retentionMetrics} days`);
+        recordAuditAction?.(
+          'settings:prune',
+          'database',
+          'sqlite',
+          `Pruned telemetry data older than ${retentionMetrics} days`
+        );
         addToast({
           type: 'success',
           title: 'Database Pruned Successfully',
@@ -76,7 +83,12 @@ export function SettingsView() {
           retentionTraces,
         }),
       });
-      recordAuditAction?.('settings:save', 'retention', 'policies', `Updated telemetry retention: logs ${retentionLogs}d, traces ${retentionTraces}d, metrics ${retentionMetrics}d`);
+      recordAuditAction?.(
+        'settings:save',
+        'retention',
+        'policies',
+        `Updated telemetry retention: logs ${retentionLogs}d, traces ${retentionTraces}d, metrics ${retentionMetrics}d`
+      );
     } catch (_) {}
 
     addToast({
@@ -99,7 +111,8 @@ export function SettingsView() {
             Privacy & Retention Settings
           </h1>
           <p className="text-xs sm:text-sm text-ink-600 mt-1 max-w-2xl leading-relaxed">
-            Configure PII sanitization pipelines, domain origin allowlists for client SDKs, and ClickHouse time-to-live (TTL) retention schedules.
+            Configure PII sanitization pipelines, domain origin allowlists for client SDKs, and
+            ClickHouse time-to-live (TTL) retention schedules.
           </p>
         </div>
 
@@ -125,7 +138,8 @@ export function SettingsView() {
             Client-Side PII Scrubbing Rules
           </h3>
           <p className="text-xs text-ink-500">
-            Rules executed locally inside the customer&apos;s browser or Node.js runtime before any payload is dispatched over the wire.
+            Rules executed locally inside the customer&apos;s browser or Node.js runtime before any
+            payload is dispatched over the wire.
           </p>
         </div>
 
@@ -136,7 +150,8 @@ export function SettingsView() {
                 Mask HTML Input & Textarea Values
               </div>
               <div className="text-[11px] text-ink-500 mt-0.5">
-                Automatically masks credit card numbers, passwords, emails, and form values with asterisks.
+                Automatically masks credit card numbers, passwords, emails, and form values with
+                asterisks.
               </div>
             </div>
             <input
@@ -153,7 +168,8 @@ export function SettingsView() {
                 Redact Sensitive HTTP Headers & Tokens
               </div>
               <div className="text-[11px] text-ink-500 mt-0.5">
-                Strips <code>Authorization</code>, <code>Cookie</code>, <code>Set-Cookie</code>, and <code>X-API-Key</code> headers from all spans.
+                Strips <code>Authorization</code>, <code>Cookie</code>, <code>Set-Cookie</code>, and{' '}
+                <code>X-API-Key</code> headers from all spans.
               </div>
             </div>
             <input
@@ -166,11 +182,10 @@ export function SettingsView() {
 
           <label className="flex items-start justify-between p-3 rounded-lg border border-border-subtle bg-paper-50 hover:bg-paper-100 transition-colors cursor-pointer">
             <div>
-              <div className="text-xs font-bold text-ink-900">
-                Anonymize Client IP Addresses
-              </div>
+              <div className="text-xs font-bold text-ink-900">Anonymize Client IP Addresses</div>
               <div className="text-[11px] text-ink-500 mt-0.5">
-                Truncates the last octet of IPv4 addresses and retains only geo-country and city resolution.
+                Truncates the last octet of IPv4 addresses and retains only geo-country and city
+                resolution.
               </div>
             </div>
             <input
@@ -191,7 +206,8 @@ export function SettingsView() {
               ClickHouse & SQLite Retention Policies
             </h3>
             <p className="text-xs text-ink-500">
-              Define automated retention periods after which older raw events are pruned to manage storage budgets.
+              Define automated retention periods after which older raw events are pruned to manage
+              storage budgets.
             </p>
           </div>
 
@@ -243,9 +259,7 @@ export function SettingsView() {
               <option value="14">14 days (Recommended)</option>
               <option value="30">30 days</option>
             </select>
-            <span className="text-[10px] text-ink-400 mt-1 block">
-              Full text search indexed
-            </span>
+            <span className="text-[10px] text-ink-400 mt-1 block">Full text search indexed</span>
           </div>
 
           <div className="p-4 bg-paper-50 rounded-lg border border-border-subtle">
@@ -261,9 +275,7 @@ export function SettingsView() {
               <option value="7">7 days (Standard)</option>
               <option value="14">14 days (Extended)</option>
             </select>
-            <span className="text-[10px] text-ink-400 mt-1 block">
-              Distributed waterfall spans
-            </span>
+            <span className="text-[10px] text-ink-400 mt-1 block">Distributed waterfall spans</span>
           </div>
         </div>
       </div>
@@ -274,7 +286,8 @@ export function SettingsView() {
           Client-Side SDK Origin Allowlist
         </h3>
         <p className="text-xs text-ink-500">
-          Only telemetry requests originating from these exact domains will be accepted by your public browser ingestion endpoint.
+          Only telemetry requests originating from these exact domains will be accepted by your
+          public browser ingestion endpoint.
         </p>
         <textarea
           rows={3}

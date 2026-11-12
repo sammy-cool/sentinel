@@ -38,17 +38,13 @@ const server = http.createServer((req, res) => {
   res.on('finish', () => {
     const durationMs = Date.now() - startTime;
     const level = res.statusCode >= 500 ? 'ERROR' : res.statusCode >= 400 ? 'WARN' : 'INFO';
-    sentinel.log(
-      level,
-      `HTTP ${req.method} ${pathname} -> ${res.statusCode} (${durationMs}ms)`,
-      {
-        method: req.method,
-        path: pathname,
-        statusCode: res.statusCode,
-        durationMs,
-        clientIp: req.socket.remoteAddress,
-      }
-    );
+    sentinel.log(level, `HTTP ${req.method} ${pathname} -> ${res.statusCode} (${durationMs}ms)`, {
+      method: req.method,
+      path: pathname,
+      statusCode: res.statusCode,
+      durationMs,
+      clientIp: req.socket.remoteAddress,
+    });
   });
 
   // Enable CORS
@@ -208,7 +204,9 @@ const server = http.createServer((req, res) => {
 
   // 5. Crash / Error Endpoint
   if (pathname === '/api/trigger-crash') {
-    const crashError = new Error('DatabaseConnectionTimeout: ResourceRequest timed out after 5000ms on order-pool');
+    const crashError = new Error(
+      'DatabaseConnectionTimeout: ResourceRequest timed out after 5000ms on order-pool'
+    );
     sentinel.captureException(crashError, {
       endpoint: '/api/trigger-crash',
       severity: 'critical',
@@ -230,12 +228,16 @@ const server = http.createServer((req, res) => {
 
 server.listen(PORT, () => {
   console.log(`[Acme Storefront] Live customer app running on http://localhost:${PORT}`);
-  console.log(`[Acme Storefront] Instrumented with @sentinel-observability/node -> reporting to http://localhost:3000`);
+  console.log(
+    `[Acme Storefront] Instrumented with @sentinel-observability/node -> reporting to http://localhost:3000`
+  );
 
   // Simulated traffic: runs occasionally (every 60s) so it doesn't flood user's logs
   setInterval(() => {
-    http.get(`http://localhost:${PORT}/api/catalog`, (res) => {
-      res.resume();
-    }).on('error', () => {});
+    http
+      .get(`http://localhost:${PORT}/api/catalog`, (res) => {
+        res.resume();
+      })
+      .on('error', () => {});
   }, 60000);
 });

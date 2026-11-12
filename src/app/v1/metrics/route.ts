@@ -11,7 +11,8 @@ export async function OPTIONS(request: NextRequest) {
 export async function POST(request: NextRequest) {
   const cors = getCorsHeaders(request);
   try {
-    const authHeader = request.headers.get('authorization') || request.headers.get('x-sentinel-key');
+    const authHeader =
+      request.headers.get('authorization') || request.headers.get('x-sentinel-key');
     const body = await request.json();
 
     const rateLimit = serverStore.checkRateLimit(authHeader || 'otlp-metrics', 1000, 60000);

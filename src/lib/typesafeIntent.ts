@@ -7,7 +7,13 @@ import { choice, score, noul, TypeSafeClient } from '@typesafe-ai/sdk';
 
 export interface TransformedIntent {
   rawPrompt: string;
-  domain: 'code_quality_and_sonar' | 'ui_ux_responsive' | 'system_architecture_security' | 'testing_and_coverage' | 'enterprise_documentation' | 'full_spectrum_overhaul';
+  domain:
+    | 'code_quality_and_sonar'
+    | 'ui_ux_responsive'
+    | 'system_architecture_security'
+    | 'testing_and_coverage'
+    | 'enterprise_documentation'
+    | 'full_spectrum_overhaul';
   coverageTarget: number; // 0.0 to 1.0 (1.0 = 100% required)
   sonarCleanCodeEnforced: boolean;
   zeroAssumptionVerification: boolean;
@@ -40,12 +46,17 @@ export async function transformUserIntent(prompt: string): Promise<TransformedIn
             'high_90',
             'exhaustive_100',
           ]),
-          sonarCleanCodeEnforced: noul('Does this task mandate SonarQube / SonarJS clean code and zero security hotspots?'),
-          zeroAssumptionVerification: noul('Does this task require empirical, zero-assumption verification with real data?'),
+          sonarCleanCodeEnforced: noul(
+            'Does this task mandate SonarQube / SonarJS clean code and zero security hotspots?'
+          ),
+          zeroAssumptionVerification: noul(
+            'Does this task require empirical, zero-assumption verification with real data?'
+          ),
         },
       });
 
-      const domainVal = (judgment.answers.domain.choice as TransformedIntent['domain']) || 'full_spectrum_overhaul';
+      const domainVal =
+        (judgment.answers.domain.choice as TransformedIntent['domain']) || 'full_spectrum_overhaul';
       const coverageVal = (judgment.answers.coverageTarget.score ?? 1) >= 1 ? 1.0 : 0.9;
       const sonarVal = (judgment.answers.sonarCleanCodeEnforced.noul ?? 1) > 0.5;
       const zeroAssumpVal = (judgment.answers.zeroAssumptionVerification.noul ?? 1) > 0.5;
@@ -77,10 +88,21 @@ export async function transformUserIntent(prompt: string): Promise<TransformedIn
   }
 
   // Calibrated deterministic System One judgment
-  const requiresSonar = promptLower.includes('sonar') || promptLower.includes('code quality') || promptLower.includes('sonarqube');
-  const requiresCoverage100 = promptLower.includes('100%') || promptLower.includes('coverage') || promptLower.includes('testing');
-  const requiresUIUX = promptLower.includes('ui') || promptLower.includes('ux') || promptLower.includes('responsive') || promptLower.includes('wireframe');
-  const requiresDocs = promptLower.includes('doc') || promptLower.includes('github') || promptLower.includes('stars');
+  const requiresSonar =
+    promptLower.includes('sonar') ||
+    promptLower.includes('code quality') ||
+    promptLower.includes('sonarqube');
+  const requiresCoverage100 =
+    promptLower.includes('100%') ||
+    promptLower.includes('coverage') ||
+    promptLower.includes('testing');
+  const requiresUIUX =
+    promptLower.includes('ui') ||
+    promptLower.includes('ux') ||
+    promptLower.includes('responsive') ||
+    promptLower.includes('wireframe');
+  const requiresDocs =
+    promptLower.includes('doc') || promptLower.includes('github') || promptLower.includes('stars');
 
   let domain: TransformedIntent['domain'] = 'testing_and_coverage';
   if (requiresSonar && requiresCoverage100 && requiresUIUX) {
@@ -89,10 +111,7 @@ export async function transformUserIntent(prompt: string): Promise<TransformedIn
     domain = 'code_quality_and_sonar';
   }
 
-  const selectedSkills: string[] = [
-    'software-engineering-efficiency',
-    'typesafe-ai',
-  ];
+  const selectedSkills: string[] = ['software-engineering-efficiency', 'typesafe-ai'];
 
   if (requiresSonar) selectedSkills.push('sonarqube-code-quality');
   if (requiresUIUX) selectedSkills.push('ui-ux-responsive-design', 'figma-design-sync');
@@ -105,7 +124,9 @@ export async function transformUserIntent(prompt: string): Promise<TransformedIn
   ];
 
   if (requiresDocs) {
-    executionDirectives.push('Create top-tier GitHub README & enterprise architecture documentation');
+    executionDirectives.push(
+      'Create top-tier GitHub README & enterprise architecture documentation'
+    );
   }
 
   return {

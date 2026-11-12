@@ -36,16 +36,8 @@ const ROLE_PERMISSIONS: Record<TeamMember['role'], Permission[]> = {
     'settings:prune',
     'settings:save',
   ],
-  Developer: [
-    'project:create',
-    'project:pause',
-    'incident:acknowledge',
-  ],
-  Responder: [
-    'incident:resolve',
-    'incident:acknowledge',
-    'alert:manage',
-  ],
+  Developer: ['project:create', 'project:pause', 'incident:acknowledge'],
+  Responder: ['incident:resolve', 'incident:acknowledge', 'alert:manage'],
   Viewer: [
     // Read-only: no destructive or mutation permissions
   ],

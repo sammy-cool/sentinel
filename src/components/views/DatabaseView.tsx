@@ -34,7 +34,8 @@ export function DatabaseView() {
             Database & Connection Pools
           </h1>
           <p className="text-xs sm:text-sm text-ink-600 mt-1 max-w-2xl leading-relaxed">
-            PostgreSQL query execution latency, transaction lock waiting times, connection pool saturation, and Redis cache hit ratios.
+            PostgreSQL query execution latency, transaction lock waiting times, connection pool
+            saturation, and Redis cache hit ratios.
           </p>
         </div>
 
@@ -66,7 +67,9 @@ export function DatabaseView() {
             <span className="font-display text-3xl font-bold text-ink-900 tabular-nums">
               {database.activeConnections}
             </span>
-            <span className="text-xs text-ink-500 font-mono">/ {database.maxConnections} active clients</span>
+            <span className="text-xs text-ink-500 font-mono">
+              / {database.maxConnections} active clients
+            </span>
           </div>
           <div className="mt-3 w-full bg-paper-200 h-2 rounded-full overflow-hidden">
             <div
@@ -131,7 +134,8 @@ export function DatabaseView() {
               Slow Query Analyzer & Parameterized Trace Logs
             </h3>
             <p className="text-xs text-ink-500">
-              Queries exceeding the 50ms slow-query threshold, scrubbed of raw sensitive parameter values.
+              Queries exceeding the 50ms slow-query threshold, scrubbed of raw sensitive parameter
+              values.
             </p>
           </div>
           <span className="text-xs text-ink-500 font-mono">Top 3 by Total CPU Time</span>
@@ -148,11 +152,14 @@ export function DatabaseView() {
               </tr>
             </thead>
             <tbody className="divide-y divide-border-subtle">
-              {(!database?.slowQueries || database.slowQueries.length === 0) ? (
+              {!database?.slowQueries || database.slowQueries.length === 0 ? (
                 <tr>
                   <td colSpan={4} className="py-8 text-center text-ink-500 font-sans">
                     <CheckCircle2 className="w-5 h-5 text-forest-600 mx-auto mb-1" />
-                    <span>No slow queries detected. Database execution times within nominal threshold (&lt;50ms).</span>
+                    <span>
+                      No slow queries detected. Database execution times within nominal threshold
+                      (&lt;50ms).
+                    </span>
                   </td>
                 </tr>
               ) : (

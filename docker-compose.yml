@@ -8,7 +8,7 @@ services:
     container_name: sentinel-platform
     restart: unless-stopped
     ports:
-      - "3000:3000"
+      - '3000:3000'
     environment:
       - NODE_ENV=production
       - PORT=3000
@@ -21,7 +21,8 @@ services:
     volumes:
       - ./data:/app/data
     healthcheck:
-      test: ["CMD", "wget", "--spider", "-q", "http://localhost:3000/api/v1/telemetry/stream?limit=1"]
+      test:
+        ['CMD', 'wget', '--spider', '-q', 'http://localhost:3000/api/v1/telemetry/stream?limit=1']
       interval: 15s
       timeout: 5s
       retries: 3
@@ -31,18 +32,18 @@ services:
   postgres:
     image: postgres:16-alpine
     container_name: sentinel-postgres
-    profiles: ["postgres"]
+    profiles: ['postgres']
     restart: unless-stopped
     environment:
       POSTGRES_USER: sentinel
       POSTGRES_PASSWORD: sentinel_secret
       POSTGRES_DB: sentinel_db
     ports:
-      - "5432:5432"
+      - '5432:5432'
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U sentinel -d sentinel_db"]
+      test: ['CMD-SHELL', 'pg_isready -U sentinel -d sentinel_db']
       interval: 10s
       timeout: 5s
       retries: 5
@@ -51,11 +52,11 @@ services:
   clickhouse:
     image: clickhouse/clickhouse-server:latest
     container_name: sentinel-clickhouse
-    profiles: ["clickhouse"]
+    profiles: ['clickhouse']
     restart: unless-stopped
     ports:
-      - "8123:8123"
-      - "9000:9000"
+      - '8123:8123'
+      - '9000:9000'
     volumes:
       - clickhouse_data:/var/lib/clickhouse
     ulimits:

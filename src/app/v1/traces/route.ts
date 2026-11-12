@@ -16,7 +16,9 @@ function parseOtlpAttributes(attrs: any[] = []): Record<string, string> {
     const v = attr.value;
     if (v === undefined || v === null) continue;
     if (typeof v === 'object') {
-      result[attr.key] = String(v.stringValue ?? v.intValue ?? v.boolValue ?? v.doubleValue ?? JSON.stringify(v));
+      result[attr.key] = String(
+        v.stringValue ?? v.intValue ?? v.boolValue ?? v.doubleValue ?? JSON.stringify(v)
+      );
     } else {
       result[attr.key] = String(v);
     }
@@ -27,7 +29,8 @@ function parseOtlpAttributes(attrs: any[] = []): Record<string, string> {
 export async function POST(request: NextRequest) {
   const cors = getCorsHeaders(request);
   try {
-    const authHeader = request.headers.get('authorization') || request.headers.get('x-sentinel-key');
+    const authHeader =
+      request.headers.get('authorization') || request.headers.get('x-sentinel-key');
     const body = await request.json();
 
     // Authenticate and resolve project
@@ -68,25 +71,29 @@ export async function POST(request: NextRequest) {
           const spanAttrs = parseOtlpAttributes(span.attributes);
           const startNano = BigInt(span.startTimeUnixNano || '0');
           const endNano = BigInt(span.endTimeUnixNano || '0');
-          const durationMs = endNano > startNano ? Number((endNano - startNano) / BigInt(1000000)) : 10;
+          const durationMs =
+            endNano > startNano ? Number((endNano - startNano) / BigInt(1000000)) : 10;
 
           const isError =
             span.status?.code === 2 ||
             span.status?.code === 'STATUS_CODE_ERROR' ||
             parseInt(spanAttrs['http.status_code'] || '200', 10) >= 500;
 
-          serverStore.ingestSpan({
-            projectId: spanAttrs['sentinel.project_id'] || finalProjectId,
-            traceId: span.traceId || `tr_${Math.random().toString(36).substring(2, 12)}`,
-            parentId: span.parentSpanId || null,
-            id: span.spanId || `sp_${Math.random().toString(36).substring(2, 10)}`,
-            name: span.name || 'OTLP Span',
-            service: serviceName,
-            durationMs: Math.max(1, durationMs),
-            startOffsetMs: 0,
-            status: isError ? 'error' : 'ok',
-            tags: { ...resourceAttrs, ...spanAttrs },
-          }, finalProjectId);
+          serverStore.ingestSpan(
+            {
+              projectId: spanAttrs['sentinel.project_id'] || finalProjectId,
+              traceId: span.traceId || `tr_${Math.random().toString(36).substring(2, 12)}`,
+              parentId: span.parentSpanId || null,
+              id: span.spanId || `sp_${Math.random().toString(36).substring(2, 10)}`,
+              name: span.name || 'OTLP Span',
+              service: serviceName,
+              durationMs: Math.max(1, durationMs),
+              startOffsetMs: 0,
+              status: isError ? 'error' : 'ok',
+              tags: { ...resourceAttrs, ...spanAttrs },
+            },
+            finalProjectId
+          );
           totalIngested++;
         }
       }

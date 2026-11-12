@@ -35,7 +35,12 @@ export function BrandLogo({ className = '', size = 'md', showTagline = false }: 
           <circle cx="12" cy="12" r="8" stroke="#A8D0B5" strokeWidth="1.5" strokeDasharray="2 2" />
           <circle cx="12" cy="12" r="5" fill="#14422A" stroke="#97C5A7" strokeWidth="1.5" />
           <circle cx="12" cy="12" r="2" fill="#FAF9F5" />
-          <path d="M12 2v3M12 19v3M2 12h3M19 12h3" stroke="#97C5A7" strokeWidth="1.5" strokeLinecap="round" />
+          <path
+            d="M12 2v3M12 19v3M2 12h3M19 12h3"
+            stroke="#97C5A7"
+            strokeWidth="1.5"
+            strokeLinecap="round"
+          />
         </svg>
       </div>
       <div>

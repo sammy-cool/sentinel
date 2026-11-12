@@ -57,15 +57,8 @@ function AppContent() {
   if (isLanding) {
     return (
       <div className="min-h-screen bg-background">
-        <Navbar
-          isLanding={true}
-          setIsLanding={setIsLanding}
-          onOpenAuth={handleOpenAuth}
-        />
-        <LandingPageView
-          onOpenAuth={handleOpenAuth}
-          onOpenApp={() => setIsLanding(false)}
-        />
+        <Navbar isLanding={true} setIsLanding={setIsLanding} onOpenAuth={handleOpenAuth} />
+        <LandingPageView onOpenAuth={handleOpenAuth} onOpenApp={() => setIsLanding(false)} />
         <AuthModal
           isOpen={authModalOpen}
           initialMode={authModalMode}
@@ -150,10 +143,7 @@ function AppContent() {
       </div>
 
       {/* Mobile slide-over drawer navigation */}
-      <MobileNav
-        isOpen={mobileNavOpen}
-        onClose={() => setMobileNavOpen(false)}
-      />
+      <MobileNav isOpen={mobileNavOpen} onClose={() => setMobileNavOpen(false)} />
 
       {/* Mobile bottom thumb bar */}
       <MobileBottomBar />

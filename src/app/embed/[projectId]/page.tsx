@@ -27,7 +27,11 @@ export default function EmbeddedDashboardPage() {
           );
           if (found) {
             setProject(found);
-          } else if (Array.isArray(json.data?.projects) && json.data.projects.length > 0 && projectId === 'default') {
+          } else if (
+            Array.isArray(json.data?.projects) &&
+            json.data.projects.length > 0 &&
+            projectId === 'default'
+          ) {
             setProject(json.data.projects[0]);
           }
         }
@@ -62,7 +66,11 @@ export default function EmbeddedDashboardPage() {
             Telemetry Target Not Found
           </h2>
           <p className="text-xs text-ink-600 leading-relaxed">
-            No active project matches identifier <code className="bg-paper-100 px-1 py-0.5 rounded font-mono text-[11px]">{projectId}</code>. Verify your embed parameters or ensure the workspace is not deleted.
+            No active project matches identifier{' '}
+            <code className="bg-paper-100 px-1 py-0.5 rounded font-mono text-[11px]">
+              {projectId}
+            </code>
+            . Verify your embed parameters or ensure the workspace is not deleted.
           </p>
           <div className="pt-2">
             <BrandLogo size="sm" />
@@ -85,8 +93,8 @@ export default function EmbeddedDashboardPage() {
                 isPaused
                   ? 'bg-amber-500'
                   : project.status === 'healthy'
-                  ? 'bg-forest-600 animate-pulse'
-                  : 'bg-coral-500'
+                    ? 'bg-forest-600 animate-pulse'
+                    : 'bg-coral-500'
               }`}
             />
             <div>

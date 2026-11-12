@@ -43,7 +43,10 @@ export function AiView() {
 
   // Dynamic Telemetry State Calculations
   const openErrors = useMemo(() => errors.filter((e) => e.status === 'open'), [errors]);
-  const activeIncidents = useMemo(() => incidents.filter((i) => i.status !== 'resolved'), [incidents]);
+  const activeIncidents = useMemo(
+    () => incidents.filter((i) => i.status !== 'resolved'),
+    [incidents]
+  );
   const worstServerNode = useMemo(() => {
     if (!servers.length) return null;
     return [...servers].sort((a, b) => b.eventLoopLagMs - a.eventLoopLagMs)[0];
@@ -82,12 +85,19 @@ I operate deterministically using EWMA change-point detection, Median Absolute D
     const q = query.toLowerCase();
     const timeStr = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
-    const triageSuffix = triage && triage.success
-      ? `\n\n**TypeSafe System One Triage:**\n• Severity Score: **${triage.severity}** (Level: ${typeof triage.severityScore === 'number' ? triage.severityScore.toFixed(1) : triage.severityScore})\n• Categorization (Choice): \`${triage.category}\` (${Math.round((triage.categoryConfidence || 0.9) * 100)}% confidence)\n• Actionable (Noul): ${triage.isActionable ? '⚠️ YES — Immediate On-Call Escalation' : '✅ NO — Background Monitoring'}\n• Model: ${triage.provider === 'typesafe-ai' ? 'TypeSafe Jev System One' : 'Calibrated Deterministic SRE'}`
-      : '';
+    const triageSuffix =
+      triage && triage.success
+        ? `\n\n**TypeSafe System One Triage:**\n• Severity Score: **${triage.severity}** (Level: ${typeof triage.severityScore === 'number' ? triage.severityScore.toFixed(1) : triage.severityScore})\n• Categorization (Choice): \`${triage.category}\` (${Math.round((triage.categoryConfidence || 0.9) * 100)}% confidence)\n• Actionable (Noul): ${triage.isActionable ? '⚠️ YES — Immediate On-Call Escalation' : '✅ NO — Background Monitoring'}\n• Model: ${triage.provider === 'typesafe-ai' ? 'TypeSafe Jev System One' : 'Calibrated Deterministic SRE'}`
+        : '';
 
     // 1. Latency & Performance Queries
-    if (q.includes('latency') || q.includes('slow') || q.includes('spike') || q.includes('p95') || q.includes('p99')) {
+    if (
+      q.includes('latency') ||
+      q.includes('slow') ||
+      q.includes('spike') ||
+      q.includes('p95') ||
+      q.includes('p99')
+    ) {
       const slowSpans = traces.filter((t) => t.durationMs > 200);
       const isSurge = recentAvgLatency > 150 || slowSpans.length > 0;
 
@@ -109,14 +119,28 @@ Recommended SRE Actions:
 • Verify upstream third-party service latency thresholds.${triageSuffix}`,
         evidence: [
           { title: `Average Latency: ${recentAvgLatency}ms`, type: 'Metric', link: 'api' },
-          { title: `Fleet Lag: ${worstServerNode?.eventLoopLagMs.toFixed(1) || 0}ms`, type: 'Server', link: 'servers' },
-          { title: `Database Saturation: ${database.activeConnections} conns`, type: 'Database', link: 'database' },
+          {
+            title: `Fleet Lag: ${worstServerNode?.eventLoopLagMs.toFixed(1) || 0}ms`,
+            type: 'Server',
+            link: 'servers',
+          },
+          {
+            title: `Database Saturation: ${database.activeConnections} conns`,
+            type: 'Database',
+            link: 'database',
+          },
         ],
       };
     }
 
     // 2. Error Analysis Queries
-    if (q.includes('error') || q.includes('5xx') || q.includes('fail') || q.includes('exception') || q.includes('crash')) {
+    if (
+      q.includes('error') ||
+      q.includes('5xx') ||
+      q.includes('fail') ||
+      q.includes('exception') ||
+      q.includes('crash')
+    ) {
       const topError = openErrors[0];
       return {
         id: `ai-${Date.now()}`,
@@ -140,7 +164,11 @@ SRE Runbook Assessment:
 Deterministic pattern matches unhandled runtime exceptions. Error fingerprint deduplicated in SQLite with WAL persistence.${triageSuffix}`,
         evidence: topError
           ? [
-              { title: `Error: ${topError.type} (${topError.occurrences}x)`, type: 'Error', link: 'errors' },
+              {
+                title: `Error: ${topError.type} (${topError.occurrences}x)`,
+                type: 'Error',
+                link: 'errors',
+              },
               { title: `Service: ${topError.service}`, type: 'Service' },
             ]
           : [{ title: 'Zero active errors', type: 'Health' }],
@@ -189,7 +217,13 @@ At ${new Date().toISOString().substring(11, 16)} UTC, automated alerting rules f
     }
 
     // 4. Server Fleet & Diagnostics
-    if (q.includes('server') || q.includes('fleet') || q.includes('node') || q.includes('cpu') || q.includes('memory')) {
+    if (
+      q.includes('server') ||
+      q.includes('fleet') ||
+      q.includes('node') ||
+      q.includes('cpu') ||
+      q.includes('memory')
+    ) {
       return {
         id: `ai-${Date.now()}`,
         sender: 'ai',
@@ -309,7 +343,9 @@ You can ask me to:
             Sentinel AI SRE Intelligence
           </h1>
           <p className="text-xs sm:text-sm text-ink-600 mt-1 max-w-3xl leading-relaxed">
-            Evidence-grounded root-cause analysis combining Median Absolute Deviation (MAD), CUSUM change-point detection, and distributed trace correlation. 100% deterministic, zero hallucinations, fully private.
+            Evidence-grounded root-cause analysis combining Median Absolute Deviation (MAD), CUSUM
+            change-point detection, and distributed trace correlation. 100% deterministic, zero
+            hallucinations, fully private.
           </p>
         </div>
 
@@ -340,14 +376,18 @@ You can ask me to:
               </span>
               <span
                 className={`text-[10px] font-mono px-1.5 py-0.5 rounded ${
-                  recentAvgLatency > 150 ? 'bg-coral-100 text-coral-800' : 'bg-forest-50 text-forest-700'
+                  recentAvgLatency > 150
+                    ? 'bg-coral-100 text-coral-800'
+                    : 'bg-forest-50 text-forest-700'
                 }`}
               >
                 {recentAvgLatency > 150 ? 'MAD > 3σ' : 'Nominal'}
               </span>
             </div>
             <div className="mt-2">
-              <span className="text-2xl font-bold font-mono text-ink-900">{recentAvgLatency}ms</span>
+              <span className="text-2xl font-bold font-mono text-ink-900">
+                {recentAvgLatency}ms
+              </span>
               <p className="text-xs text-ink-500 mt-1">
                 Baseline 42ms. Evaluated using sliding-window Median Absolute Deviation.
               </p>
@@ -495,7 +535,9 @@ You can ask me to:
                           key={i}
                           onClick={() => ev.link && setActiveTab(ev.link as any)}
                           className={`flex items-center justify-between p-1.5 bg-white rounded border border-border text-[11px] font-mono ${
-                            ev.link ? 'cursor-pointer hover:border-forest-600 transition-colors' : ''
+                            ev.link
+                              ? 'cursor-pointer hover:border-forest-600 transition-colors'
+                              : ''
                           }`}
                         >
                           <span className="text-ink-800 truncate">{ev.title}</span>

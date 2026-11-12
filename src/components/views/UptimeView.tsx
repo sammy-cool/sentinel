@@ -19,7 +19,14 @@ import {
 } from 'lucide-react';
 
 export function UptimeView() {
-  const { probes, projects, selectedProjectId, createSyntheticProbe, deleteSyntheticProbe, addToast } = useTelemetry();
+  const {
+    probes,
+    projects,
+    selectedProjectId,
+    createSyntheticProbe,
+    deleteSyntheticProbe,
+    addToast,
+  } = useTelemetry();
   const [probeUrl, setProbeUrl] = useState('http://localhost:4200/');
   const [probing, setProbing] = useState(false);
   const [probeResult, setProbeResult] = useState<any>(null);
@@ -110,7 +117,8 @@ export function UptimeView() {
             Uptime & Synthetics
           </h1>
           <p className="text-xs sm:text-sm text-ink-600 mt-1 max-w-2xl leading-relaxed">
-            Independent global synthetic health checks, TLS certificate expiry verification, DNS propagation, and automated alert triggers.
+            Independent global synthetic health checks, TLS certificate expiry verification, DNS
+            propagation, and automated alert triggers.
           </p>
         </div>
 
@@ -157,7 +165,9 @@ export function UptimeView() {
               <div
                 key={idx}
                 className={`flex-1 h-8 rounded-xs transition-transform hover:scale-110 cursor-pointer ${
-                  d.status === 'healthy' ? 'bg-forest-600 hover:bg-forest-700' : 'bg-sand-400 hover:bg-sand-500'
+                  d.status === 'healthy'
+                    ? 'bg-forest-600 hover:bg-forest-700'
+                    : 'bg-sand-400 hover:bg-sand-500'
                 }`}
                 title={`${d.day}: ${d.uptime} uptime`}
               />
@@ -198,9 +208,18 @@ export function UptimeView() {
               34 <span className="text-sm font-sans font-normal text-ink-500">ms avg</span>
             </div>
             <div className="text-xs text-ink-600 mt-2 space-y-1 font-mono text-[11px]">
-              <div className="flex justify-between"><span>DNS Lookup:</span><span>4.2ms</span></div>
-              <div className="flex justify-between"><span>TCP Handshake:</span><span>12.4ms</span></div>
-              <div className="flex justify-between"><span>TLS Negotiation:</span><span>17.4ms</span></div>
+              <div className="flex justify-between">
+                <span>DNS Lookup:</span>
+                <span>4.2ms</span>
+              </div>
+              <div className="flex justify-between">
+                <span>TCP Handshake:</span>
+                <span>12.4ms</span>
+              </div>
+              <div className="flex justify-between">
+                <span>TLS Negotiation:</span>
+                <span>17.4ms</span>
+              </div>
             </div>
           </div>
           <div className="mt-4 pt-3 border-t border-border-subtle text-[11px] text-forest-700 font-medium">
@@ -236,7 +255,8 @@ export function UptimeView() {
               Run On-Demand Synthetic Health Check
             </h3>
             <p className="text-xs text-ink-500">
-              Execute a real-time HTTP GET probe against your local server or production URL to test TTFB, TLS handshake, and HTTP status codes.
+              Execute a real-time HTTP GET probe against your local server or production URL to test
+              TTFB, TLS handshake, and HTTP status codes.
             </p>
           </div>
         </div>
@@ -283,9 +303,7 @@ export function UptimeView() {
                 ) : (
                   <AlertTriangle className="w-4 h-4 text-coral-600" />
                 )}
-                {probeResult.success
-                  ? `HTTP ${probeResult.data.httpStatus} OK`
-                  : 'Probe Failed'}
+                {probeResult.success ? `HTTP ${probeResult.data.httpStatus} OK` : 'Probe Failed'}
               </span>
               {probeResult.success && (
                 <span className="text-forest-700 bg-white px-2 py-0.5 rounded border border-forest-200">
@@ -361,7 +379,11 @@ export function UptimeView() {
           role="dialog"
           aria-modal="true"
         >
-          <div className="fixed inset-0" onClick={() => setNewProbeModalOpen(false)} aria-hidden="true" />
+          <div
+            className="fixed inset-0"
+            onClick={() => setNewProbeModalOpen(false)}
+            aria-hidden="true"
+          />
           <div className="relative w-full max-w-md max-h-[92vh] overflow-y-auto bg-white rounded-2xl shadow-2xl border border-border p-5 sm:p-6 z-10 space-y-4">
             <div className="flex items-center justify-between pb-3 border-b border-border">
               <div className="flex items-center gap-2">
@@ -387,9 +409,7 @@ export function UptimeView() {
 
             <div className="space-y-3">
               <div>
-                <label className="block text-xs font-semibold text-ink-800 mb-1">
-                  Probe Name
-                </label>
+                <label className="block text-xs font-semibold text-ink-800 mb-1">Probe Name</label>
                 <input
                   type="text"
                   placeholder="e.g. Auth Gateway Egress"

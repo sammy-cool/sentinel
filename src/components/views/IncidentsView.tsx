@@ -19,7 +19,8 @@ import {
 } from 'lucide-react';
 
 export function IncidentsView() {
-  const { incidents, currentUser, acknowledgeIncident, resolveIncident, setActiveTab } = useTelemetry();
+  const { incidents, currentUser, acknowledgeIncident, resolveIncident, setActiveTab } =
+    useTelemetry();
   const [selectedIncident, setSelectedIncident] = useState<Incident | null>(
     incidents && incidents.length > 0 ? incidents[0] : null
   );
@@ -81,7 +82,8 @@ export function IncidentsView() {
             Incident Investigation
           </h1>
           <p className="text-xs sm:text-sm text-ink-600 mt-1 max-w-2xl leading-relaxed">
-            Multi-signal incident correlation connecting deployment events, telemetry anomalies, affected user sessions, and verified root causes.
+            Multi-signal incident correlation connecting deployment events, telemetry anomalies,
+            affected user sessions, and verified root causes.
           </p>
         </div>
 
@@ -96,11 +98,13 @@ export function IncidentsView() {
 
       {/* Incident Selection Tabs */}
       <div className="flex items-center gap-3 overflow-x-auto pb-1">
-        {(!incidents || incidents.length === 0) ? (
+        {!incidents || incidents.length === 0 ? (
           <div className="w-full p-8 text-center bg-white rounded-xl border border-border shadow-soft text-ink-500">
             <CheckCircle2 className="w-6 h-6 text-forest-600 mx-auto mb-1" />
             <p className="text-xs font-medium text-ink-700">Zero active incidents recorded</p>
-            <p className="text-[11px] text-ink-400 mt-0.5">All monitored endpoints and services operating within nominal SLA.</p>
+            <p className="text-[11px] text-ink-400 mt-0.5">
+              All monitored endpoints and services operating within nominal SLA.
+            </p>
           </div>
         ) : (
           incidents.map((inc) => {
@@ -150,7 +154,9 @@ export function IncidentsView() {
                 <span className="text-xs font-semibold px-2 py-0.5 rounded bg-coral-100 text-coral-800">
                   Severity {selectedIncident.severity}
                 </span>
-                <span className="text-xs text-ink-400 font-mono">Started {selectedIncident.startedAt}</span>
+                <span className="text-xs text-ink-400 font-mono">
+                  Started {selectedIncident.startedAt}
+                </span>
               </div>
               <h2 className="font-display text-xl sm:text-2xl font-bold text-ink-900 mt-1">
                 {selectedIncident.title}
@@ -220,9 +226,7 @@ export function IncidentsView() {
                       </span>
                       <span className="font-semibold text-ink-900">{evt.title}</span>
                     </div>
-                    <p className="text-xs text-ink-600 mt-1 leading-relaxed">
-                      {evt.desc}
-                    </p>
+                    <p className="text-xs text-ink-600 mt-1 leading-relaxed">{evt.desc}</p>
                   </div>
                 </div>
               ))}

@@ -25,7 +25,12 @@ interface NavbarProps {
   onOpenAuth?: (mode: 'register' | 'login') => void;
 }
 
-export function Navbar({ onToggleMobileNav, isLanding = false, setIsLanding, onOpenAuth }: NavbarProps) {
+export function Navbar({
+  onToggleMobileNav,
+  isLanding = false,
+  setIsLanding,
+  onOpenAuth,
+}: NavbarProps) {
   const {
     projects,
     selectedProjectId,
@@ -67,7 +72,12 @@ export function Navbar({ onToggleMobileNav, isLanding = false, setIsLanding, onO
               aria-label="Toggle menu"
             >
               <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 12h16M4 18h16" />
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  strokeWidth={2}
+                  d="M4 6h16M4 12h16M4 18h16"
+                />
               </svg>
             </button>
           )}
@@ -130,7 +140,9 @@ export function Navbar({ onToggleMobileNav, isLanding = false, setIsLanding, onO
                         <Layers className="w-3.5 h-3.5 text-forest-700" />
                         <span>All Projects (Aggregate)</span>
                       </div>
-                      {selectedProjectId === 'all' && <Check className="w-3.5 h-3.5 text-forest-700" />}
+                      {selectedProjectId === 'all' && (
+                        <Check className="w-3.5 h-3.5 text-forest-700" />
+                      )}
                     </button>
 
                     <div className="my-1 border-t border-border-subtle" />
@@ -206,7 +218,11 @@ export function Navbar({ onToggleMobileNav, isLanding = false, setIsLanding, onO
                   ? 'bg-forest-50 border-forest-200 text-forest-800'
                   : 'bg-paper-200 border-border text-ink-500'
               }`}
-              title={isLive ? 'Live 24/7 streaming active. Click to pause.' : 'Live streaming paused. Click to resume.'}
+              title={
+                isLive
+                  ? 'Live 24/7 streaming active. Click to pause.'
+                  : 'Live streaming paused. Click to resume.'
+              }
             >
               <span
                 className={`w-2 h-2 rounded-full ${
@@ -242,8 +258,8 @@ export function Navbar({ onToggleMobileNav, isLanding = false, setIsLanding, onO
         {/* Right: Actions, Notifications, & Profile */}
         <div className="flex items-center gap-2 sm:gap-3">
           {/* Landing / App Switcher */}
-          {setIsLanding && (
-            isLanding ? (
+          {setIsLanding &&
+            (isLanding ? (
               <div className="flex items-center gap-2">
                 <button
                   onClick={() => onOpenAuth?.('login')}
@@ -267,8 +283,7 @@ export function Navbar({ onToggleMobileNav, isLanding = false, setIsLanding, onO
                 <ExternalLink className="w-3.5 h-3.5 text-ink-500" />
                 <span className="hidden sm:inline">Product Story</span>
               </button>
-            )
-          )}
+            ))}
 
           {/* Simulate Anomaly test button */}
           {!isLanding && (
@@ -309,10 +324,7 @@ export function Navbar({ onToggleMobileNav, isLanding = false, setIsLanding, onO
 
               {notificationsOpen && (
                 <>
-                  <div
-                    className="fixed inset-0 z-40"
-                    onClick={() => setNotificationsOpen(false)}
-                  />
+                  <div className="fixed inset-0 z-40" onClick={() => setNotificationsOpen(false)} />
                   <div className="absolute right-0 mt-2 w-80 bg-white rounded-xl shadow-dropdown border border-border p-3 z-50 animate-fadeIn">
                     <div className="flex items-center justify-between pb-2 border-b border-border-subtle">
                       <span className="text-xs font-semibold text-ink-900">
@@ -332,7 +344,9 @@ export function Navbar({ onToggleMobileNav, isLanding = false, setIsLanding, onO
                           className="py-2.5 cursor-pointer hover:bg-paper-50 rounded-lg px-2 -mx-1 transition-colors"
                         >
                           <div className="flex items-center justify-between text-xs">
-                            <span className="font-semibold text-coral-700">{inc.incidentNumber}</span>
+                            <span className="font-semibold text-coral-700">
+                              {inc.incidentNumber}
+                            </span>
                             <span className="text-[10px] text-ink-400">{inc.startedAt}</span>
                           </div>
                           <p className="text-xs text-ink-800 font-medium mt-0.5 line-clamp-1">
@@ -386,7 +400,9 @@ export function Navbar({ onToggleMobileNav, isLanding = false, setIsLanding, onO
                         {currentUser.role}
                       </span>
                     </div>
-                    <span className="text-[11px] text-ink-400 block truncate">{currentUser.email}</span>
+                    <span className="text-[11px] text-ink-400 block truncate">
+                      {currentUser.email}
+                    </span>
                   </div>
 
                   <div className="py-2">
@@ -418,7 +434,9 @@ export function Navbar({ onToggleMobileNav, isLanding = false, setIsLanding, onO
                             </span>
                             <span className="truncate">{member.name}</span>
                           </div>
-                          <span className="text-[10px] text-ink-400 font-normal">{member.role}</span>
+                          <span className="text-[10px] text-ink-400 font-normal">
+                            {member.role}
+                          </span>
                         </button>
                       ))}
                     </div>

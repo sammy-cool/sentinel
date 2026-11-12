@@ -12,7 +12,6 @@ const TEST_KEY = 'snt_live_ecom_7f8a9b2c3d4e';
 const PROJECT_ID = 'proj-1';
 
 describe('Sentinel Enterprise Platform Verification Suite', () => {
-
   test('1. System Health & Stream Endpoint', async () => {
     const res = await fetch(`${BASE_URL}/api/v1/telemetry/stream?limit=50`);
     assert.equal(res.status, 200, 'Stream must respond with HTTP 200');
@@ -32,14 +31,22 @@ describe('Sentinel Enterprise Platform Verification Suite', () => {
     const optRes = await fetch(`${BASE_URL}/api/v1/ingest/events`, {
       method: 'OPTIONS',
       headers: {
-        'Origin': testOrigin,
+        Origin: testOrigin,
         'Access-Control-Request-Method': 'POST',
         'Access-Control-Request-Headers': 'Content-Type, Authorization',
       },
     });
     assert.equal(optRes.status, 204, 'Preflight must return 204 No Content');
-    assert.equal(optRes.headers.get('access-control-allow-origin'), testOrigin, 'Must reflect caller origin');
-    assert.equal(optRes.headers.get('access-control-allow-credentials'), 'true', 'Must permit credentials');
+    assert.equal(
+      optRes.headers.get('access-control-allow-origin'),
+      testOrigin,
+      'Must reflect caller origin'
+    );
+    assert.equal(
+      optRes.headers.get('access-control-allow-credentials'),
+      'true',
+      'Must permit credentials'
+    );
   });
 
   test('3. Event Ingestion with PII Scrubbing & Metadata', async () => {
@@ -47,7 +54,7 @@ describe('Sentinel Enterprise Platform Verification Suite', () => {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        'Authorization': `Bearer ${TEST_KEY}`,
+        Authorization: `Bearer ${TEST_KEY}`,
       },
       body: JSON.stringify({
         projectId: PROJECT_ID,
@@ -74,7 +81,7 @@ describe('Sentinel Enterprise Platform Verification Suite', () => {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        'Authorization': `Bearer ${TEST_KEY}`,
+        Authorization: `Bearer ${TEST_KEY}`,
       },
       body: JSON.stringify({
         projectId: PROJECT_ID,
@@ -93,7 +100,7 @@ describe('Sentinel Enterprise Platform Verification Suite', () => {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        'Authorization': `Bearer ${TEST_KEY}`,
+        Authorization: `Bearer ${TEST_KEY}`,
       },
       body: JSON.stringify({
         projectId: PROJECT_ID,
@@ -104,7 +111,11 @@ describe('Sentinel Enterprise Platform Verification Suite', () => {
       }),
     });
     const json2 = await res2.json();
-    assert.equal(json2.data.errorId, json1.data.errorId, 'Error IDs must match for identical fingerprints');
+    assert.equal(
+      json2.data.errorId,
+      json1.data.errorId,
+      'Error IDs must match for identical fingerprints'
+    );
     assert.equal(json2.data.occurrences, firstOccurrences + 1, 'Occurrences must increment');
   });
 
@@ -113,7 +124,7 @@ describe('Sentinel Enterprise Platform Verification Suite', () => {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        'Authorization': `Bearer ${TEST_KEY}`,
+        Authorization: `Bearer ${TEST_KEY}`,
       },
       body: JSON.stringify({
         projectId: PROJECT_ID,
@@ -136,7 +147,7 @@ describe('Sentinel Enterprise Platform Verification Suite', () => {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        'Authorization': `Bearer ${TEST_KEY}`,
+        Authorization: `Bearer ${TEST_KEY}`,
       },
       body: JSON.stringify([
         {
@@ -211,7 +222,10 @@ describe('Sentinel Enterprise Platform Verification Suite', () => {
     // Verify project persists
     const listRes = await fetch(`${BASE_URL}/api/v1/projects`);
     const listJson = await listRes.json();
-    assert.ok(listJson.data.some((p) => p.id === createJson.data.id), 'Project must persist in SQLite');
+    assert.ok(
+      listJson.data.some((p) => p.id === createJson.data.id),
+      'Project must persist in SQLite'
+    );
   });
 
   test('9. Micro-Batch Ingestion Buffer API', async () => {
@@ -219,16 +233,14 @@ describe('Sentinel Enterprise Platform Verification Suite', () => {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        'Authorization': `Bearer ${TEST_KEY}`,
+        Authorization: `Bearer ${TEST_KEY}`,
       },
       body: JSON.stringify({
         logs: [
           { service: 'batch-worker', level: 'INFO', message: 'Batch item 1' },
           { service: 'batch-worker', level: 'WARN', message: 'Batch item 2' },
         ],
-        vitals: [
-          { name: 'LCP', value: 1200, rating: 'good', route: '/home' },
-        ],
+        vitals: [{ name: 'LCP', value: 1200, rating: 'good', route: '/home' }],
       }),
     });
     assert.equal(res.status, 200);
@@ -238,8 +250,12 @@ describe('Sentinel Enterprise Platform Verification Suite', () => {
   });
 
   test('10. OTLP OpenTelemetry Traces HTTP Port Endpoint', async () => {
-    const otlpTraceId = Array.from({ length: 32 }, () => Math.floor(Math.random() * 16).toString(16)).join('');
-    const otlpSpanId = Array.from({ length: 16 }, () => Math.floor(Math.random() * 16).toString(16)).join('');
+    const otlpTraceId = Array.from({ length: 32 }, () =>
+      Math.floor(Math.random() * 16).toString(16)
+    ).join('');
+    const otlpSpanId = Array.from({ length: 16 }, () =>
+      Math.floor(Math.random() * 16).toString(16)
+    ).join('');
 
     const res = await fetch(`${BASE_URL}/v1/traces`, {
       method: 'POST',
@@ -248,9 +264,7 @@ describe('Sentinel Enterprise Platform Verification Suite', () => {
         resourceSpans: [
           {
             resource: {
-              attributes: [
-                { key: 'service.name', value: { stringValue: 'checkout-service' } },
-              ],
+              attributes: [{ key: 'service.name', value: { stringValue: 'checkout-service' } }],
             },
             scopeSpans: [
               {
@@ -261,9 +275,7 @@ describe('Sentinel Enterprise Platform Verification Suite', () => {
                     name: 'POST /checkout/process',
                     startTimeUnixNano: '1700000000000000000',
                     endTimeUnixNano: '1700000000045000000',
-                    attributes: [
-                      { key: 'http.status_code', value: { intValue: 200 } },
-                    ],
+                    attributes: [{ key: 'http.status_code', value: { intValue: 200 } }],
                   },
                 ],
               },
@@ -423,7 +435,9 @@ describe('Sentinel Enterprise Platform Verification Suite', () => {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        logs: [{ service: 'malicious-bot', level: 'ERROR', message: 'Fake unauthenticated breach' }],
+        logs: [
+          { service: 'malicious-bot', level: 'ERROR', message: 'Fake unauthenticated breach' },
+        ],
       }),
     });
     assert.equal(unauthRes.status, 401);
@@ -435,7 +449,7 @@ describe('Sentinel Enterprise Platform Verification Suite', () => {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        'Authorization': `Bearer ${TEST_KEY}`,
+        Authorization: `Bearer ${TEST_KEY}`,
       },
       body: JSON.stringify({
         logs: [{ service: 'auth-service', level: 'INFO', message: 'Legitimate batch message' }],
@@ -453,7 +467,7 @@ describe('Sentinel Enterprise Platform Verification Suite', () => {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        'Authorization': `Bearer ${TEST_KEY}`,
+        Authorization: `Bearer ${TEST_KEY}`,
       },
       body: JSON.stringify({
         projectId: 'proj-1',
@@ -514,7 +528,7 @@ describe('Sentinel Enterprise Platform Verification Suite', () => {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        'Authorization': `Bearer ${TEST_KEY}`,
+        Authorization: `Bearer ${TEST_KEY}`,
       },
       body: JSON.stringify({
         projectId: 'proj-1',
@@ -580,7 +594,7 @@ describe('Sentinel Enterprise Platform Verification Suite', () => {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        'Authorization': `Bearer ${TEST_KEY}`,
+        Authorization: `Bearer ${TEST_KEY}`,
       },
       body: JSON.stringify({
         resourceSpans: [
@@ -678,5 +692,4 @@ describe('Sentinel Enterprise Platform Verification Suite', () => {
     const delJson = await delRes.json();
     assert.equal(delJson.success, true);
   });
-
 });

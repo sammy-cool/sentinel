@@ -34,7 +34,9 @@ export async function POST(req: NextRequest) {
       status = res.status;
       ok = res.ok;
       res.headers.forEach((val, key) => {
-        if (['content-type', 'content-length', 'server', 'x-powered-by'].includes(key.toLowerCase())) {
+        if (
+          ['content-type', 'content-length', 'server', 'x-powered-by'].includes(key.toLowerCase())
+        ) {
           headers[key] = val;
         }
       });

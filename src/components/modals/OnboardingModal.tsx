@@ -18,17 +18,53 @@ import {
 } from 'lucide-react';
 
 const PLATFORMS: { id: Project['platform']; name: string; desc: string; icon: string }[] = [
-  { id: 'nextjs', name: 'Next.js (App / Pages)', desc: 'Full-stack React RUM, Vitals & Server traces', icon: '▲' },
-  { id: 'nodejs', name: 'Node.js / Express / NestJS', desc: 'Runtime heap, event loop, HTTP microservices', icon: '⬢' },
-  { id: 'react', name: 'React (Vite / CRA)', desc: 'Client-side RUM, Core Web Vitals, uncaught errors', icon: '⚛' },
-  { id: 'python', name: 'Python / FastAPI / Django', desc: 'WSGI/ASGI middleware & DB query telemetry', icon: '🐍' },
-  { id: 'docker', name: 'Docker / OTLP Collector', desc: 'OpenTelemetry container collector exporter', icon: '🐳' },
-  { id: 'go', name: 'Go / Gin / Fiber', desc: 'High-throughput low-overhead gRPC & HTTP spans', icon: '🐹' },
+  {
+    id: 'nextjs',
+    name: 'Next.js (App / Pages)',
+    desc: 'Full-stack React RUM, Vitals & Server traces',
+    icon: '▲',
+  },
+  {
+    id: 'nodejs',
+    name: 'Node.js / Express / NestJS',
+    desc: 'Runtime heap, event loop, HTTP microservices',
+    icon: '⬢',
+  },
+  {
+    id: 'react',
+    name: 'React (Vite / CRA)',
+    desc: 'Client-side RUM, Core Web Vitals, uncaught errors',
+    icon: '⚛',
+  },
+  {
+    id: 'python',
+    name: 'Python / FastAPI / Django',
+    desc: 'WSGI/ASGI middleware & DB query telemetry',
+    icon: '🐍',
+  },
+  {
+    id: 'docker',
+    name: 'Docker / OTLP Collector',
+    desc: 'OpenTelemetry container collector exporter',
+    icon: '🐳',
+  },
+  {
+    id: 'go',
+    name: 'Go / Gin / Fiber',
+    desc: 'High-throughput low-overhead gRPC & HTTP spans',
+    icon: '🐹',
+  },
 ];
 
 export function OnboardingModal() {
-  const { onboardingOpen, setOnboardingOpen, createProject, setSelectedProjectId, setActiveTab, addToast } =
-    useTelemetry();
+  const {
+    onboardingOpen,
+    setOnboardingOpen,
+    createProject,
+    setSelectedProjectId,
+    setActiveTab,
+    addToast,
+  } = useTelemetry();
 
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [platform, setPlatform] = useState<Project['platform']>('nextjs');
@@ -104,7 +140,7 @@ export function OnboardingModal() {
         headers: {
           'Content-Type': 'application/json',
           'x-sentinel-project-id': createdProject.id,
-          'Authorization': `Bearer ${createdProject.ingestionKey}`,
+          Authorization: `Bearer ${createdProject.ingestionKey}`,
         },
         body: JSON.stringify({
           logs: [
@@ -176,7 +212,10 @@ export function OnboardingModal() {
             <span className="text-[10px] font-semibold tracking-wider uppercase text-forest-700">
               Project Onboarding Wizard
             </span>
-            <h3 id="onboarding-modal-title" className="font-display text-lg sm:text-xl text-ink-900 font-semibold mt-0.5">
+            <h3
+              id="onboarding-modal-title"
+              className="font-display text-lg sm:text-xl text-ink-900 font-semibold mt-0.5"
+            >
               {step === 1 && 'Choose your technology stack'}
               {step === 2 && 'Name your project & environment'}
               {step === 3 && 'Connect telemetry stream'}
@@ -221,7 +260,8 @@ export function OnboardingModal() {
           {step === 1 && (
             <div className="space-y-4">
               <p className="text-xs text-ink-600">
-                Select the runtime or framework of the service you want to monitor. Sentinel dynamically tunes telemetry collection based on platform.
+                Select the runtime or framework of the service you want to monitor. Sentinel
+                dynamically tunes telemetry collection based on platform.
               </p>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 {PLATFORMS.map((p) => (
@@ -267,9 +307,7 @@ export function OnboardingModal() {
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-ink-800 mb-1">
-                  Environment
-                </label>
+                <label className="block text-xs font-semibold text-ink-800 mb-1">Environment</label>
                 <div className="grid grid-cols-3 gap-2">
                   {(['production', 'staging', 'development'] as Project['environment'][]).map(
                     (env) => (
@@ -291,7 +329,9 @@ export function OnboardingModal() {
               </div>
 
               <div className="p-3 bg-paper-100 rounded-lg text-[11px] text-ink-600 leading-relaxed border border-border-subtle">
-                <span className="font-semibold text-ink-900">Tenant Isolation Notice:</span> A cryptographically unique ingestion key will be minted. Ingested events, traces, and metrics are isolated under your tenant workspace in SQLite WAL storage.
+                <span className="font-semibold text-ink-900">Tenant Isolation Notice:</span> A
+                cryptographically unique ingestion key will be minted. Ingested events, traces, and
+                metrics are isolated under your tenant workspace in SQLite WAL storage.
               </div>
             </div>
           )}
@@ -302,7 +342,10 @@ export function OnboardingModal() {
                 <CheckCircle2 className="w-4 h-4 text-forest-700 flex-shrink-0" />
                 <span>
                   <strong>{createdProject.name}</strong> created in{' '}
-                  <span className="uppercase font-mono font-semibold">{createdProject.environment}</span> mode.
+                  <span className="uppercase font-mono font-semibold">
+                    {createdProject.environment}
+                  </span>{' '}
+                  mode.
                 </span>
               </div>
 
@@ -322,7 +365,11 @@ export function OnboardingModal() {
                     onClick={() => handleCopy(createdProject.ingestionKey, 'key')}
                     className="flex items-center gap-1.5 px-3 py-2 bg-white border border-border rounded-lg text-xs font-medium text-ink-700 hover:bg-paper-100 transition-colors shadow-2xs"
                   >
-                    {copiedKey ? <Check className="w-3.5 h-3.5 text-forest-700" /> : <Copy className="w-3.5 h-3.5" />}
+                    {copiedKey ? (
+                      <Check className="w-3.5 h-3.5 text-forest-700" />
+                    ) : (
+                      <Copy className="w-3.5 h-3.5" />
+                    )}
                     <span>{copiedKey ? 'Copied' : 'Copy Key'}</span>
                   </button>
                 </div>
@@ -341,13 +388,17 @@ export function OnboardingModal() {
                         snippetTab === 'script'
                           ? scriptTagCode
                           : snippetTab === 'rest'
-                          ? restFetchCode
-                          : otlpCode;
+                            ? restFetchCode
+                            : otlpCode;
                       handleCopy(snippet, 'snippet');
                     }}
                     className="text-[11px] text-forest-700 hover:text-forest-900 font-medium flex items-center gap-1"
                   >
-                    {copiedSnippet ? <Check className="w-3 h-3 text-forest-700" /> : <Copy className="w-3 h-3" />}
+                    {copiedSnippet ? (
+                      <Check className="w-3 h-3 text-forest-700" />
+                    ) : (
+                      <Copy className="w-3 h-3" />
+                    )}
                     <span>{copiedSnippet ? 'Copied Snippet' : 'Copy Snippet'}</span>
                   </button>
                 </div>
@@ -402,7 +453,9 @@ export function OnboardingModal() {
                 <div className="text-xs">
                   <div className="font-semibold text-ink-800">Verify Telemetry Handshake</div>
                   <div className="text-[11px] text-ink-500">
-                    {testSent ? 'Signal confirmed 200 OK • Ingestion stream open' : 'Click to send a live verification beacon'}
+                    {testSent
+                      ? 'Signal confirmed 200 OK • Ingestion stream open'
+                      : 'Click to send a live verification beacon'}
                   </div>
                 </div>
                 <button

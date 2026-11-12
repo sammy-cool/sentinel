@@ -19,11 +19,41 @@ export function RumView() {
   const { webVitals, setActiveTab } = useTelemetry();
 
   const slowPages = [
-    { route: '/checkout/review', p75Load: '2.14s', fcp: '0.84s', sessions: 28400, lcpStatus: 'good' },
-    { route: '/catalog/search?category=all', p75Load: '1.92s', fcp: '0.92s', sessions: 94100, lcpStatus: 'good' },
-    { route: '/dashboard/reports/export', p75Load: '3.42s', fcp: '1.45s', sessions: 12000, lcpStatus: 'needs-improvement' },
-    { route: '/products/[slug]', p75Load: '1.18s', fcp: '0.48s', sessions: 340000, lcpStatus: 'good' },
-    { route: '/auth/sso/callback', p75Load: '0.64s', fcp: '0.31s', sessions: 45000, lcpStatus: 'good' },
+    {
+      route: '/checkout/review',
+      p75Load: '2.14s',
+      fcp: '0.84s',
+      sessions: 28400,
+      lcpStatus: 'good',
+    },
+    {
+      route: '/catalog/search?category=all',
+      p75Load: '1.92s',
+      fcp: '0.92s',
+      sessions: 94100,
+      lcpStatus: 'good',
+    },
+    {
+      route: '/dashboard/reports/export',
+      p75Load: '3.42s',
+      fcp: '1.45s',
+      sessions: 12000,
+      lcpStatus: 'needs-improvement',
+    },
+    {
+      route: '/products/[slug]',
+      p75Load: '1.18s',
+      fcp: '0.48s',
+      sessions: 340000,
+      lcpStatus: 'good',
+    },
+    {
+      route: '/auth/sso/callback',
+      p75Load: '0.64s',
+      fcp: '0.31s',
+      sessions: 45000,
+      lcpStatus: 'good',
+    },
   ];
 
   const browsers = [
@@ -54,7 +84,8 @@ export function RumView() {
             Real User Monitoring (RUM)
           </h1>
           <p className="text-xs sm:text-sm text-ink-600 mt-1 max-w-2xl leading-relaxed">
-            Google Core Web Vitals, browser runtime exceptions, route transition timings, and geographic experience metrics captured with zero PII retention.
+            Google Core Web Vitals, browser runtime exceptions, route transition timings, and
+            geographic experience metrics captured with zero PII retention.
           </p>
         </div>
 
@@ -69,36 +100,39 @@ export function RumView() {
 
       {/* Core Web Vitals Detailed Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3.5">
-        {(!webVitals || webVitals.length === 0) ? (
+        {!webVitals || webVitals.length === 0 ? (
           <div className="col-span-full p-8 text-center bg-white rounded-xl border border-border text-xs text-ink-500">
-            No Core Web Vitals reported yet. Integrate Sentinel browser snippet to stream LCP, INP, and CLS.
+            No Core Web Vitals reported yet. Integrate Sentinel browser snippet to stream LCP, INP,
+            and CLS.
           </div>
         ) : (
           webVitals.map((vital) => (
-          <div
-            key={vital.name}
-            className="p-4 rounded-xl bg-white border border-border shadow-soft flex flex-col justify-between"
-          >
-            <div>
-              <div className="flex items-center justify-between text-xs text-ink-500 font-medium">
-                <span className="font-semibold text-ink-800">{vital.name}</span>
-                <span className="text-[10px] font-semibold text-forest-700 bg-forest-50 px-1.5 py-0.5 rounded">
-                  {vital.status}
-                </span>
+            <div
+              key={vital.name}
+              className="p-4 rounded-xl bg-white border border-border shadow-soft flex flex-col justify-between"
+            >
+              <div>
+                <div className="flex items-center justify-between text-xs text-ink-500 font-medium">
+                  <span className="font-semibold text-ink-800">{vital.name}</span>
+                  <span className="text-[10px] font-semibold text-forest-700 bg-forest-50 px-1.5 py-0.5 rounded">
+                    {vital.status}
+                  </span>
+                </div>
+                <div className="mt-2 font-display text-2xl font-bold text-ink-900 tabular-nums">
+                  {vital.value}
+                  <span className="text-xs font-normal text-ink-500 ml-1 font-sans">
+                    {vital.unit}
+                  </span>
+                </div>
+                <div className="text-[11px] text-ink-500 mt-1 leading-snug">
+                  {vital.description}
+                </div>
               </div>
-              <div className="mt-2 font-display text-2xl font-bold text-ink-900 tabular-nums">
-                {vital.value}
-                <span className="text-xs font-normal text-ink-500 ml-1 font-sans">{vital.unit}</span>
-              </div>
-              <div className="text-[11px] text-ink-500 mt-1 leading-snug">
-                {vital.description}
+              <div className="mt-3 pt-2.5 border-t border-border-subtle text-[10px] text-ink-400 font-mono">
+                Target: {vital.target}
               </div>
             </div>
-            <div className="mt-3 pt-2.5 border-t border-border-subtle text-[10px] text-ink-400 font-mono">
-              Target: {vital.target}
-            </div>
-          </div>
-        ))
+          ))
         )}
       </div>
 
@@ -132,18 +166,12 @@ export function RumView() {
               <tbody className="divide-y divide-border-subtle">
                 {slowPages.map((page, idx) => (
                   <tr key={idx} className="hover:bg-paper-50/70 transition-colors">
-                    <td className="py-2.5 px-3 font-mono font-medium text-ink-800">
-                      {page.route}
-                    </td>
+                    <td className="py-2.5 px-3 font-mono font-medium text-ink-800">{page.route}</td>
                     <td className="py-2.5 px-3 font-mono text-ink-900 font-semibold">
                       {page.p75Load}
                     </td>
-                    <td className="py-2.5 px-3 font-mono text-ink-600">
-                      {page.fcp}
-                    </td>
-                    <td className="py-2.5 px-3 text-ink-600">
-                      {page.sessions.toLocaleString()}
-                    </td>
+                    <td className="py-2.5 px-3 font-mono text-ink-600">{page.fcp}</td>
+                    <td className="py-2.5 px-3 text-ink-600">{page.sessions.toLocaleString()}</td>
                     <td className="py-2.5 px-3 text-right">
                       <span
                         className={`inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded ${
@@ -168,9 +196,7 @@ export function RumView() {
             <h3 className="font-display text-base font-semibold text-ink-900 mb-1">
               Browser Share & Error Rate
             </h3>
-            <p className="text-xs text-ink-500 mb-4">
-              Real-world client execution environments.
-            </p>
+            <p className="text-xs text-ink-500 mb-4">Real-world client execution environments.</p>
 
             <div className="space-y-3">
               {browsers.map((b) => (
@@ -198,7 +224,8 @@ export function RumView() {
               <span>Zero-PII Client Instrumentation</span>
             </div>
             <p className="text-[11px] text-ink-600 leading-relaxed">
-              Form inputs, authentication headers, cookies, and local identifiers are strictly redacted at the browser SDK layer before transmission.
+              Form inputs, authentication headers, cookies, and local identifiers are strictly
+              redacted at the browser SDK layer before transmission.
             </p>
           </div>
         </div>
@@ -220,9 +247,7 @@ export function RumView() {
               className="p-3.5 rounded-xl border border-border bg-paper-50 flex flex-col justify-between"
             >
               <div>
-                <div className="text-xs font-semibold text-ink-900 leading-tight">
-                  {geo.region}
-                </div>
+                <div className="text-xs font-semibold text-ink-900 leading-tight">{geo.region}</div>
                 <div className="mt-2 font-display text-xl font-bold text-ink-900 tabular-nums">
                   {geo.p95Load}
                 </div>

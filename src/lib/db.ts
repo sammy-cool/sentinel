@@ -191,7 +191,9 @@ db.exec(`
 `);
 
 // Pre-seed default enterprise project if not exists
-const checkProject = db.prepare('SELECT COUNT(*) as count FROM projects').get() as { count: number };
+const checkProject = db.prepare('SELECT COUNT(*) as count FROM projects').get() as {
+  count: number;
+};
 if (checkProject.count === 0) {
   const insertProject = db.prepare(`
     INSERT INTO projects (id, name, slug, platform, environment, status, uptime, ingestion_key, domain)
@@ -212,7 +214,9 @@ if (checkProject.count === 0) {
 }
 
 // Pre-seed default incidents if empty
-const checkIncidents = db.prepare('SELECT COUNT(*) as count FROM incidents').get() as { count: number };
+const checkIncidents = db.prepare('SELECT COUNT(*) as count FROM incidents').get() as {
+  count: number;
+};
 if (checkIncidents.count === 0) {
   const insertInc = db.prepare(`
     INSERT INTO incidents (id, project_id, title, severity, status, root_cause, affected_service, impact_summary, started_at, resolved_at, responders_json)
@@ -249,7 +253,9 @@ if (checkIncidents.count === 0) {
 }
 
 // Pre-seed default alert rules if empty
-const checkRules = db.prepare('SELECT COUNT(*) as count FROM alert_rules').get() as { count: number };
+const checkRules = db.prepare('SELECT COUNT(*) as count FROM alert_rules').get() as {
+  count: number;
+};
 if (checkRules.count === 0) {
   const insertRule = db.prepare(`
     INSERT INTO alert_rules (id, project_id, name, metric_target, condition, threshold, duration_window, severity, enabled, channels_json)
@@ -310,35 +316,113 @@ if (checkRules.count === 0) {
 }
 
 // Pre-seed default team members if empty
-const checkTeam = db.prepare('SELECT COUNT(*) as count FROM team_members').get() as { count: number };
+const checkTeam = db.prepare('SELECT COUNT(*) as count FROM team_members').get() as {
+  count: number;
+};
 if (checkTeam.count === 0) {
   const insertMember = db.prepare(`
     INSERT INTO team_members (id, name, email, role, avatar_url, status, last_active)
     VALUES (?, ?, ?, ?, ?, ?, ?)
   `);
 
-  insertMember.run('usr-1', 'Alex Rivera', 'alex@sentinel.dev', 'Admin', 'AR', 'active', 'Active now');
+  insertMember.run(
+    'usr-1',
+    'Alex Rivera',
+    'alex@sentinel.dev',
+    'Admin',
+    'AR',
+    'active',
+    'Active now'
+  );
   insertMember.run('usr-2', 'Priya Patel', 'priya@sentinel.dev', 'SRE', 'PP', 'active', '12m ago');
-  insertMember.run('usr-3', 'Marcus Chen', 'marcus@sentinel.dev', 'Developer', 'MC', 'active', '45m ago');
-  insertMember.run('usr-4', 'Sarah Jensen', 'sarah@sentinel.dev', 'Viewer', 'SJ', 'active', '2h ago');
+  insertMember.run(
+    'usr-3',
+    'Marcus Chen',
+    'marcus@sentinel.dev',
+    'Developer',
+    'MC',
+    'active',
+    '45m ago'
+  );
+  insertMember.run(
+    'usr-4',
+    'Sarah Jensen',
+    'sarah@sentinel.dev',
+    'Viewer',
+    'SJ',
+    'active',
+    '2h ago'
+  );
 }
 
 // Pre-seed default synthetic probes if empty
-const checkProbes = db.prepare('SELECT COUNT(*) as count FROM synthetic_probes').get() as { count: number };
+const checkProbes = db.prepare('SELECT COUNT(*) as count FROM synthetic_probes').get() as {
+  count: number;
+};
 if (checkProbes.count === 0) {
   const insertProbe = db.prepare(`
     INSERT INTO synthetic_probes (id, project_id, name, url, interval_seconds, city, region, status, last_http_status, last_latency_ms, enabled)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `);
 
-  insertProbe.run('prb-1', 'proj-1', 'US East Edge', 'http://localhost:3000/', 30, 'North Virginia (us-east-1)', 'AWS Egress', 'up', 200, 24, 1);
-  insertProbe.run('prb-2', 'proj-1', 'EU Central Edge', 'http://localhost:3000/', 30, 'Frankfurt (eu-central-1)', 'GCP Egress', 'up', 200, 38, 1);
-  insertProbe.run('prb-3', 'proj-1', 'Asia Pacific Edge', 'http://localhost:3000/', 30, 'Tokyo (ap-northeast-1)', 'AWS Egress', 'up', 200, 62, 1);
-  insertProbe.run('prb-4', 'proj-1', 'Local User Backend', 'http://localhost:2900/', 30, 'Localhost Loopback', 'Local Node Agent', 'up', 200, 4, 1);
+  insertProbe.run(
+    'prb-1',
+    'proj-1',
+    'US East Edge',
+    'http://localhost:3000/',
+    30,
+    'North Virginia (us-east-1)',
+    'AWS Egress',
+    'up',
+    200,
+    24,
+    1
+  );
+  insertProbe.run(
+    'prb-2',
+    'proj-1',
+    'EU Central Edge',
+    'http://localhost:3000/',
+    30,
+    'Frankfurt (eu-central-1)',
+    'GCP Egress',
+    'up',
+    200,
+    38,
+    1
+  );
+  insertProbe.run(
+    'prb-3',
+    'proj-1',
+    'Asia Pacific Edge',
+    'http://localhost:3000/',
+    30,
+    'Tokyo (ap-northeast-1)',
+    'AWS Egress',
+    'up',
+    200,
+    62,
+    1
+  );
+  insertProbe.run(
+    'prb-4',
+    'proj-1',
+    'Local User Backend',
+    'http://localhost:2900/',
+    30,
+    'Localhost Loopback',
+    'Local Node Agent',
+    'up',
+    200,
+    4,
+    1
+  );
 }
 
 // Pre-seed default retention policies if empty
-const checkRetention = db.prepare('SELECT COUNT(*) as count FROM retention_policies').get() as { count: number };
+const checkRetention = db.prepare('SELECT COUNT(*) as count FROM retention_policies').get() as {
+  count: number;
+};
 if (checkRetention.count === 0) {
   const insertRet = db.prepare(`
     INSERT INTO retention_policies (id, table_name, retention_days)
@@ -352,15 +436,41 @@ if (checkRetention.count === 0) {
 }
 
 // Pre-seed default audit trail if empty
-const checkAudit = db.prepare('SELECT COUNT(*) as count FROM audit_logs').get() as { count: number };
+const checkAudit = db.prepare('SELECT COUNT(*) as count FROM audit_logs').get() as {
+  count: number;
+};
 if (checkAudit.count === 0) {
   const insertAudit = db.prepare(`
     INSERT INTO audit_logs (id, project_id, actor_name, actor_email, actor_role, action, target_type, target_id, details, ip_address, created_at)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `);
 
-  insertAudit.run('aud-1', 'proj-1', 'Alex Rivera', 'alex@sentinel.dev', 'Owner', 'project:create', 'project', 'proj-1', 'Initialized production workspace with Serene Green identity.', '127.0.0.1', new Date(Date.now() - 3600000 * 24).toISOString());
-  insertAudit.run('aud-2', 'proj-1', 'Priya Patel', 'priya@sentinel.dev', 'Admin', 'alert:manage', 'alert_rule', 'rule-1', 'Configured p95 API latency threshold alert at 300ms.', '127.0.0.1', new Date(Date.now() - 3600000 * 12).toISOString());
+  insertAudit.run(
+    'aud-1',
+    'proj-1',
+    'Alex Rivera',
+    'alex@sentinel.dev',
+    'Owner',
+    'project:create',
+    'project',
+    'proj-1',
+    'Initialized production workspace with Serene Green identity.',
+    '127.0.0.1',
+    new Date(Date.now() - 3600000 * 24).toISOString()
+  );
+  insertAudit.run(
+    'aud-2',
+    'proj-1',
+    'Priya Patel',
+    'priya@sentinel.dev',
+    'Admin',
+    'alert:manage',
+    'alert_rule',
+    'rule-1',
+    'Configured p95 API latency threshold alert at 300ms.',
+    '127.0.0.1',
+    new Date(Date.now() - 3600000 * 12).toISOString()
+  );
 }
 
 export { db };

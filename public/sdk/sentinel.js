@@ -18,7 +18,8 @@
 
   var projectId = currentScript ? currentScript.getAttribute('data-project-id') : null;
   var ingestKey = currentScript ? currentScript.getAttribute('data-ingest-key') : null;
-  var endpoint = (currentScript && currentScript.getAttribute('data-api-url')) || window.location.origin;
+  var endpoint =
+    (currentScript && currentScript.getAttribute('data-api-url')) || window.location.origin;
 
   var config = {
     projectId: projectId || 'proj-1',
@@ -93,7 +94,8 @@
     if (buffer[type]) {
       buffer[type].push(sanitized);
     }
-    var totalCount = buffer.logs.length + buffer.errors.length + buffer.vitals.length + buffer.spans.length;
+    var totalCount =
+      buffer.logs.length + buffer.errors.length + buffer.vitals.length + buffer.spans.length;
     if (totalCount >= config.batchSize) {
       flush();
     } else {
@@ -106,7 +108,8 @@
       clearTimeout(flushTimer);
       flushTimer = null;
     }
-    var totalCount = buffer.logs.length + buffer.errors.length + buffer.vitals.length + buffer.spans.length;
+    var totalCount =
+      buffer.logs.length + buffer.errors.length + buffer.vitals.length + buffer.spans.length;
     if (totalCount === 0) return;
 
     var payload = {
@@ -272,7 +275,7 @@
     var originalFetch = window.fetch;
     window.fetch = function (input, init) {
       var url = typeof input === 'string' ? input : (input && input.url) || '';
-      
+
       // Do not trace internal Sentinel ingestion endpoints
       if (url.indexOf('/api/v1/ingest') !== -1 || url.indexOf('/v1/traces') !== -1) {
         return originalFetch.apply(this, arguments);

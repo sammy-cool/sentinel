@@ -62,22 +62,32 @@ export class AlertEngine {
     const results: AlertEvaluationResult[] = [];
 
     // Query recent window stats from SQLite
-    const recentErrorsCount = (
-      db.prepare(`
+    const recentErrorsCount =
+      (
+        db
+          .prepare(
+            `
         SELECT COUNT(*) as count 
         FROM telemetry_errors 
         WHERE status = 'open' 
           AND last_seen > datetime('now', '-15 minutes')
-      `).get() as { count: number }
-    )?.count || 0;
+      `
+          )
+          .get() as { count: number }
+      )?.count || 0;
 
-    const avgSpanLatency = (
-      db.prepare(`
+    const avgSpanLatency =
+      (
+        db
+          .prepare(
+            `
         SELECT AVG(duration_ms) as avg_lat 
         FROM telemetry_spans 
         WHERE created_at > datetime('now', '-15 minutes')
-      `).get() as { avg_lat: number | null }
-    )?.avg_lat || 45;
+      `
+          )
+          .get() as { avg_lat: number | null }
+      )?.avg_lat || 45;
 
     for (const rule of rules) {
       if (!rule.enabled) continue;
@@ -86,10 +96,16 @@ export class AlertEngine {
       let triggered = false;
       const numThreshold = parseFloat(rule.threshold) || 100;
 
-      if (rule.signal.toLowerCase().includes('latency') || rule.signal.toLowerCase().includes('p99')) {
+      if (
+        rule.signal.toLowerCase().includes('latency') ||
+        rule.signal.toLowerCase().includes('p99')
+      ) {
         actualValue = Math.round(avgSpanLatency);
         triggered = actualValue > numThreshold;
-      } else if (rule.signal.toLowerCase().includes('error') || rule.signal.toLowerCase().includes('5xx')) {
+      } else if (
+        rule.signal.toLowerCase().includes('error') ||
+        rule.signal.toLowerCase().includes('5xx')
+      ) {
         actualValue = recentErrorsCount;
         triggered = actualValue > numThreshold;
       }
@@ -121,7 +137,7 @@ export class AlertEngine {
   public checkAlertCooldown(ruleKey: string, cooldownMs: number = 900000): { suppressed: boolean } {
     const now = Date.now();
     const lastTrigger = this.triggerCooldowns.get(ruleKey);
-    if (lastTrigger && (now - lastTrigger) < cooldownMs) {
+    if (lastTrigger && now - lastTrigger < cooldownMs) {
       return { suppressed: true };
     }
     this.triggerCooldowns.set(ruleKey, now);
@@ -138,19 +154,25 @@ export class AlertEngine {
       return; // Suppress alert flap storm: rule recently fired within cooldown window
     }
 
-    const existing = db.prepare(`
+    const existing = db
+      .prepare(
+        `
       SELECT id FROM incidents 
       WHERE title LIKE ? AND status IN ('active', 'investigating', 'acknowledged')
-    `).get(`%${rule.name}%`) as { id: string } | undefined;
+    `
+      )
+      .get(`%${rule.name}%`) as { id: string } | undefined;
 
     if (!existing) {
       const incidentId = `inc-${Date.now()}`;
       const targetProjectId = rule.projectId || rule.project_id || serverStore.getFirstProjectId();
 
-      db.prepare(`
+      db.prepare(
+        `
         INSERT INTO incidents (id, project_id, title, severity, status, root_cause, affected_service, impact_summary, started_at, responders_json)
         VALUES (?, ?, ?, ?, 'investigating', ?, ?, ?, ?, ?)
-      `).run(
+      `
+      ).run(
         incidentId,
         targetProjectId,
         `Automated: ${rule.name}`,
@@ -220,13 +242,16 @@ export class AlertEngine {
     }, 30000);
 
     // Periodic 24-hour retention pruning
-    this.pruneTimer = setInterval(() => {
-      try {
-        serverStore.pruneOldData(30);
-      } catch (err) {
-        console.error('[AlertEngine] Pruning cycle error:', err);
-      }
-    }, 24 * 60 * 60 * 1000);
+    this.pruneTimer = setInterval(
+      () => {
+        try {
+          serverStore.pruneOldData(30);
+        } catch (err) {
+          console.error('[AlertEngine] Pruning cycle error:', err);
+        }
+      },
+      24 * 60 * 60 * 1000
+    );
   }
 
   public stopDaemon() {
@@ -243,8 +268,13 @@ declare global {
   var __sentinel_daemon_started: boolean | undefined;
 }
 
-const isBuild = process.env.NEXT_PHASE === 'phase-production-build' || process.env.npm_lifecycle_event === 'build';
-const isTest = process.env.NODE_ENV === 'test' || process.env.npm_lifecycle_event === 'test' || process.argv.some((a) => a.includes('test'));
+const isBuild =
+  process.env.NEXT_PHASE === 'phase-production-build' ||
+  process.env.npm_lifecycle_event === 'build';
+const isTest =
+  process.env.NODE_ENV === 'test' ||
+  process.env.npm_lifecycle_event === 'test' ||
+  process.argv.some((a) => a.includes('test'));
 
 if (!globalThis.__sentinel_daemon_started && typeof window === 'undefined' && !isBuild && !isTest) {
   globalThis.__sentinel_daemon_started = true;

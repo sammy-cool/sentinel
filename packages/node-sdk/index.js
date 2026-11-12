@@ -57,7 +57,7 @@ class SentinelNodeSDK {
   calculateCpuPercent() {
     const currentUsage = process.cpuUsage(this.lastCpuUsage);
     const currentTime = Date.now();
-    const timeDeltaMs = (currentTime - this.lastCpuTime) || 1;
+    const timeDeltaMs = currentTime - this.lastCpuTime || 1;
 
     // Total microseconds consumed by user and system
     const totalMicros = currentUsage.user + currentUsage.system;
@@ -167,7 +167,7 @@ class SentinelNodeSDK {
             'http.url': url,
             'http.status_code': String(statusCode),
             'client.ip': req.headers['x-forwarded-for'] || req.socket.remoteAddress || '127.0.0.1',
-            'user_agent': req.headers['user-agent'] || 'unknown',
+            user_agent: req.headers['user-agent'] || 'unknown',
           },
         });
       });
@@ -230,7 +230,12 @@ class SentinelNodeSDK {
       const out = {};
       for (const k of Object.keys(value)) {
         const lk = k.toLowerCase();
-        if (lk.includes('password') || lk.includes('secret') || lk.includes('authorization') || lk.includes('cardnumber')) {
+        if (
+          lk.includes('password') ||
+          lk.includes('secret') ||
+          lk.includes('authorization') ||
+          lk.includes('cardnumber')
+        ) {
           out[k] = '[REDACTED_SENSITIVE]';
         } else {
           out[k] = this.redactPii(value[k]);
@@ -239,7 +244,6 @@ class SentinelNodeSDK {
       return out;
     }
     return value;
-  }
   }
 }
 

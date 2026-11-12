@@ -5,32 +5,36 @@
 @tailwind utilities;
 
 :root {
-  --background: #FAF9F5;
-  --foreground: #17201B;
-  --surface: #FFFFFF;
-  --surface-muted: #F4F3ED;
-  --surface-subtle: #FAF9F4;
-  --border-color: #DFE3DA;
+  --background: #faf9f5;
+  --foreground: #17201b;
+  --surface: #ffffff;
+  --surface-muted: #f4f3ed;
+  --surface-subtle: #faf9f4;
+  --border-color: #dfe3da;
   --brand-forest: #103623;
-  --brand-forest-hover: #0C2B1C;
-  --brand-sage: #E9F0EB;
-  --brand-sage-text: #1B5637;
-  --brand-coral: #FFF3EA;
-  --brand-coral-text: #B83B14;
+  --brand-forest-hover: #0c2b1c;
+  --brand-sage: #e9f0eb;
+  --brand-sage-text: #1b5637;
+  --brand-coral: #fff3ea;
+  --brand-coral-text: #b83b14;
 }
 
 /* Ensure pure serene light aesthetic across all systems (ignoring OS dark mode override as required) */
 html {
-  background-color: #FAF9F5;
-  color: #17201B;
-  font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+  background-color: #faf9f5;
+  color: #17201b;
+  font-family:
+    'Plus Jakarta Sans',
+    system-ui,
+    -apple-system,
+    sans-serif;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
 
 body {
-  background-color: #FAF9F5;
-  color: #17201B;
+  background-color: #faf9f5;
+  color: #17201b;
   margin: 0;
   padding: 0;
   min-height: 100vh;
@@ -56,17 +60,17 @@ body {
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: #D7DDD3;
+  background: #d7ddd3;
   border-radius: 9999px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #BAC3B4;
+  background: #bac3b4;
 }
 
 /* Delicate text selection */
 ::selection {
-  background: #D4E7DC;
-  color: #0C2719;
+  background: #d4e7dc;
+  color: #0c2719;
 }
 
 /* Subtle pulse skeleton */
@@ -80,19 +84,15 @@ body {
 }
 
 .skeleton-shimmer {
-  background: linear-gradient(
-    90deg,
-    #F0EFE9 0%,
-    #F8F7F2 50%,
-    #F0EFE9 100%
-  );
+  background: linear-gradient(90deg, #f0efe9 0%, #f8f7f2 50%, #f0efe9 100%);
   background-size: 200% 100%;
   animation: shimmer 1.8s infinite ease-in-out;
 }
 
 /* Quiet pulse for live monitoring status */
 @keyframes calm-pulse {
-  0%, 100% {
+  0%,
+  100% {
     opacity: 1;
     transform: scale(1);
   }
@@ -108,11 +108,11 @@ body {
 
 /* Micro border styling */
 .border-card {
-  border: 1px solid #E3E7DE;
+  border: 1px solid #e3e7de;
 }
 
 .border-subtle {
-  border: 1px solid #EDEFEA;
+  border: 1px solid #edefea;
 }
 
 /* Interactive card hover */

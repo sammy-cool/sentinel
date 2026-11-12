@@ -4,7 +4,14 @@ import { dispatchWebhookAlert, WebhookAlertPayload } from '@/lib/webhookDispatch
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
-    const { webhookUrl, severity = 'warning', title, message, service = 'api-gateway', project = 'Core API Gateway' } = body;
+    const {
+      webhookUrl,
+      severity = 'warning',
+      title,
+      message,
+      service = 'api-gateway',
+      project = 'Core API Gateway',
+    } = body;
 
     if (!webhookUrl) {
       return NextResponse.json(
@@ -20,7 +27,9 @@ export async function POST(req: NextRequest) {
       service,
       project,
       timestamp: new Date().toISOString(),
-      summary: message || 'This is a live test notification dispatched from Sentinel Observability Platform.',
+      summary:
+        message ||
+        'This is a live test notification dispatched from Sentinel Observability Platform.',
       dashboardUrl: 'http://localhost:3000',
     };
 

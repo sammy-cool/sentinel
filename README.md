@@ -16,6 +16,7 @@
 ---
 
 ## ✦ Table of Contents
+
 1. [Why Sentinel?](#-why-sentinel)
 2. [Enterprise Architecture & Wireframe](#-enterprise-architecture--wireframe)
 3. [TypeSafe-AI First Intelligence](#-typesafe-ai-first-intelligence)
@@ -31,6 +32,7 @@
 ## ✦ Why Sentinel?
 
 Modern engineering teams suffer from two major observability pathologies:
+
 1. **Visual Fatigue & Dark-Mode Glare**: Traditional APMs force engineers to stare at neon-saturated black dashboards for 10 hours a day. Sentinel introduces **Serene Green (`#103623`)** on **Warm Paper Linen (`#FAF9F5`)**, designed for human visual comfort and high cognitive throughput.
 2. **Alert Flap Fatigue**: Traditional tools trigger dozens of duplicate notifications during transient network spikes. Sentinel incorporates **Sliding-Window Rate Limiting** and **15-Minute Flap Cooldown Suppression** to protect on-call SREs from cognitive overload.
 
@@ -61,6 +63,7 @@ Sentinel follows a deterministic 3-tier hierarchy documented in [wireframe_archi
 ```
 
 ### Mobile-First WCAG AAA Responsiveness
+
 - Guaranteed **zero horizontal scrolling (`overflow-x-hidden`)** down to 320px viewport width.
 - Enforces **WCAG minimum 44×44px interactive bounds** on all mobile navigation buttons, switches, and action triggers.
 
@@ -69,6 +72,7 @@ Sentinel follows a deterministic 3-tier hierarchy documented in [wireframe_archi
 ## ✦ TypeSafe-AI First Intelligence
 
 Sentinel is powered by TypeSafe System One thinking (`choice`, `score`, `noul`):
+
 - **Structured Incident Triage**: Converts complex multimodal telemetry payloads (P95 latency, error spikes, saturations) into typed judgments without brittle regex or hallucinated prose.
 - **Intent Transformation Engine**: Translates high-level operator directives into deterministic verification constraints and tool deployments (`src/lib/typesafeIntent.ts`).
 
@@ -83,7 +87,13 @@ const judgment = await client.systemOne({
       database_saturation: null,
       nominal: null,
     }),
-    severity: score('Rate incident severity', ['p5_info', 'p4_low', 'p3_medium', 'p2_high', 'p1_critical']),
+    severity: score('Rate incident severity', [
+      'p5_info',
+      'p4_low',
+      'p3_medium',
+      'p2_high',
+      'p1_critical',
+    ]),
     isActionable: noul('Does this condition mandate immediate on-call paging?'),
   },
 });
@@ -94,6 +104,7 @@ const judgment = await client.systemOne({
 ## ✦ SonarQube Clean Code Quality Gate
 
 Sentinel is verified against official SonarQube Clean Code standards via `eslint-plugin-sonarjs`:
+
 - **Reliability**: 0 Bugs, defensive null safety on all arrays and dynamic objects.
 - **Security Hotspots**: 0 Vulnerabilities, zero ReDoS regex (`sonarjs/super-linear-regex`), strict OWASP security headers.
 - **Maintainability**: Cognitive complexity $\le 15$ per function, zero duplicate code branches.
@@ -103,20 +114,21 @@ Sentinel is verified against official SonarQube Clean Code standards via `eslint
 
 ## ✦ Core Observability Modules
 
-| Module | Signal / Capability | Enterprise Standard |
-| :--- | :--- | :--- |
-| **Recursive Traces** | Microservice waterfall with visual tree notches (`└─`) | OpenTelemetry W3C TraceContext |
-| **Real User Monitoring** | LCP, INP, CLS, FCP, TTFB with real-time distributions | Google Core Web Vitals |
-| **Errors Tracking** | Exception fingerprinting, stack symbolication, and triage | Sentry / Rollbar Parity |
-| **Synthetic Uptime** | Global multi-region edge probes with SSL certificate countdown | Pingdom / Datadog Synthetics |
-| **Sliding-Window Rate Limiter** | 1,000 req/min per key with standard `X-RateLimit-*` headers | RFC 6585 Throttling |
-| **SOC2 Audit Trail** | Immutable actor event logs with RFC 4180 CSV export | SOC2 Type II / HIPAA Compliance |
+| Module                          | Signal / Capability                                            | Enterprise Standard             |
+| :------------------------------ | :------------------------------------------------------------- | :------------------------------ |
+| **Recursive Traces**            | Microservice waterfall with visual tree notches (`└─`)         | OpenTelemetry W3C TraceContext  |
+| **Real User Monitoring**        | LCP, INP, CLS, FCP, TTFB with real-time distributions          | Google Core Web Vitals          |
+| **Errors Tracking**             | Exception fingerprinting, stack symbolication, and triage      | Sentry / Rollbar Parity         |
+| **Synthetic Uptime**            | Global multi-region edge probes with SSL certificate countdown | Pingdom / Datadog Synthetics    |
+| **Sliding-Window Rate Limiter** | 1,000 req/min per key with standard `X-RateLimit-*` headers    | RFC 6585 Throttling             |
+| **SOC2 Audit Trail**            | Immutable actor event logs with RFC 4180 CSV export            | SOC2 Type II / HIPAA Compliance |
 
 ---
 
 ## ✦ Live API Reference & Telemetry Protocols
 
 ### 1. Ingestion Endpoint (Batch Events)
+
 ```bash
 curl -X POST http://localhost:3000/api/v1/ingest/batch \
   -H "Authorization: Bearer snt_live_ecom_7f8a9b2c3d4e" \
@@ -132,11 +144,13 @@ curl -X POST http://localhost:3000/api/v1/ingest/batch \
 ```
 
 ### 2. Platform Health & SQLite Diagnostics
+
 ```bash
 curl -s http://localhost:3000/api/v1/health | jq
 ```
 
 ### 3. TypeSafe AI Telemetry Triage
+
 ```bash
 curl -X POST http://localhost:3000/api/v1/ai/triage \
   -H "Content-Type: application/json" \
@@ -149,14 +163,14 @@ curl -X POST http://localhost:3000/api/v1/ai/triage \
 
 Sentinel enforces zero-trust role-based access control across all mutations:
 
-| Action | Owner | Admin | Developer | Responder | Viewer |
-| :--- | :---: | :---: | :---: | :---: | :---: |
-| `project:create` | ✅ | ✅ | ✅ | ❌ | ❌ |
-| `project:delete` | ✅ | ✅ | ❌ | ❌ | ❌ |
-| `project:pause` | ✅ | ✅ | ✅ | ❌ | ❌ |
-| `incident:resolve` | ✅ | ✅ | ❌ | ✅ | ❌ |
-| `alert:manage` | ✅ | ✅ | ❌ | ✅ | ❌ |
-| `settings:prune` | ✅ | ✅ | ❌ | ❌ | ❌ |
+| Action             | Owner | Admin | Developer | Responder | Viewer |
+| :----------------- | :---: | :---: | :-------: | :-------: | :----: |
+| `project:create`   |  ✅   |  ✅   |    ✅     |    ❌     |   ❌   |
+| `project:delete`   |  ✅   |  ✅   |    ❌     |    ❌     |   ❌   |
+| `project:pause`    |  ✅   |  ✅   |    ✅     |    ❌     |   ❌   |
+| `incident:resolve` |  ✅   |  ✅   |    ❌     |    ✅     |   ❌   |
+| `alert:manage`     |  ✅   |  ✅   |    ❌     |    ✅     |   ❌   |
+| `settings:prune`   |  ✅   |  ✅   |    ❌     |    ❌     |   ❌   |
 
 ---
 
@@ -183,6 +197,7 @@ npm run build
 ## ✦ Quickstart & Deployment
 
 ### Local Development
+
 ```bash
 git clone https://github.com/sentinel/sentinel.git
 cd sentinel
@@ -192,6 +207,7 @@ npm run dev
 ```
 
 ### Production Daemon
+
 ```bash
 npm run build
 npm run start -- -p 3000

@@ -16,7 +16,10 @@ export async function GET(req: NextRequest) {
     const probes = serverStore.getSyntheticProbes(projectId);
     return NextResponse.json({ success: true, data: probes }, { headers: cors });
   } catch (err: any) {
-    return NextResponse.json({ success: false, error: err.message }, { status: 500, headers: cors });
+    return NextResponse.json(
+      { success: false, error: err.message },
+      { status: 500, headers: cors }
+    );
   }
 }
 
@@ -44,7 +47,10 @@ export async function POST(req: NextRequest) {
 
     return NextResponse.json({ success: true, data: probe }, { status: 201, headers: cors });
   } catch (err: any) {
-    return NextResponse.json({ success: false, error: err.message }, { status: 500, headers: cors });
+    return NextResponse.json(
+      { success: false, error: err.message },
+      { status: 500, headers: cors }
+    );
   }
 }
 
@@ -68,6 +74,9 @@ export async function DELETE(req: NextRequest) {
     const deleted = serverStore.deleteSyntheticProbe(id);
     return NextResponse.json({ success: deleted, id }, { headers: cors });
   } catch (err: any) {
-    return NextResponse.json({ success: false, error: err.message }, { status: 500, headers: cors });
+    return NextResponse.json(
+      { success: false, error: err.message },
+      { status: 500, headers: cors }
+    );
   }
 }

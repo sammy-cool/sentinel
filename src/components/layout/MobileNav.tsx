@@ -34,7 +34,8 @@ interface MobileNavProps {
 }
 
 export function MobileNav({ isOpen, onClose }: MobileNavProps) {
-  const { activeTab, setActiveTab, setCommandPaletteOpen, incidents, errors, currentUser } = useTelemetry();
+  const { activeTab, setActiveTab, setCommandPaletteOpen, incidents, errors, currentUser } =
+    useTelemetry();
 
   if (!isOpen) return null;
 
@@ -47,41 +48,109 @@ export function MobileNav({ isOpen, onClose }: MobileNavProps) {
     {
       title: 'Workspace & Projects',
       items: [
-        { id: 'overview' as ActiveTab, label: 'Workspace Overview', icon: <Activity className="w-4 h-4" /> },
-        { id: 'projects' as ActiveTab, label: 'Projects & Envs', icon: <Layers className="w-4 h-4" /> },
+        {
+          id: 'overview' as ActiveTab,
+          label: 'Workspace Overview',
+          icon: <Activity className="w-4 h-4" />,
+        },
+        {
+          id: 'projects' as ActiveTab,
+          label: 'Projects & Envs',
+          icon: <Layers className="w-4 h-4" />,
+        },
       ],
     },
     {
       title: 'Observability',
       items: [
-        { id: 'rum' as ActiveTab, label: 'Real User Monitoring (RUM)', icon: <Globe className="w-4 h-4" /> },
-        { id: 'servers' as ActiveTab, label: 'Servers & Node Fleet', icon: <Server className="w-4 h-4" /> },
+        {
+          id: 'rum' as ActiveTab,
+          label: 'Real User Monitoring (RUM)',
+          icon: <Globe className="w-4 h-4" />,
+        },
+        {
+          id: 'servers' as ActiveTab,
+          label: 'Servers & Node Fleet',
+          icon: <Server className="w-4 h-4" />,
+        },
         { id: 'api' as ActiveTab, label: 'API Performance', icon: <Zap className="w-4 h-4" /> },
-        { id: 'database' as ActiveTab, label: 'Databases & Pools', icon: <Database className="w-4 h-4" /> },
+        {
+          id: 'database' as ActiveTab,
+          label: 'Databases & Pools',
+          icon: <Database className="w-4 h-4" />,
+        },
         { id: 'logs' as ActiveTab, label: 'Logs Explorer', icon: <FileText className="w-4 h-4" /> },
-        { id: 'traces' as ActiveTab, label: 'Distributed Tracing', icon: <GitBranch className="w-4 h-4" /> },
-        { id: 'errors' as ActiveTab, label: 'Errors & Exceptions', icon: <AlertOctagon className="w-4 h-4" /> },
-        { id: 'uptime' as ActiveTab, label: 'Uptime & Synthetics', icon: <Radio className="w-4 h-4" /> },
+        {
+          id: 'traces' as ActiveTab,
+          label: 'Distributed Tracing',
+          icon: <GitBranch className="w-4 h-4" />,
+        },
+        {
+          id: 'errors' as ActiveTab,
+          label: 'Errors & Exceptions',
+          icon: <AlertOctagon className="w-4 h-4" />,
+        },
+        {
+          id: 'uptime' as ActiveTab,
+          label: 'Uptime & Synthetics',
+          icon: <Radio className="w-4 h-4" />,
+        },
       ],
     },
     {
       title: 'AI & Operations',
       items: [
-        { id: 'ai' as ActiveTab, label: 'Sentinel AI & RCA', icon: <Sparkles className="w-4 h-4 text-forest-700" /> },
-        { id: 'incidents' as ActiveTab, label: 'Incidents', icon: <AlertTriangle className="w-4 h-4" /> },
-        { id: 'alerts' as ActiveTab, label: 'Alerts & On-Call', icon: <Radio className="w-4 h-4" /> },
-        { id: 'analytics' as ActiveTab, label: 'Custom Dashboards', icon: <BarChart3 className="w-4 h-4" /> },
-        { id: 'reports' as ActiveTab, label: 'Reports & Status Pages', icon: <BookOpen className="w-4 h-4" /> },
+        {
+          id: 'ai' as ActiveTab,
+          label: 'Sentinel AI & RCA',
+          icon: <Sparkles className="w-4 h-4 text-forest-700" />,
+        },
+        {
+          id: 'incidents' as ActiveTab,
+          label: 'Incidents',
+          icon: <AlertTriangle className="w-4 h-4" />,
+        },
+        {
+          id: 'alerts' as ActiveTab,
+          label: 'Alerts & On-Call',
+          icon: <Radio className="w-4 h-4" />,
+        },
+        {
+          id: 'analytics' as ActiveTab,
+          label: 'Custom Dashboards',
+          icon: <BarChart3 className="w-4 h-4" />,
+        },
+        {
+          id: 'reports' as ActiveTab,
+          label: 'Reports & Status Pages',
+          icon: <BookOpen className="w-4 h-4" />,
+        },
       ],
     },
     {
       title: 'Developer & Governance',
       items: [
-        { id: 'integrations' as ActiveTab, label: 'SDK & Integrations', icon: <Code2 className="w-4 h-4" /> },
+        {
+          id: 'integrations' as ActiveTab,
+          label: 'SDK & Integrations',
+          icon: <Code2 className="w-4 h-4" />,
+        },
         { id: 'team' as ActiveTab, label: 'Team & RBAC', icon: <Users className="w-4 h-4" /> },
-        { id: 'settings' as ActiveTab, label: 'Privacy & Retention', icon: <Settings className="w-4 h-4" /> },
-        { id: 'billing' as ActiveTab, label: 'Billing & Self-Hosted', icon: <CreditCard className="w-4 h-4" /> },
-        { id: 'design-system' as ActiveTab, label: 'Design System Guide', icon: <Palette className="w-4 h-4" /> },
+        {
+          id: 'settings' as ActiveTab,
+          label: 'Privacy & Retention',
+          icon: <Settings className="w-4 h-4" />,
+        },
+        {
+          id: 'billing' as ActiveTab,
+          label: 'Billing & Self-Hosted',
+          icon: <CreditCard className="w-4 h-4" />,
+        },
+        {
+          id: 'design-system' as ActiveTab,
+          label: 'Design System Guide',
+          icon: <Palette className="w-4 h-4" />,
+        },
       ],
     },
   ];
@@ -89,7 +158,10 @@ export function MobileNav({ isOpen, onClose }: MobileNavProps) {
   return (
     <div className="fixed inset-0 z-50 lg:hidden flex">
       {/* Backdrop */}
-      <div className="fixed inset-0 bg-ink-900/40 backdrop-blur-xs transition-opacity" onClick={onClose} />
+      <div
+        className="fixed inset-0 bg-ink-900/40 backdrop-blur-xs transition-opacity"
+        onClick={onClose}
+      />
 
       {/* Slide drawer */}
       <div className="relative w-80 max-w-[85vw] bg-paper-100 h-full shadow-2xl flex flex-col justify-between z-10 border-r border-border">
@@ -142,9 +214,7 @@ export function MobileNav({ isOpen, onClose }: MobileNavProps) {
                           : 'text-ink-700 hover:bg-paper-200'
                       }`}
                     >
-                      <span className={isActive ? 'text-white' : 'text-ink-500'}>
-                        {item.icon}
-                      </span>
+                      <span className={isActive ? 'text-white' : 'text-ink-500'}>{item.icon}</span>
                       <span>{item.label}</span>
                     </button>
                   );
@@ -172,7 +242,12 @@ export function MobileBottomBar() {
 
   const tabs: { id: ActiveTab; label: string; icon: React.ReactNode; badge?: number }[] = [
     { id: 'overview', label: 'Overview', icon: <Activity className="w-4 h-4" /> },
-    { id: 'incidents', label: 'Incidents', icon: <AlertTriangle className="w-4 h-4" />, badge: activeIncidentsCount },
+    {
+      id: 'incidents',
+      label: 'Incidents',
+      icon: <AlertTriangle className="w-4 h-4" />,
+      badge: activeIncidentsCount,
+    },
     { id: 'ai', label: 'AI SRE', icon: <Sparkles className="w-4 h-4" /> },
     { id: 'logs', label: 'Logs', icon: <FileText className="w-4 h-4" /> },
     { id: 'integrations', label: 'SDK', icon: <Code2 className="w-4 h-4" /> },

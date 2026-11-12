@@ -17,110 +17,116 @@ import {
 export function TracesView() {
   const { trace, traces, setActiveTab } = useTelemetry();
 
-  const TRACE_CATALOG = React.useMemo(() => [
-    {
-      id: 'tr_3c2d1e0f9a8b',
-      name: 'POST /checkout (Stripe Timeout)',
-      service: 'order-service',
-      status: '504 Gateway Timeout',
-      isError: true,
-      rootSpan: trace,
-    },
-    {
-      id: 'tr_8f1a2b3c4d5e',
-      name: 'GET /about (Static Page View)',
-      service: 'morning-routine-sender',
-      status: '200 OK',
-      isError: false,
-      rootSpan: {
-        id: 'sp_about_01',
-        name: 'HTTP GET /about',
+  const TRACE_CATALOG = React.useMemo(
+    () => [
+      {
+        id: 'tr_3c2d1e0f9a8b',
+        name: 'POST /checkout (Stripe Timeout)',
+        service: 'order-service',
+        status: '504 Gateway Timeout',
+        isError: true,
+        rootSpan: trace,
+      },
+      {
+        id: 'tr_8f1a2b3c4d5e',
+        name: 'GET /about (Static Page View)',
         service: 'morning-routine-sender',
-        durationMs: 42,
-        startOffsetMs: 0,
-        status: 'ok' as const,
-        tags: {
-          'http.method': 'GET',
-          'http.target': '/about',
-          'http.status_code': '200',
-          'client.ip': '127.0.0.1',
-          'user_agent': 'Chrome/157.0.0.0',
-          'content.type': 'text/html; charset=utf-8',
-          'csp.enforced': 'true',
+        status: '200 OK',
+        isError: false,
+        rootSpan: {
+          id: 'sp_about_01',
+          name: 'HTTP GET /about',
+          service: 'morning-routine-sender',
+          durationMs: 42,
+          startOffsetMs: 0,
+          status: 'ok' as const,
+          tags: {
+            'http.method': 'GET',
+            'http.target': '/about',
+            'http.status_code': '200',
+            'client.ip': '127.0.0.1',
+            user_agent: 'Chrome/157.0.0.0',
+            'content.type': 'text/html; charset=utf-8',
+            'csp.enforced': 'true',
+          },
+          children: [
+            {
+              id: 'sp_about_02',
+              name: 'express:middleware helmet',
+              service: 'morning-routine-sender',
+              durationMs: 4,
+              startOffsetMs: 1,
+              status: 'ok' as const,
+              tags: { 'csp.directives': 'default-src, script-src, connect-src' },
+            },
+            {
+              id: 'sp_about_03',
+              name: 'fs:readFile public/about.html',
+              service: 'morning-routine-sender',
+              durationMs: 18,
+              startOffsetMs: 6,
+              status: 'ok' as const,
+              tags: { 'file.bytes': '72707', 'fs.cache': 'hit' },
+            },
+            {
+              id: 'sp_about_04',
+              name: 'telemetry:sendBeacon /api/v1/ingest/events',
+              service: 'browser-client',
+              durationMs: 12,
+              startOffsetMs: 28,
+              status: 'ok' as const,
+              tags: { event: 'Pageview: /about', endpoint: 'http://localhost:3000' },
+            },
+          ],
         },
-        children: [
-          {
-            id: 'sp_about_02',
-            name: 'express:middleware helmet',
-            service: 'morning-routine-sender',
-            durationMs: 4,
-            startOffsetMs: 1,
-            status: 'ok' as const,
-            tags: { 'csp.directives': 'default-src, script-src, connect-src' },
-          },
-          {
-            id: 'sp_about_03',
-            name: 'fs:readFile public/about.html',
-            service: 'morning-routine-sender',
-            durationMs: 18,
-            startOffsetMs: 6,
-            status: 'ok' as const,
-            tags: { 'file.bytes': '72707', 'fs.cache': 'hit' },
-          },
-          {
-            id: 'sp_about_04',
-            name: 'telemetry:sendBeacon /api/v1/ingest/events',
-            service: 'browser-client',
-            durationMs: 12,
-            startOffsetMs: 28,
-            status: 'ok' as const,
-            tags: { 'event': 'Pageview: /about', 'endpoint': 'http://localhost:3000' },
-          },
-        ],
       },
-    },
-    {
-      id: 'tr_9a7b5c3e1f0d',
-      name: 'GET /api/catalog (Product Search)',
-      service: 'ecom-production-store',
-      status: '200 OK',
-      isError: false,
-      rootSpan: {
-        id: 'sp_cat_01',
-        name: 'HTTP GET /api/catalog',
+      {
+        id: 'tr_9a7b5c3e1f0d',
+        name: 'GET /api/catalog (Product Search)',
         service: 'ecom-production-store',
-        durationMs: 24,
-        startOffsetMs: 0,
-        status: 'ok' as const,
-        tags: {
-          'http.method': 'GET',
-          'http.target': '/api/catalog',
-          'http.status_code': '200',
-          'db.pool.active': '8',
+        status: '200 OK',
+        isError: false,
+        rootSpan: {
+          id: 'sp_cat_01',
+          name: 'HTTP GET /api/catalog',
+          service: 'ecom-production-store',
+          durationMs: 24,
+          startOffsetMs: 0,
+          status: 'ok' as const,
+          tags: {
+            'http.method': 'GET',
+            'http.target': '/api/catalog',
+            'http.status_code': '200',
+            'db.pool.active': '8',
+          },
+          children: [
+            {
+              id: 'sp_cat_02',
+              name: 'pg:query SELECT * FROM catalog_items',
+              service: 'ecom-production-store',
+              durationMs: 14,
+              startOffsetMs: 3,
+              status: 'ok' as const,
+              tags: {
+                'db.statement': 'SELECT * FROM catalog_items WHERE category = $1',
+                'rows.returned': '24',
+              },
+            },
+            {
+              id: 'sp_cat_03',
+              name: 'json:serialize',
+              service: 'ecom-production-store',
+              durationMs: 3,
+              startOffsetMs: 18,
+              status: 'ok' as const,
+              tags: { 'payload.bytes': '8420' },
+            },
+          ],
         },
-        children: [
-          {
-            id: 'sp_cat_02',
-            name: 'pg:query SELECT * FROM catalog_items',
-            service: 'ecom-production-store',
-            durationMs: 14,
-            startOffsetMs: 3,
-            status: 'ok' as const,
-            tags: { 'db.statement': 'SELECT * FROM catalog_items WHERE category = $1', 'rows.returned': '24' },
-          },
-          {
-            id: 'sp_cat_03',
-            name: 'json:serialize',
-            service: 'ecom-production-store',
-            durationMs: 3,
-            startOffsetMs: 18,
-            status: 'ok' as const,
-            tags: { 'payload.bytes': '8420' },
-          },
-        ],
       },
-    },
-  ], [trace]);
+    ],
+    [trace]
+  );
 
   const effectiveCatalog = React.useMemo(() => {
     if (traces && traces.length > 0) {
@@ -129,23 +135,27 @@ export function TracesView() {
     return TRACE_CATALOG;
   }, [traces, TRACE_CATALOG]);
 
-  const [activeTraceId, setActiveTraceId] = useState<string>(effectiveCatalog[0]?.id || 'tr_3c2d1e0f9a8b');
+  const [activeTraceId, setActiveTraceId] = useState<string>(
+    effectiveCatalog[0]?.id || 'tr_3c2d1e0f9a8b'
+  );
   const activeTraceItem =
     effectiveCatalog.find((t: any) => t.id === activeTraceId || t.traceId === activeTraceId) ||
     effectiveCatalog[0] ||
     TRACE_CATALOG[0];
 
   const rootSpan: TraceSpan = React.useMemo(() => {
-    return activeTraceItem?.rootSpan || {
-      id: 'sp_default',
-      name: 'HTTP Request',
-      service: 'api-gateway',
-      durationMs: 1,
-      startOffsetMs: 0,
-      status: 'ok',
-      tags: {},
-      children: [],
-    };
+    return (
+      activeTraceItem?.rootSpan || {
+        id: 'sp_default',
+        name: 'HTTP Request',
+        service: 'api-gateway',
+        durationMs: 1,
+        startOffsetMs: 0,
+        status: 'ok',
+        tags: {},
+        children: [],
+      }
+    );
   }, [activeTraceItem]);
 
   const [selectedSpan, setSelectedSpan] = useState<TraceSpan>(rootSpan);
@@ -187,7 +197,8 @@ export function TracesView() {
             Distributed Tracing Waterfall
           </h1>
           <p className="text-xs sm:text-sm text-ink-600 mt-1 max-w-2xl leading-relaxed">
-            Follow a single distributed request from frontend fetch through API gateway, authentication middleware, PostgreSQL, and third-party payment gateways.
+            Follow a single distributed request from frontend fetch through API gateway,
+            authentication middleware, PostgreSQL, and third-party payment gateways.
           </p>
         </div>
 
@@ -218,9 +229,13 @@ export function TracesView() {
               }`}
             />
             <span>{tr.name}</span>
-            <span className={`text-[10px] px-1.5 py-0.2 rounded ${
-              activeTraceId === tr.id ? 'bg-forest-900 text-forest-200' : 'bg-paper-200 text-ink-600'
-            }`}>
+            <span
+              className={`text-[10px] px-1.5 py-0.2 rounded ${
+                activeTraceId === tr.id
+                  ? 'bg-forest-900 text-forest-200'
+                  : 'bg-paper-200 text-ink-600'
+              }`}
+            >
               {tr.service}
             </span>
           </button>
@@ -230,23 +245,35 @@ export function TracesView() {
       {/* Trace Metadata Bar */}
       <div className="p-4 bg-white rounded-xl border border-border shadow-soft flex flex-wrap items-center justify-between gap-3 text-xs">
         <div className="flex items-center gap-2">
-          <span className="font-semibold text-ink-500 uppercase font-mono text-[10px]">Trace ID:</span>
+          <span className="font-semibold text-ink-500 uppercase font-mono text-[10px]">
+            Trace ID:
+          </span>
           <span className="font-mono text-ink-900 font-semibold bg-paper-100 px-2 py-0.5 rounded border border-border">
             {activeTraceItem.id}
           </span>
-          <span className={`px-2 py-0.5 rounded font-bold text-[10px] ${
-            activeTraceItem.isError ? 'bg-coral-100 text-coral-800' : 'bg-forest-100 text-forest-800'
-          }`}>
+          <span
+            className={`px-2 py-0.5 rounded font-bold text-[10px] ${
+              activeTraceItem.isError
+                ? 'bg-coral-100 text-coral-800'
+                : 'bg-forest-100 text-forest-800'
+            }`}
+          >
             {activeTraceItem.status}
           </span>
         </div>
 
         <div className="flex items-center gap-4 text-ink-600 font-mono text-xs">
-          <span>Duration: <strong className="text-ink-900">{totalDuration}ms</strong></span>
+          <span>
+            Duration: <strong className="text-ink-900">{totalDuration}ms</strong>
+          </span>
           <span>•</span>
-          <span>Spans: <strong className="text-ink-900">{allSpans.length}</strong></span>
+          <span>
+            Spans: <strong className="text-ink-900">{allSpans.length}</strong>
+          </span>
           <span>•</span>
-          <span>Services: <strong className="text-ink-900">4 services</strong></span>
+          <span>
+            Services: <strong className="text-ink-900">4 services</strong>
+          </span>
         </div>
       </div>
 
@@ -337,21 +364,28 @@ export function TracesView() {
 
             <div className="mt-4 space-y-3 text-xs">
               <div>
-                <span className="text-[10px] uppercase font-mono text-ink-400">Span ID & Service</span>
+                <span className="text-[10px] uppercase font-mono text-ink-400">
+                  Span ID & Service
+                </span>
                 <div className="font-mono text-ink-900 mt-0.5 font-medium">
                   {selectedSpan.id} • {selectedSpan.service}
                 </div>
               </div>
 
               <div>
-                <span className="text-[10px] uppercase font-mono text-ink-400">Duration & Execution</span>
+                <span className="text-[10px] uppercase font-mono text-ink-400">
+                  Duration & Execution
+                </span>
                 <div className="font-mono text-ink-900 mt-0.5">
-                  <strong>{selectedSpan.durationMs}ms</strong> (started at +{selectedSpan.startOffsetMs}ms)
+                  <strong>{selectedSpan.durationMs}ms</strong> (started at +
+                  {selectedSpan.startOffsetMs}ms)
                 </div>
               </div>
 
               <div>
-                <span className="text-[10px] uppercase font-mono text-ink-400">Semantic Attributes & Tags</span>
+                <span className="text-[10px] uppercase font-mono text-ink-400">
+                  Semantic Attributes & Tags
+                </span>
                 <div className="mt-1 space-y-1.5">
                   {Object.entries(selectedSpan.tags).map(([k, v]) => (
                     <div
@@ -359,7 +393,11 @@ export function TracesView() {
                       className="p-2 bg-paper-50 rounded border border-border-subtle font-mono text-[11px] break-all"
                     >
                       <span className="text-forest-800 font-semibold">{k}:</span>{' '}
-                      <span className={k.includes('error') ? 'text-coral-700 font-bold' : 'text-ink-800'}>
+                      <span
+                        className={
+                          k.includes('error') ? 'text-coral-700 font-bold' : 'text-ink-800'
+                        }
+                      >
                         {v}
                       </span>
                     </div>
@@ -370,7 +408,8 @@ export function TracesView() {
           </div>
 
           <div className="p-3 bg-paper-100 rounded-lg border border-border-subtle text-[11px] text-ink-600">
-            OpenTelemetry W3C Trace Context propagated across HTTP headers (<code>traceparent</code>).
+            OpenTelemetry W3C Trace Context propagated across HTTP headers (<code>traceparent</code>
+            ).
           </div>
         </div>
       </div>

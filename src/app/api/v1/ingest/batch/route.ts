@@ -79,7 +79,8 @@ function processObjectBatch(body: any, projectId: string): number {
 export async function POST(request: NextRequest) {
   const cors = getCorsHeaders(request);
   try {
-    const authHeader = request.headers.get('authorization') || request.headers.get('x-sentinel-key');
+    const authHeader =
+      request.headers.get('authorization') || request.headers.get('x-sentinel-key');
     let body: any;
     try {
       body = await request.json();

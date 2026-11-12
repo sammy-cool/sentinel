@@ -17,12 +17,20 @@ import {
 } from 'lucide-react';
 
 export function AnalyticsView() {
-  const { logs = [], errors = [], traces = [], projects = [], metrics = [], addToast } = useTelemetry();
+  const {
+    logs = [],
+    errors = [],
+    traces = [],
+    projects = [],
+    metrics = [],
+    addToast,
+  } = useTelemetry();
   const [selectedService, setSelectedService] = useState<string>('all');
 
   const totalEvents = logs.length + errors.length + traces.length;
   const errorCount = errors.length + logs.filter((l) => l.level === 'ERROR').length;
-  const overallErrorRate = totalEvents > 0 ? Number(((errorCount / totalEvents) * 100).toFixed(2)) : 0;
+  const overallErrorRate =
+    totalEvents > 0 ? Number(((errorCount / totalEvents) * 100).toFixed(2)) : 0;
 
   // Derive unique services and their telemetry profile
   const serviceStatsMap = new Map<string, { logs: number; errors: number; lastActive: string }>();
@@ -56,7 +64,10 @@ export function AnalyticsView() {
   const safeLogsLength = Math.max(logs.length, 1);
 
   const peakThroughput = metrics.length > 0 ? Math.max(...metrics.map((m) => m.requests)) : 840;
-  const avgLatency = metrics.length > 0 ? Math.round(metrics.reduce((acc, m) => acc + m.latency, 0) / metrics.length) : 42;
+  const avgLatency =
+    metrics.length > 0
+      ? Math.round(metrics.reduce((acc, m) => acc + m.latency, 0) / metrics.length)
+      : 42;
 
   return (
     <div className="space-y-6 animate-fadeIn pb-12">
@@ -71,7 +82,8 @@ export function AnalyticsView() {
             Telemetry Analytics & Metrics Breakdown
           </h1>
           <p className="text-xs sm:text-sm text-ink-600 mt-1 max-w-2xl leading-relaxed">
-            Multi-service event correlation and latency distributions computed directly from Sentinel&apos;s SQLite WAL telemetry ledger.
+            Multi-service event correlation and latency distributions computed directly from
+            Sentinel&apos;s SQLite WAL telemetry ledger.
           </p>
         </div>
 
@@ -125,7 +137,8 @@ export function AnalyticsView() {
               </span>
             </div>
             <div className="mt-2 font-display text-3xl font-bold text-ink-900 tabular-nums">
-              {peakThroughput.toLocaleString()} <span className="text-base font-normal text-ink-500">req/s</span>
+              {peakThroughput.toLocaleString()}{' '}
+              <span className="text-base font-normal text-ink-500">req/s</span>
             </div>
             <p className="text-xs text-ink-600 mt-1">
               Sustained peak request volume across all monitored service routes.
@@ -174,10 +187,15 @@ export function AnalyticsView() {
           <div>
             <div className="flex justify-between text-xs text-ink-700 mb-1">
               <span className="font-medium text-forest-800">INFO</span>
-              <span className="font-mono">{infoCount} ({Math.round((infoCount / safeLogsLength) * 100)}%)</span>
+              <span className="font-mono">
+                {infoCount} ({Math.round((infoCount / safeLogsLength) * 100)}%)
+              </span>
             </div>
             <div className="w-full bg-paper-100 h-2.5 rounded-full overflow-hidden">
-              <div className="bg-forest-700 h-full rounded-full" style={{ width: `${(infoCount / safeLogsLength) * 100}%` }} />
+              <div
+                className="bg-forest-700 h-full rounded-full"
+                style={{ width: `${(infoCount / safeLogsLength) * 100}%` }}
+              />
             </div>
           </div>
 
@@ -185,10 +203,15 @@ export function AnalyticsView() {
           <div>
             <div className="flex justify-between text-xs text-ink-700 mb-1">
               <span className="font-medium text-amber-700">WARN</span>
-              <span className="font-mono">{warnCount} ({Math.round((warnCount / safeLogsLength) * 100)}%)</span>
+              <span className="font-mono">
+                {warnCount} ({Math.round((warnCount / safeLogsLength) * 100)}%)
+              </span>
             </div>
             <div className="w-full bg-paper-100 h-2.5 rounded-full overflow-hidden">
-              <div className="bg-amber-500 h-full rounded-full" style={{ width: `${(warnCount / safeLogsLength) * 100}%` }} />
+              <div
+                className="bg-amber-500 h-full rounded-full"
+                style={{ width: `${(warnCount / safeLogsLength) * 100}%` }}
+              />
             </div>
           </div>
 
@@ -196,10 +219,15 @@ export function AnalyticsView() {
           <div>
             <div className="flex justify-between text-xs text-ink-700 mb-1">
               <span className="font-medium text-coral-700">ERROR</span>
-              <span className="font-mono">{errLogLevelCount} ({Math.round((errLogLevelCount / safeLogsLength) * 100)}%)</span>
+              <span className="font-mono">
+                {errLogLevelCount} ({Math.round((errLogLevelCount / safeLogsLength) * 100)}%)
+              </span>
             </div>
             <div className="w-full bg-paper-100 h-2.5 rounded-full overflow-hidden">
-              <div className="bg-coral-600 h-full rounded-full" style={{ width: `${(errLogLevelCount / safeLogsLength) * 100}%` }} />
+              <div
+                className="bg-coral-600 h-full rounded-full"
+                style={{ width: `${(errLogLevelCount / safeLogsLength) * 100}%` }}
+              />
             </div>
           </div>
 
@@ -207,10 +235,15 @@ export function AnalyticsView() {
           <div>
             <div className="flex justify-between text-xs text-ink-700 mb-1">
               <span className="font-medium text-ink-500">DEBUG</span>
-              <span className="font-mono">{debugCount} ({Math.round((debugCount / safeLogsLength) * 100)}%)</span>
+              <span className="font-mono">
+                {debugCount} ({Math.round((debugCount / safeLogsLength) * 100)}%)
+              </span>
             </div>
             <div className="w-full bg-paper-100 h-2.5 rounded-full overflow-hidden">
-              <div className="bg-ink-400 h-full rounded-full" style={{ width: `${(debugCount / safeLogsLength) * 100}%` }} />
+              <div
+                className="bg-ink-400 h-full rounded-full"
+                style={{ width: `${(debugCount / safeLogsLength) * 100}%` }}
+              />
             </div>
           </div>
         </div>
@@ -244,9 +277,7 @@ export function AnalyticsView() {
               <tbody className="divide-y divide-border">
                 {servicesList.map((s) => (
                   <tr key={s.service} className="hover:bg-paper-50/60 transition-colors">
-                    <td className="py-3 px-3 font-semibold text-ink-900 font-mono">
-                      {s.service}
-                    </td>
+                    <td className="py-3 px-3 font-semibold text-ink-900 font-mono">{s.service}</td>
                     <td className="py-3 px-3 text-ink-700 font-mono">{s.total}</td>
                     <td className="py-3 px-3 text-ink-700 font-mono">{s.errors}</td>
                     <td className="py-3 px-3 font-mono">

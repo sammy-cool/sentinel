@@ -50,7 +50,12 @@ export function TeamView() {
         body: JSON.stringify({ name, email: inviteEmail.trim(), role: inviteRole }),
       });
       if (res.ok) {
-        recordAuditAction?.('team:invite', 'team_member', name, `Invited ${name} (${inviteEmail.trim()}) with role ${inviteRole}`);
+        recordAuditAction?.(
+          'team:invite',
+          'team_member',
+          name,
+          `Invited ${name} (${inviteEmail.trim()}) with role ${inviteRole}`
+        );
         addToast({
           type: 'success',
           title: 'Team Member Invited',
@@ -85,7 +90,8 @@ export function TeamView() {
             Team & Access Permissions
           </h1>
           <p className="text-xs sm:text-sm text-ink-600 mt-1 max-w-2xl leading-relaxed">
-            Manage organization team members, assign fine-grained RBAC roles, and inspect administrative audit logs.
+            Manage organization team members, assign fine-grained RBAC roles, and inspect
+            administrative audit logs.
           </p>
         </div>
 
@@ -110,7 +116,9 @@ export function TeamView() {
           <h3 className="font-display text-base font-semibold text-ink-900">
             Active Organization Members ({team.length})
           </h3>
-          <span className="text-xs text-ink-500 font-mono">Workspace Role-Based Access Control</span>
+          <span className="text-xs text-ink-500 font-mono">
+            Workspace Role-Based Access Control
+          </span>
         </div>
 
         <div className="overflow-x-auto">
@@ -178,7 +186,8 @@ export function TeamView() {
                 Administrative Audit Trail
               </h3>
               <p className="text-xs text-ink-500">
-                Immutable security and governance event log for SOC2 Type II compliance and internal access audits
+                Immutable security and governance event log for SOC2 Type II compliance and internal
+                access audits
               </p>
             </div>
           </div>
@@ -214,8 +223,8 @@ export function TeamView() {
                     entry.action.includes('delete') || entry.action.includes('remove')
                       ? 'bg-rose-50 text-rose-700 border-rose-200'
                       : entry.action.includes('create') || entry.action.includes('invite')
-                      ? 'bg-forest-50 text-forest-800 border-forest-200'
-                      : 'bg-paper-100 text-ink-700 border-border';
+                        ? 'bg-forest-50 text-forest-800 border-forest-200'
+                        : 'bg-paper-100 text-ink-700 border-border';
 
                   return (
                     <tr key={entry.id} className="hover:bg-paper-50/60 transition-colors">
@@ -225,23 +234,34 @@ export function TeamView() {
                       <td className="py-3 px-3 whitespace-nowrap">
                         <div className="flex items-center gap-2">
                           <div>
-                            <span className="font-semibold text-ink-900 block">{entry.actorName}</span>
-                            <span className="text-[11px] text-ink-500 font-mono block">{entry.actorEmail}</span>
+                            <span className="font-semibold text-ink-900 block">
+                              {entry.actorName}
+                            </span>
+                            <span className="text-[11px] text-ink-500 font-mono block">
+                              {entry.actorEmail}
+                            </span>
                           </div>
-                          <span className={`text-[10px] px-1.5 py-0.5 rounded font-medium ${roleBadges[entry.actorRole as TeamMember['role']] || 'bg-paper-200 text-ink-700'}`}>
+                          <span
+                            className={`text-[10px] px-1.5 py-0.5 rounded font-medium ${roleBadges[entry.actorRole as TeamMember['role']] || 'bg-paper-200 text-ink-700'}`}
+                          >
                             {entry.actorRole}
                           </span>
                         </div>
                       </td>
                       <td className="py-3 px-3 whitespace-nowrap">
-                        <span className={`inline-block px-2 py-0.5 rounded text-[11px] font-mono border ${actionStyle}`}>
+                        <span
+                          className={`inline-block px-2 py-0.5 rounded text-[11px] font-mono border ${actionStyle}`}
+                        >
                           {entry.action}
                         </span>
                       </td>
                       <td className="py-3 px-3 whitespace-nowrap text-ink-700 font-mono text-[11px]">
                         <span className="text-ink-400">{entry.targetType}:</span> {entry.targetId}
                       </td>
-                      <td className="py-3 px-3 text-ink-800 max-w-xs truncate" title={entry.details}>
+                      <td
+                        className="py-3 px-3 text-ink-800 max-w-xs truncate"
+                        title={entry.details}
+                      >
                         {entry.details}
                       </td>
                       <td className="py-3 px-3 text-right text-ink-500 font-mono text-[11px] whitespace-nowrap">
@@ -263,12 +283,14 @@ export function TeamView() {
           role="dialog"
           aria-modal="true"
         >
-          <div className="fixed inset-0" onClick={() => setInviteModalOpen(false)} aria-hidden="true" />
+          <div
+            className="fixed inset-0"
+            onClick={() => setInviteModalOpen(false)}
+            aria-hidden="true"
+          />
           <div className="relative w-full max-w-md max-h-[92vh] overflow-y-auto bg-white rounded-xl shadow-2xl border border-border p-5 sm:p-6 z-10 space-y-4">
             <div className="flex items-center justify-between pb-3 border-b border-border">
-              <h3 className="font-display text-lg font-bold text-ink-900">
-                Invite Team Member
-              </h3>
+              <h3 className="font-display text-lg font-bold text-ink-900">Invite Team Member</h3>
               <button
                 onClick={() => setInviteModalOpen(false)}
                 className="p-1 rounded text-ink-400 hover:text-ink-800"
@@ -279,9 +301,7 @@ export function TeamView() {
 
             <div className="space-y-3">
               <div>
-                <label className="block text-xs font-semibold text-ink-700 mb-1">
-                  Full Name
-                </label>
+                <label className="block text-xs font-semibold text-ink-700 mb-1">Full Name</label>
                 <input
                   type="text"
                   placeholder="e.g. Liam Gallagher"

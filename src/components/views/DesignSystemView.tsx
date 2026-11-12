@@ -39,7 +39,12 @@ export function DesignSystemView() {
     { name: 'Forest 600 (Accent)', hex: '#1B5637', bg: 'bg-forest-600', text: 'text-white' },
     { name: 'Sage 100 (Badge Pill)', hex: '#E0EEE4', bg: 'bg-forest-100', text: 'text-forest-900' },
     { name: 'Paper 100 (Warm Canvas)', hex: '#FAF9F5', bg: 'bg-paper-100', text: 'text-ink-900' },
-    { name: 'Coral 500 (Alert / Incident)', hex: '#DF5626', bg: 'bg-coral-500', text: 'text-white' },
+    {
+      name: 'Coral 500 (Alert / Incident)',
+      hex: '#DF5626',
+      bg: 'bg-coral-500',
+      text: 'text-white',
+    },
     { name: 'Sand 200 (Warning Accent)', hex: '#F4EFE2', bg: 'bg-sand-200', text: 'text-ink-900' },
     { name: 'Ink 900 (High Contrast Text)', hex: '#17201B', bg: 'bg-ink-900', text: 'text-white' },
     { name: 'Border Subtle', hex: '#DFE3DA', bg: 'bg-border', text: 'text-ink-800' },
@@ -57,7 +62,9 @@ export function DesignSystemView() {
           Design System & Component Showcase
         </h1>
         <p className="text-xs sm:text-sm text-ink-600 mt-1 max-w-2xl leading-relaxed">
-          &quot;A clearer view. A calmer workday.&quot; A deliberate, human-crafted design language engineered with warm paper surfaces, rich forest greens, and zero fluorescent dark-room fatigue.
+          &quot;A clearer view. A calmer workday.&quot; A deliberate, human-crafted design language
+          engineered with warm paper surfaces, rich forest greens, and zero fluorescent dark-room
+          fatigue.
         </p>
       </div>
 
@@ -106,7 +113,8 @@ export function DesignSystemView() {
               Interface UI & Body — Plus Jakarta Sans
             </span>
             <div className="text-sm text-ink-700 mt-1 max-w-xl leading-relaxed font-sans">
-              Monitor multiple client applications, trace asynchronous database pools, and detect anomalies without cognitive exhaustion.
+              Monitor multiple client applications, trace asynchronous database pools, and detect
+              anomalies without cognitive exhaustion.
             </div>
           </div>
 
@@ -212,7 +220,8 @@ export function DesignSystemView() {
             Skeleton Placeholders & Calming Pulse Loaders
           </h3>
           <p className="text-xs text-ink-500">
-            Smooth shimmer placeholders prevent layout shifts while high-volume telemetry chunks stream in asynchronously.
+            Smooth shimmer placeholders prevent layout shifts while high-volume telemetry chunks
+            stream in asynchronously.
           </p>
         </div>
 

@@ -35,7 +35,8 @@ export async function POST(req: NextRequest) {
   const cors = getCorsHeaders(req);
   try {
     const body = await req.json();
-    const { actorName, actorEmail, actorRole, action, targetType, targetId, details, projectId } = body;
+    const { actorName, actorEmail, actorRole, action, targetType, targetId, details, projectId } =
+      body;
 
     if (!actorName || !action || !targetType || !targetId || !details) {
       return NextResponse.json(

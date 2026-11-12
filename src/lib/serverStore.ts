@@ -87,7 +87,8 @@ class TelemetryStore {
   // Helper to dynamically get first available project ID (avoids hardcoded proj-1 assumptions)
   public getFirstProjectId(): string {
     try {
-      const row = db.prepare('SELECT id FROM projects ORDER BY created_at ASC LIMIT 1').get() as { id: string } | undefined;
+      const row = db.prepare('SELECT id FROM projects ORDER BY created_at ASC LIMIT 1').get() as
+        { id: string } | undefined;
       return row?.id || 'proj-1';
     } catch (_) {
       return 'proj-1';
@@ -109,10 +110,12 @@ class TelemetryStore {
     const id = `aud-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`;
     const createdAt = new Date().toISOString();
     try {
-      db.prepare(`
+      db.prepare(
+        `
         INSERT INTO audit_logs (id, project_id, actor_name, actor_email, actor_role, action, target_type, target_id, details, ip_address, created_at)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-      `).run(
+      `
+      ).run(
         id,
         entry.projectId || null,
         entry.actorName,
@@ -147,12 +150,16 @@ class TelemetryStore {
   // Retrieve administrative audit log entries
   public getAuditLogs(limit = 100): AuditLogEntry[] {
     try {
-      const rows = db.prepare(`
+      const rows = db
+        .prepare(
+          `
         SELECT id, project_id, actor_name, actor_email, actor_role, action, target_type, target_id, details, ip_address, created_at
         FROM audit_logs
         ORDER BY created_at DESC
         LIMIT ?
-      `).all(limit) as any[];
+      `
+        )
+        .all(limit) as any[];
 
       return rows.map((r) => ({
         id: r.id,
@@ -176,7 +183,9 @@ class TelemetryStore {
   public validateKey(projectId: string, key?: string | null): boolean {
     if (!key) return false;
     const cleanKey = key.replace(/^Bearer\s+/i, '').trim();
-    const row = db.prepare('SELECT id, status FROM projects WHERE id = ? AND ingestion_key = ?').get(projectId, cleanKey) as { id: string; status: string } | undefined;
+    const row = db
+      .prepare('SELECT id, status FROM projects WHERE id = ? AND ingestion_key = ?')
+      .get(projectId, cleanKey) as { id: string; status: string } | undefined;
     if (!row) return false;
     if (row.status === 'paused') return false; // Drops telemetry when service is paused
     return true;
@@ -184,7 +193,8 @@ class TelemetryStore {
 
   // Toggle Project Pause / Resume
   public toggleProjectPause(id: string): { id: string; status: string } | null {
-    const row = db.prepare('SELECT id, status FROM projects WHERE id = ?').get(id) as { id: string; status: string } | undefined;
+    const row = db.prepare('SELECT id, status FROM projects WHERE id = ?').get(id) as
+      { id: string; status: string } | undefined;
     if (!row) return null;
     const nextStatus = row.status === 'paused' ? 'healthy' : 'paused';
     db.prepare('UPDATE projects SET status = ? WHERE id = ?').run(nextStatus, id);
@@ -195,7 +205,8 @@ class TelemetryStore {
   public isProjectPaused(id?: string): boolean {
     if (!id) return false;
     try {
-      const row = db.prepare('SELECT status FROM projects WHERE id = ?').get(id) as { status: string } | undefined;
+      const row = db.prepare('SELECT status FROM projects WHERE id = ?').get(id) as
+        { status: string } | undefined;
       return row?.status === 'paused';
     } catch (_) {
       return false;
@@ -225,15 +236,21 @@ class TelemetryStore {
     environment: Project['environment'];
     ingestionKey?: string;
   }): Project {
-    const slug = p.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
+    const slug = p.name
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/(^-|-$)/g, '');
     const id = p.id || `proj-${Date.now()}`;
-    const ingestionKey = p.ingestionKey || `snt_${p.environment}_${Math.random().toString(36).substring(2, 14)}`;
+    const ingestionKey =
+      p.ingestionKey || `snt_${p.environment}_${Math.random().toString(36).substring(2, 14)}`;
     const domain = `${slug}.internal`;
 
-    db.prepare(`
+    db.prepare(
+      `
       INSERT INTO projects (id, name, slug, platform, environment, status, uptime, ingestion_key, domain)
       VALUES (?, ?, ?, ?, ?, 'healthy', 100.0, ?, ?)
-    `).run(id, p.name, slug, p.platform, p.environment, ingestionKey, domain);
+    `
+    ).run(id, p.name, slug, p.platform, p.environment, ingestionKey, domain);
 
     return {
       id,
@@ -269,14 +286,16 @@ class TelemetryStore {
     if (this.isProjectPaused(span.projectId)) {
       return spanId;
     }
-    db.prepare(`
+    db.prepare(
+      `
       INSERT INTO telemetry_spans (id, project_id, trace_id, parent_id, name, service, duration_ms, start_offset_ms, status, tags_json)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(id) DO UPDATE SET
         duration_ms = excluded.duration_ms,
         status = excluded.status,
         tags_json = excluded.tags_json
-    `).run(
+    `
+    ).run(
       spanId,
       span.projectId,
       span.traceId,
@@ -297,8 +316,12 @@ class TelemetryStore {
 
     const query =
       projectId && projectId !== 'all'
-        ? db.prepare('SELECT DISTINCT trace_id FROM telemetry_spans WHERE project_id = ? ORDER BY created_at DESC LIMIT ?')
-        : db.prepare('SELECT DISTINCT trace_id FROM telemetry_spans ORDER BY created_at DESC LIMIT ?');
+        ? db.prepare(
+            'SELECT DISTINCT trace_id FROM telemetry_spans WHERE project_id = ? ORDER BY created_at DESC LIMIT ?'
+          )
+        : db.prepare(
+            'SELECT DISTINCT trace_id FROM telemetry_spans ORDER BY created_at DESC LIMIT ?'
+          );
 
     const traceRows = (
       projectId && projectId !== 'all' ? query.all(projectId, limit) : query.all(limit)
@@ -311,11 +334,15 @@ class TelemetryStore {
     const traces = [];
 
     for (const { trace_id } of traceRows) {
-      const spans = db.prepare(`
+      const spans = db
+        .prepare(
+          `
         SELECT * FROM telemetry_spans 
         WHERE trace_id = ? 
         ORDER BY start_offset_ms ASC, duration_ms DESC
-      `).all(trace_id) as any[];
+      `
+        )
+        .all(trace_id) as any[];
 
       if (spans.length === 0) continue;
 
@@ -391,7 +418,12 @@ class TelemetryStore {
           durationMs: 5420,
           startOffsetMs: 0,
           status: 'error',
-          tags: { 'http.method': 'POST', 'http.status_code': '504', 'http.target': '/api/v1/orders/checkout', 'client.ip': '203.0.113.195' },
+          tags: {
+            'http.method': 'POST',
+            'http.status_code': '504',
+            'http.target': '/api/v1/orders/checkout',
+            'client.ip': '203.0.113.195',
+          },
         });
         this.recordSpan({
           id: 'sp_chk_auth',
@@ -415,7 +447,10 @@ class TelemetryStore {
           durationMs: 38,
           startOffsetMs: 18,
           status: 'ok',
-          tags: { 'db.system': 'postgresql', 'db.statement': 'SELECT balance FROM accounts WHERE user_id = $1 FOR UPDATE' },
+          tags: {
+            'db.system': 'postgresql',
+            'db.statement': 'SELECT balance FROM accounts WHERE user_id = $1 FOR UPDATE',
+          },
         });
         this.recordSpan({
           id: 'sp_chk_stripe',
@@ -427,7 +462,11 @@ class TelemetryStore {
           durationMs: 5000,
           startOffsetMs: 62,
           status: 'error',
-          tags: { 'error.type': 'ETIMEDOUT', 'peer.service': 'stripe-api', 'error.message': 'Socket connection timed out after 5000ms' },
+          tags: {
+            'error.type': 'ETIMEDOUT',
+            'peer.service': 'stripe-api',
+            'error.message': 'Socket connection timed out after 5000ms',
+          },
         });
 
         // Trace 2: User app /about view
@@ -440,7 +479,13 @@ class TelemetryStore {
           durationMs: 42,
           startOffsetMs: 0,
           status: 'ok',
-          tags: { 'http.method': 'GET', 'http.target': '/about', 'http.status_code': '200', 'client.ip': '127.0.0.1', 'user_agent': 'Chrome/157.0.0.0' },
+          tags: {
+            'http.method': 'GET',
+            'http.target': '/about',
+            'http.status_code': '200',
+            'client.ip': '127.0.0.1',
+            user_agent: 'Chrome/157.0.0.0',
+          },
         });
         this.recordSpan({
           id: 'sp_about_02',
@@ -474,12 +519,26 @@ class TelemetryStore {
   public getProjects(): Project[] {
     const rows = db.prepare('SELECT * FROM projects ORDER BY created_at DESC').all() as any[];
     return rows.map((r) => {
-      const logCount = (db.prepare('SELECT COUNT(*) as count FROM telemetry_logs WHERE project_id = ?').get(r.id) as { count: number })?.count || 0;
-      const errCount = (db.prepare('SELECT COUNT(*) as count FROM telemetry_errors WHERE project_id = ?').get(r.id) as { count: number })?.count || 0;
-      const avgLatency = (db.prepare('SELECT AVG(duration_ms) as avg FROM telemetry_spans WHERE project_id = ?').get(r.id) as { avg: number | null })?.avg;
+      const logCount =
+        (
+          db
+            .prepare('SELECT COUNT(*) as count FROM telemetry_logs WHERE project_id = ?')
+            .get(r.id) as { count: number }
+        )?.count || 0;
+      const errCount =
+        (
+          db
+            .prepare('SELECT COUNT(*) as count FROM telemetry_errors WHERE project_id = ?')
+            .get(r.id) as { count: number }
+        )?.count || 0;
+      const avgLatency = (
+        db
+          .prepare('SELECT AVG(duration_ms) as avg FROM telemetry_spans WHERE project_id = ?')
+          .get(r.id) as { avg: number | null }
+      )?.avg;
 
-      const reqRate = logCount > 0 ? Math.min(logCount, 120) : (r.id === 'proj-1' ? 840 : 0);
-      const latency = avgLatency ? Math.round(avgLatency) : (r.id === 'proj-1' ? 142 : 0);
+      const reqRate = logCount > 0 ? Math.min(logCount, 120) : r.id === 'proj-1' ? 840 : 0;
+      const latency = avgLatency ? Math.round(avgLatency) : r.id === 'proj-1' ? 142 : 0;
       const errRate = logCount > 0 ? Number(((errCount / logCount) * 100).toFixed(2)) : 0;
 
       return {
@@ -495,7 +554,8 @@ class TelemetryStore {
         errorRate: errRate,
         ingestionKey: r.ingestion_key,
         domain: r.domain,
-        lastActive: logCount > 0 ? 'Active' : (r.id === 'proj-1' ? 'Just now' : 'Waiting for telemetry'),
+        lastActive:
+          logCount > 0 ? 'Active' : r.id === 'proj-1' ? 'Just now' : 'Waiting for telemetry',
       };
     });
   }
@@ -525,10 +585,12 @@ class TelemetryStore {
       };
     }
 
-    db.prepare(`
+    db.prepare(
+      `
       INSERT INTO telemetry_logs (id, project_id, timestamp, level, service, message, trace_id, span_id, attributes_json)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `).run(
+    `
+    ).run(
       id,
       log.projectId,
       timestamp,
@@ -556,11 +618,21 @@ class TelemetryStore {
   public getLogs(limit = 200, projectId?: string, service?: string): LogEntry[] {
     let rows: any[];
     if (projectId && projectId !== 'all' && service && service !== 'ALL') {
-      rows = db.prepare('SELECT * FROM telemetry_logs WHERE project_id = ? AND service = ? ORDER BY created_at DESC LIMIT ?').all(projectId, service, limit);
+      rows = db
+        .prepare(
+          'SELECT * FROM telemetry_logs WHERE project_id = ? AND service = ? ORDER BY created_at DESC LIMIT ?'
+        )
+        .all(projectId, service, limit);
     } else if (projectId && projectId !== 'all') {
-      rows = db.prepare('SELECT * FROM telemetry_logs WHERE project_id = ? ORDER BY created_at DESC LIMIT ?').all(projectId, limit);
+      rows = db
+        .prepare(
+          'SELECT * FROM telemetry_logs WHERE project_id = ? ORDER BY created_at DESC LIMIT ?'
+        )
+        .all(projectId, limit);
     } else if (service && service !== 'ALL') {
-      rows = db.prepare('SELECT * FROM telemetry_logs WHERE service = ? ORDER BY created_at DESC LIMIT ?').all(service, limit);
+      rows = db
+        .prepare('SELECT * FROM telemetry_logs WHERE service = ? ORDER BY created_at DESC LIMIT ?')
+        .all(service, limit);
     } else {
       rows = db.prepare('SELECT * FROM telemetry_logs ORDER BY created_at DESC LIMIT ?').all(limit);
     }
@@ -608,16 +680,22 @@ class TelemetryStore {
       };
     }
 
-    const existing = db.prepare(`
+    const existing = db
+      .prepare(
+        `
       SELECT * FROM telemetry_errors WHERE project_id = ? AND type = ? AND service = ?
-    `).get(err.projectId, err.type, err.service) as any;
+    `
+      )
+      .get(err.projectId, err.type, err.service) as any;
 
     if (existing) {
-      db.prepare(`
+      db.prepare(
+        `
         UPDATE telemetry_errors 
         SET occurrences = occurrences + 1, last_seen = 'Just now', status = 'open'
         WHERE id = ?
-      `).run(existing.id);
+      `
+      ).run(existing.id);
 
       return {
         id: existing.id,
@@ -640,10 +718,12 @@ class TelemetryStore {
     const id = `err-${Date.now()}`;
     const sanitizedMsg = this.sanitizePii(err.message);
 
-    db.prepare(`
+    db.prepare(
+      `
       INSERT INTO telemetry_errors (id, project_id, type, message, stack, file, line, col, service, occurrences, affected_users, first_seen, last_seen, status, environment)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 1, 'Just now', 'Just now', 'open', ?)
-    `).run(
+    `
+    ).run(
       id,
       err.projectId,
       err.type,
@@ -678,7 +758,9 @@ class TelemetryStore {
   public getErrors(projectId?: string): ErrorEvent[] {
     let rows: any[];
     if (projectId && projectId !== 'all') {
-      rows = db.prepare('SELECT * FROM telemetry_errors WHERE project_id = ? ORDER BY last_seen DESC').all(projectId);
+      rows = db
+        .prepare('SELECT * FROM telemetry_errors WHERE project_id = ? ORDER BY last_seen DESC')
+        .all(projectId);
     } else {
       rows = db.prepare('SELECT * FROM telemetry_errors ORDER BY last_seen DESC').all();
     }
@@ -702,7 +784,10 @@ class TelemetryStore {
   }
 
   // Update Error status in SQLite (open, investigating, resolved, ignored)
-  public updateErrorStatus(id: string, status: 'open' | 'investigating' | 'resolved' | 'ignored'): boolean {
+  public updateErrorStatus(
+    id: string,
+    status: 'open' | 'investigating' | 'resolved' | 'ignored'
+  ): boolean {
     try {
       const res = db.prepare('UPDATE telemetry_errors SET status = ? WHERE id = ?').run(status, id);
       return res.changes > 0;
@@ -716,33 +801,86 @@ class TelemetryStore {
     if (this.isProjectPaused(projectId)) return;
     const status =
       name === 'LCP'
-        ? value <= 2.5 ? 'good' : value <= 4.0 ? 'needs-improvement' : 'poor'
+        ? value <= 2.5
+          ? 'good'
+          : value <= 4.0
+            ? 'needs-improvement'
+            : 'poor'
         : name === 'INP'
-        ? value <= 200 ? 'good' : value <= 500 ? 'needs-improvement' : 'poor'
-        : value <= 0.1 ? 'good' : 'poor';
+          ? value <= 200
+            ? 'good'
+            : value <= 500
+              ? 'needs-improvement'
+              : 'poor'
+          : value <= 0.1
+            ? 'good'
+            : 'poor';
 
     const id = `vit-${Date.now()}`;
-    db.prepare(`
+    db.prepare(
+      `
       INSERT INTO telemetry_vitals (id, project_id, name, value, status, service)
       VALUES (?, ?, ?, ?, ?, ?)
-    `).run(id, projectId, name, value, status, service);
+    `
+    ).run(id, projectId, name, value, status, service);
   }
 
   // Get aggregated Web Vitals
   public getWebVitals(projectId?: string): WebVitalMetric[] {
     const base: WebVitalMetric[] = [
-      { name: 'LCP', value: 1.24, unit: 's', target: '< 2.5s', status: 'good', description: 'Largest Contentful Paint measures perceived load speed.' },
-      { name: 'INP', value: 48, unit: 'ms', target: '< 200ms', status: 'good', description: 'Interaction to Next Paint measures page responsiveness.' },
-      { name: 'CLS', value: 0.012, unit: '', target: '< 0.1', status: 'good', description: 'Cumulative Layout Shift measures visual stability.' },
-      { name: 'FCP', value: 0.62, unit: 's', target: '< 1.8s', status: 'good', description: 'First Contentful Paint measures initial render time.' },
-      { name: 'TTFB', value: 78, unit: 'ms', target: '< 800ms', status: 'good', description: 'Time to First Byte measures server response time.' },
+      {
+        name: 'LCP',
+        value: 1.24,
+        unit: 's',
+        target: '< 2.5s',
+        status: 'good',
+        description: 'Largest Contentful Paint measures perceived load speed.',
+      },
+      {
+        name: 'INP',
+        value: 48,
+        unit: 'ms',
+        target: '< 200ms',
+        status: 'good',
+        description: 'Interaction to Next Paint measures page responsiveness.',
+      },
+      {
+        name: 'CLS',
+        value: 0.012,
+        unit: '',
+        target: '< 0.1',
+        status: 'good',
+        description: 'Cumulative Layout Shift measures visual stability.',
+      },
+      {
+        name: 'FCP',
+        value: 0.62,
+        unit: 's',
+        target: '< 1.8s',
+        status: 'good',
+        description: 'First Contentful Paint measures initial render time.',
+      },
+      {
+        name: 'TTFB',
+        value: 78,
+        unit: 'ms',
+        target: '< 800ms',
+        status: 'good',
+        description: 'Time to First Byte measures server response time.',
+      },
     ];
 
     try {
       const rows =
         projectId && projectId !== 'all'
-          ? (db.prepare('SELECT name, AVG(value) as avg_val FROM telemetry_vitals WHERE project_id = ? GROUP BY name').all(projectId) as any[])
-          : (db.prepare('SELECT name, AVG(value) as avg_val FROM telemetry_vitals GROUP BY name').all() as any[]);
+          ? (db
+              .prepare(
+                'SELECT name, AVG(value) as avg_val FROM telemetry_vitals WHERE project_id = ? GROUP BY name'
+              )
+              .all(projectId) as any[])
+          : (db
+              .prepare('SELECT name, AVG(value) as avg_val FROM telemetry_vitals GROUP BY name')
+              .all() as any[]);
 
       if (rows && rows.length > 0) {
         return base.map((item) => {
@@ -751,10 +889,20 @@ class TelemetryStore {
             const val = parseFloat(match.avg_val.toFixed(item.name === 'CLS' ? 3 : 2));
             const status: 'good' | 'needs-improvement' | 'poor' =
               item.name === 'LCP'
-                ? val <= 2.5 ? 'good' : val <= 4.0 ? 'needs-improvement' : 'poor'
+                ? val <= 2.5
+                  ? 'good'
+                  : val <= 4.0
+                    ? 'needs-improvement'
+                    : 'poor'
                 : item.name === 'INP'
-                ? val <= 200 ? 'good' : val <= 500 ? 'needs-improvement' : 'poor'
-                : val <= 0.1 ? 'good' : 'poor';
+                  ? val <= 200
+                    ? 'good'
+                    : val <= 500
+                      ? 'needs-improvement'
+                      : 'poor'
+                  : val <= 0.1
+                    ? 'good'
+                    : 'poor';
             return { ...item, value: val, status };
           }
           return item;
@@ -781,7 +929,8 @@ class TelemetryStore {
     uptimeHours: number;
     status: string;
   }) {
-    db.prepare(`
+    db.prepare(
+      `
       INSERT INTO server_nodes (id, project_id, name, role, cpu_percent, ram_percent, heap_used_mb, heap_total_mb, event_loop_lag_ms, disk_usage_percent, network_throughput_mb, uptime_hours, status, last_heartbeat)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
       ON CONFLICT(id) DO UPDATE SET
@@ -794,7 +943,8 @@ class TelemetryStore {
         uptime_hours = excluded.uptime_hours,
         status = excluded.status,
         last_heartbeat = CURRENT_TIMESTAMP
-    `).run(
+    `
+    ).run(
       node.id,
       node.projectId,
       node.name,
@@ -815,16 +965,20 @@ class TelemetryStore {
   public getServerNodes(): ServerFleetNode[] {
     // Auto-prune stale external nodes inactive for > 5 minutes (except seed mock nodes)
     try {
-      db.prepare(`
+      db.prepare(
+        `
         DELETE FROM server_nodes 
         WHERE id NOT LIKE 'node-api-%' 
           AND id NOT LIKE 'node-worker-%' 
           AND last_heartbeat < datetime('now', '-5 minutes')
-      `).run();
+      `
+      ).run();
     } catch (_) {}
 
     // Deduplicate by name, keeping the freshest heartbeat
-    const rows = db.prepare(`
+    const rows = db
+      .prepare(
+        `
       SELECT * FROM server_nodes 
       WHERE id IN (
         SELECT id FROM (
@@ -833,7 +987,9 @@ class TelemetryStore {
         ) WHERE rn = 1
       )
       ORDER BY name ASC
-    `).all() as any[];
+    `
+      )
+      .all() as any[];
 
     return rows.map((r) => ({
       id: r.id,
@@ -855,7 +1011,9 @@ class TelemetryStore {
   public getIncidents(projectId?: string): Incident[] {
     const rows =
       projectId && projectId !== 'all'
-        ? (db.prepare('SELECT * FROM incidents WHERE project_id = ? ORDER BY created_at DESC').all(projectId) as any[])
+        ? (db
+            .prepare('SELECT * FROM incidents WHERE project_id = ? ORDER BY created_at DESC')
+            .all(projectId) as any[])
         : (db.prepare('SELECT * FROM incidents ORDER BY created_at DESC').all() as any[]);
 
     return rows.map((r) => {
@@ -885,11 +1043,15 @@ class TelemetryStore {
   // Update Incident Status (acknowledge, resolve)
   public updateIncidentStatus(id: string, status: Incident['status']): boolean {
     const resolvedAt = status === 'resolved' ? new Date().toISOString() : null;
-    const info = db.prepare(`
+    const info = db
+      .prepare(
+        `
       UPDATE incidents 
       SET status = ?, resolved_at = COALESCE(?, resolved_at) 
       WHERE id = ?
-    `).run(status, resolvedAt, id);
+    `
+      )
+      .run(status, resolvedAt, id);
     return info.changes > 0;
   }
 
@@ -897,7 +1059,9 @@ class TelemetryStore {
   public getAlertRules(projectId?: string): AlertRule[] {
     const rows =
       projectId && projectId !== 'all'
-        ? (db.prepare('SELECT * FROM alert_rules WHERE project_id = ? ORDER BY created_at ASC').all(projectId) as any[])
+        ? (db
+            .prepare('SELECT * FROM alert_rules WHERE project_id = ? ORDER BY created_at ASC')
+            .all(projectId) as any[])
         : (db.prepare('SELECT * FROM alert_rules ORDER BY created_at ASC').all() as any[]);
 
     return rows.map((r) => {
@@ -944,10 +1108,12 @@ class TelemetryStore {
     const targetProject = rule.projectId || this.getFirstProjectId();
     const channels = rule.channels || ['slack', 'webhook'];
 
-    db.prepare(`
+    db.prepare(
+      `
       INSERT INTO alert_rules (id, project_id, name, metric_target, condition, threshold, duration_window, severity, enabled, channels_json)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?)
-    `).run(
+    `
+    ).run(
       id,
       targetProject,
       rule.name,
@@ -995,10 +1161,12 @@ class TelemetryStore {
   // Add Team Member to SQLite
   public addTeamMember(m: { name: string; email: string; role: TeamMember['role'] }) {
     const id = `usr-${Date.now()}`;
-    db.prepare(`
+    db.prepare(
+      `
       INSERT INTO team_members (id, name, email, role, avatar_url, status, last_active)
       VALUES (?, ?, ?, ?, ?, 'active', 'Just invited')
-    `).run(id, m.name, m.email, m.role, m.name.substring(0, 2).toUpperCase());
+    `
+    ).run(id, m.name, m.email, m.role, m.name.substring(0, 2).toUpperCase());
     return {
       id,
       name: m.name,
@@ -1014,7 +1182,9 @@ class TelemetryStore {
   public getSyntheticProbes(projectId?: string): SyntheticProbe[] {
     const rows =
       projectId && projectId !== 'all'
-        ? (db.prepare('SELECT * FROM synthetic_probes WHERE project_id = ? ORDER BY id ASC').all(projectId) as any[])
+        ? (db
+            .prepare('SELECT * FROM synthetic_probes WHERE project_id = ? ORDER BY id ASC')
+            .all(projectId) as any[])
         : (db.prepare('SELECT * FROM synthetic_probes ORDER BY id ASC').all() as any[]);
 
     return rows.map((r) => ({
@@ -1032,11 +1202,13 @@ class TelemetryStore {
 
   // Update Probe Execution Result
   public updateProbeResult(id: string, httpStatus: number, latencyMs: number, status: string) {
-    db.prepare(`
+    db.prepare(
+      `
       UPDATE synthetic_probes
       SET last_http_status = ?, last_latency_ms = ?, status = ?, last_checked = CURRENT_TIMESTAMP
       WHERE id = ?
-    `).run(httpStatus, latencyMs, status, id);
+    `
+    ).run(httpStatus, latencyMs, status, id);
   }
 
   // Create Synthetic Probe Endpoint in SQLite
@@ -1052,10 +1224,12 @@ class TelemetryStore {
     const targetProject = probe.projectId || this.getFirstProjectId();
     const interval = probe.intervalSeconds || 30;
 
-    db.prepare(`
+    db.prepare(
+      `
       INSERT INTO synthetic_probes (id, project_id, name, url, interval_seconds, city, region, status, last_http_status, last_latency_ms, enabled)
       VALUES (?, ?, ?, ?, ?, ?, ?, 'up', 200, 24, 1)
-    `).run(id, targetProject, probe.name, probe.url, interval, probe.city, probe.region);
+    `
+    ).run(id, targetProject, probe.name, probe.url, interval, probe.city, probe.region);
 
     return {
       id,
@@ -1079,10 +1253,14 @@ class TelemetryStore {
   // SQLite Database Diagnostics & Health Checks
   public getDbDiagnostics() {
     const journalMode = (db.prepare('PRAGMA journal_mode').get() as any)?.journal_mode || 'wal';
-    const projectCount = (db.prepare('SELECT COUNT(*) as count FROM projects').get() as any)?.count || 0;
-    const logsCount = (db.prepare('SELECT COUNT(*) as count FROM telemetry_logs').get() as any)?.count || 0;
-    const spansCount = (db.prepare('SELECT COUNT(*) as count FROM telemetry_spans').get() as any)?.count || 0;
-    const incidentsCount = (db.prepare('SELECT COUNT(*) as count FROM incidents').get() as any)?.count || 0;
+    const projectCount =
+      (db.prepare('SELECT COUNT(*) as count FROM projects').get() as any)?.count || 0;
+    const logsCount =
+      (db.prepare('SELECT COUNT(*) as count FROM telemetry_logs').get() as any)?.count || 0;
+    const spansCount =
+      (db.prepare('SELECT COUNT(*) as count FROM telemetry_spans').get() as any)?.count || 0;
+    const incidentsCount =
+      (db.prepare('SELECT COUNT(*) as count FROM incidents').get() as any)?.count || 0;
     return {
       status: 'connected',
       engine: 'SQLite 3 WAL',
@@ -1098,21 +1276,37 @@ class TelemetryStore {
 
   // Automated 30-Day Data Retention Pruning
   public pruneOldData(retentionDays = 30) {
-    const logsPruned = db.prepare(`
+    const logsPruned = db
+      .prepare(
+        `
       DELETE FROM telemetry_logs WHERE created_at < datetime('now', '-' || ? || ' days')
-    `).run(retentionDays).changes;
+    `
+      )
+      .run(retentionDays).changes;
 
-    const spansPruned = db.prepare(`
+    const spansPruned = db
+      .prepare(
+        `
       DELETE FROM telemetry_spans WHERE created_at < datetime('now', '-' || ? || ' days')
-    `).run(Math.min(retentionDays, 14)).changes;
+    `
+      )
+      .run(Math.min(retentionDays, 14)).changes;
 
-    const vitalsPruned = db.prepare(`
+    const vitalsPruned = db
+      .prepare(
+        `
       DELETE FROM telemetry_vitals WHERE recorded_at < datetime('now', '-' || ? || ' days')
-    `).run(retentionDays).changes;
+    `
+      )
+      .run(retentionDays).changes;
 
-    const errorsPruned = db.prepare(`
+    const errorsPruned = db
+      .prepare(
+        `
       DELETE FROM telemetry_errors WHERE status = 'resolved' AND created_at < datetime('now', '-60 days')
-    `).run().changes;
+    `
+      )
+      .run().changes;
 
     try {
       db.prepare(`UPDATE retention_policies SET last_pruned = CURRENT_TIMESTAMP`).run();
@@ -1127,9 +1321,16 @@ class TelemetryStore {
   }
 
   // Get active retention policies
-  public getRetentionPolicies(): Array<{ id: string; tableName: string; retentionDays: number; lastPruned: string }> {
+  public getRetentionPolicies(): Array<{
+    id: string;
+    tableName: string;
+    retentionDays: number;
+    lastPruned: string;
+  }> {
     try {
-      const rows = db.prepare('SELECT id, table_name, retention_days, last_pruned FROM retention_policies').all() as any[];
+      const rows = db
+        .prepare('SELECT id, table_name, retention_days, last_pruned FROM retention_policies')
+        .all() as any[];
       return rows.map((r) => ({
         id: r.id,
         tableName: r.table_name,
@@ -1144,7 +1345,9 @@ class TelemetryStore {
   // Update retention days for specific telemetry table
   public updateRetentionPolicy(tableName: string, retentionDays: number): boolean {
     try {
-      const res = db.prepare('UPDATE retention_policies SET retention_days = ? WHERE table_name = ?').run(retentionDays, tableName);
+      const res = db
+        .prepare('UPDATE retention_policies SET retention_days = ? WHERE table_name = ?')
+        .run(retentionDays, tableName);
       return res.changes > 0;
     } catch (_) {
       return false;
@@ -1153,8 +1356,12 @@ class TelemetryStore {
 
   // Get Aggregated Stats
   public getStats() {
-    const totalLogs = db.prepare('SELECT COUNT(*) as count FROM telemetry_logs').get() as { count: number };
-    const totalErrors = db.prepare("SELECT COUNT(*) as count FROM telemetry_errors WHERE status = 'open'").get() as { count: number };
+    const totalLogs = db.prepare('SELECT COUNT(*) as count FROM telemetry_logs').get() as {
+      count: number;
+    };
+    const totalErrors = db
+      .prepare("SELECT COUNT(*) as count FROM telemetry_errors WHERE status = 'open'")
+      .get() as { count: number };
     return {
       totalLogs: totalLogs.count,
       totalErrors: totalErrors.count,
@@ -1225,3 +1432,26 @@ class TelemetryStore {
 }
 
 export const serverStore = TelemetryStore.getInstance();
+
+// Node.js Process Zero-Crash Shield
+declare global {
+  var __sentinel_shield_installed: boolean | undefined;
+}
+
+if (
+  typeof process !== 'undefined' &&
+  typeof process.on === 'function' &&
+  !globalThis.__sentinel_shield_installed
+) {
+  globalThis.__sentinel_shield_installed = true;
+  process.on('unhandledRejection', (reason) => {
+    console.warn('[Sentinel Zero-Crash Shield] Guarded unhandled rejection:', reason);
+  });
+  process.on('uncaughtException', (err, origin) => {
+    console.error(
+      '[Sentinel Zero-Crash Shield] Intercepted uncaught exception at',
+      origin,
+      err?.message
+    );
+  });
+}

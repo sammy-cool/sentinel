@@ -26,7 +26,8 @@ function parseOtlpAttributes(attrs: any[] = []): Record<string, any> {
 export async function POST(request: NextRequest) {
   const cors = getCorsHeaders(request);
   try {
-    const authHeader = request.headers.get('authorization') || request.headers.get('x-sentinel-key');
+    const authHeader =
+      request.headers.get('authorization') || request.headers.get('x-sentinel-key');
     const body = await request.json();
 
     // Authenticate and resolve project
@@ -76,23 +77,36 @@ export async function POST(request: NextRequest) {
 
           let severity = 'INFO';
           const sevText = (record.severityText || '').toUpperCase();
-          if (sevText.includes('ERR') || sevText.includes('FATAL') || (record.severityNumber && record.severityNumber >= 17)) {
+          if (
+            sevText.includes('ERR') ||
+            sevText.includes('FATAL') ||
+            (record.severityNumber && record.severityNumber >= 17)
+          ) {
             severity = 'ERROR';
-          } else if (sevText.includes('WARN') || (record.severityNumber && record.severityNumber >= 13)) {
+          } else if (
+            sevText.includes('WARN') ||
+            (record.severityNumber && record.severityNumber >= 13)
+          ) {
             severity = 'WARN';
-          } else if (sevText.includes('DEBUG') || (record.severityNumber && record.severityNumber <= 8)) {
+          } else if (
+            sevText.includes('DEBUG') ||
+            (record.severityNumber && record.severityNumber <= 8)
+          ) {
             severity = 'DEBUG';
           }
 
-          serverStore.ingestLog({
-            projectId: recordAttrs['sentinel.project_id'] || finalProjectId,
-            level: severity as any,
-            service: serviceName,
-            message,
-            traceId: record.traceId || undefined,
-            spanId: record.spanId || undefined,
-            attributes: { ...resourceAttrs, ...recordAttrs },
-          }, finalProjectId);
+          serverStore.ingestLog(
+            {
+              projectId: recordAttrs['sentinel.project_id'] || finalProjectId,
+              level: severity as any,
+              service: serviceName,
+              message,
+              traceId: record.traceId || undefined,
+              spanId: record.spanId || undefined,
+              attributes: { ...resourceAttrs, ...recordAttrs },
+            },
+            finalProjectId
+          );
           totalIngested++;
         }
       }
