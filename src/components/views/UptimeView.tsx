@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useTelemetry } from '@/lib/telemetryContext';
 import {
   Radio,
@@ -13,13 +13,49 @@ import {
   RefreshCw,
   Play,
   Loader2,
+  Plus,
+  Trash2,
+  X,
 } from 'lucide-react';
 
 export function UptimeView() {
-  const { probes, projects, selectedProjectId, addToast } = useTelemetry();
+  const { probes, projects, selectedProjectId, createSyntheticProbe, deleteSyntheticProbe, addToast } = useTelemetry();
   const [probeUrl, setProbeUrl] = useState('http://localhost:4200/');
   const [probing, setProbing] = useState(false);
   const [probeResult, setProbeResult] = useState<any>(null);
+
+  // New probe modal state
+  const [newProbeModalOpen, setNewProbeModalOpen] = useState(false);
+  const [newProbeName, setNewProbeName] = useState('');
+  const [newProbeTargetUrl, setNewProbeTargetUrl] = useState('http://localhost:3000/api/v1/health');
+  const [newProbeCity, setNewProbeCity] = useState('Frankfurt (eu-central-1)');
+  const [newProbeRegion, setNewProbeRegion] = useState('GCP Egress');
+
+  useEffect(() => {
+    if (!newProbeModalOpen) return;
+    const orig = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setNewProbeModalOpen(false);
+    };
+    window.addEventListener('keydown', handleKey);
+    return () => {
+      document.body.style.overflow = orig;
+      window.removeEventListener('keydown', handleKey);
+    };
+  }, [newProbeModalOpen]);
+
+  const handleRegisterProbe = async () => {
+    if (!newProbeName.trim() || !newProbeTargetUrl.trim()) return;
+    await createSyntheticProbe?.({
+      name: newProbeName.trim(),
+      url: newProbeTargetUrl.trim(),
+      city: newProbeCity,
+      region: newProbeRegion,
+    });
+    setNewProbeModalOpen(false);
+    setNewProbeName('');
+  };
 
   const handleRunLiveProbe = async () => {
     if (!probeUrl.trim()) return;
@@ -79,9 +115,16 @@ export function UptimeView() {
         </div>
 
         <div className="flex items-center gap-2">
+          <button
+            onClick={() => setNewProbeModalOpen(true)}
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-forest-800 text-white text-xs font-semibold hover:bg-forest-900 transition-colors shadow-2xs"
+          >
+            <Plus className="w-3.5 h-3.5" />
+            <span>Register Probe</span>
+          </button>
           <span className="text-xs font-semibold text-forest-700 bg-forest-50 border border-forest-200 px-3 py-1.5 rounded-lg flex items-center gap-1.5">
             <CheckCircle2 className="w-3.5 h-3.5 text-forest-600" />
-            {probes.length} Regional Probes Operational
+            {probes.length} Regional Probes Active
           </span>
         </div>
       </div>
@@ -286,7 +329,16 @@ export function UptimeView() {
                   <div className="text-xs font-bold text-ink-900">{probe.city}</div>
                   <div className="text-[11px] text-ink-500">{probe.region}</div>
                 </div>
-                <span className="w-2.5 h-2.5 rounded-full bg-forest-600" />
+                <div className="flex items-center gap-1.5">
+                  <span className="w-2.5 h-2.5 rounded-full bg-forest-600" />
+                  <button
+                    onClick={() => deleteSyntheticProbe?.(probe.id)}
+                    className="p-1 rounded text-ink-400 hover:text-coral-700 hover:bg-coral-50 transition-colors ml-1"
+                    title="Delete probe"
+                  >
+                    <Trash2 className="w-3 h-3" />
+                  </button>
+                </div>
               </div>
 
               <div className="mt-4 flex items-baseline justify-between pt-3 border-t border-border-subtle">
@@ -301,6 +353,112 @@ export function UptimeView() {
           ))}
         </div>
       </div>
+
+      {/* Register Synthetic Probe Modal */}
+      {newProbeModalOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-ink-900/40 backdrop-blur-sm animate-fadeIn"
+          role="dialog"
+          aria-modal="true"
+        >
+          <div className="fixed inset-0" onClick={() => setNewProbeModalOpen(false)} aria-hidden="true" />
+          <div className="relative w-full max-w-md max-h-[92vh] overflow-y-auto bg-white rounded-2xl shadow-2xl border border-border p-5 sm:p-6 z-10 space-y-4">
+            <div className="flex items-center justify-between pb-3 border-b border-border">
+              <div className="flex items-center gap-2">
+                <div className="p-1.5 rounded-lg bg-forest-50 text-forest-800">
+                  <Radio className="w-4 h-4" />
+                </div>
+                <div>
+                  <h3 className="font-display text-base font-bold text-ink-900">
+                    Register Synthetic Probe
+                  </h3>
+                  <p className="text-[11px] text-ink-500">
+                    Add international edge probe target for continuous HTTP health checks
+                  </p>
+                </div>
+              </div>
+              <button
+                onClick={() => setNewProbeModalOpen(false)}
+                className="p-1 rounded text-ink-400 hover:text-ink-800"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="space-y-3">
+              <div>
+                <label className="block text-xs font-semibold text-ink-800 mb-1">
+                  Probe Name
+                </label>
+                <input
+                  type="text"
+                  placeholder="e.g. Auth Gateway Egress"
+                  value={newProbeName}
+                  onChange={(e) => setNewProbeName(e.target.value)}
+                  className="w-full px-3 py-2 rounded-lg border border-border text-xs text-ink-900 focus:outline-none focus:ring-2 focus:ring-forest-600"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-ink-800 mb-1">
+                  Target Endpoint URL
+                </label>
+                <input
+                  type="url"
+                  placeholder="http://localhost:3000/api/v1/health"
+                  value={newProbeTargetUrl}
+                  onChange={(e) => setNewProbeTargetUrl(e.target.value)}
+                  className="w-full px-3 py-2 rounded-lg border border-border text-xs text-ink-900 font-mono"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-ink-800 mb-1">
+                    City / Edge Location
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="Frankfurt (eu-central-1)"
+                    value={newProbeCity}
+                    onChange={(e) => setNewProbeCity(e.target.value)}
+                    className="w-full px-3 py-2 rounded-lg border border-border text-xs text-ink-900"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-ink-800 mb-1">
+                    Region / Cloud Provider
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="AWS Egress"
+                    value={newProbeRegion}
+                    onChange={(e) => setNewProbeRegion(e.target.value)}
+                    className="w-full px-3 py-2 rounded-lg border border-border text-xs text-ink-900"
+                  />
+                </div>
+              </div>
+            </div>
+
+            <div className="pt-3 border-t border-border flex justify-end gap-2">
+              <button
+                onClick={() => setNewProbeModalOpen(false)}
+                className="px-3 py-1.5 rounded-lg border border-border text-xs text-ink-600 hover:bg-paper-100"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={handleRegisterProbe}
+                disabled={!newProbeName.trim() || !newProbeTargetUrl.trim()}
+                className="px-4 py-1.5 bg-forest-800 hover:bg-forest-900 text-white text-xs font-semibold rounded-lg transition-colors disabled:opacity-50"
+              >
+                Save Probe Target
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

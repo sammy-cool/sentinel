@@ -34,6 +34,8 @@ export function CommandPalette() {
     setCommandPaletteOpen,
     setActiveTab,
     projects,
+    incidents = [],
+    errors = [],
     setSelectedProjectId,
     triggerSimulatedAnomaly,
     setOnboardingOpen,
@@ -50,6 +52,8 @@ export function CommandPalette() {
 
   if (!commandPaletteOpen) return null;
 
+  const activeIncidentsCount = incidents.filter((i) => i.status !== 'resolved').length;
+
   const navigationItems: { id: ActiveTab; label: string; category: string; icon: React.ReactNode }[] = [
     { id: 'overview', label: 'Workspace Overview', category: 'Views', icon: <Activity className="w-4 h-4" /> },
     { id: 'projects', label: 'All Projects & Environments', category: 'Views', icon: <Layers className="w-4 h-4" /> },
@@ -62,7 +66,7 @@ export function CommandPalette() {
     { id: 'errors', label: 'Errors & Exceptions Grouping', category: 'Observability', icon: <AlertOctagon className="w-4 h-4" /> },
     { id: 'uptime', label: 'Uptime & Synthetics Probes', category: 'Observability', icon: <Radio className="w-4 h-4" /> },
     { id: 'ai', label: 'Sentinel AI & RCA Insights', category: 'Intelligence', icon: <Sparkles className="w-4 h-4" /> },
-    { id: 'incidents', label: 'Incident Investigation (#INC-1042)', category: 'Operations', icon: <AlertTriangle className="w-4 h-4" /> },
+    { id: 'incidents', label: `Incident Command & Triage (${activeIncidentsCount} active)`, category: 'Operations', icon: <AlertTriangle className="w-4 h-4" /> },
     { id: 'alerts', label: 'Alert Rules & On-Call Rotation', category: 'Operations', icon: <Radio className="w-4 h-4" /> },
     { id: 'analytics', label: 'Custom Dashboards & Metrics', category: 'Operations', icon: <BarChart3 className="w-4 h-4" /> },
     { id: 'reports', label: 'Public Status Pages & SLA Reports', category: 'Operations', icon: <BookOpen className="w-4 h-4" /> },
@@ -82,6 +86,23 @@ export function CommandPalette() {
   const filteredProjects = projects.filter((p) =>
     p.name.toLowerCase().includes(query.toLowerCase())
   );
+
+  const filteredIncidents = query.trim()
+    ? incidents.filter(
+        (i) =>
+          i.title.toLowerCase().includes(query.toLowerCase()) ||
+          i.service.toLowerCase().includes(query.toLowerCase())
+      )
+    : [];
+
+  const filteredErrors = query.trim()
+    ? errors.filter(
+        (e) =>
+          e.type.toLowerCase().includes(query.toLowerCase()) ||
+          e.message.toLowerCase().includes(query.toLowerCase()) ||
+          e.service.toLowerCase().includes(query.toLowerCase())
+      )
+    : [];
 
   const handleSelectTab = (tab: ActiveTab) => {
     setActiveTab(tab);
@@ -204,6 +225,64 @@ export function CommandPalette() {
                   </div>
                   <span className="text-[11px] text-forest-700 font-mono">
                     {p.uptime}%
+                  </span>
+                </button>
+              ))}
+            </div>
+          )}
+
+          {/* Active Incidents match */}
+          {filteredIncidents.length > 0 && (
+            <div className="py-2">
+              <div className="text-[10px] font-semibold tracking-wider uppercase text-coral-700 px-3 py-1">
+                Matching Incidents ({filteredIncidents.length})
+              </div>
+              {filteredIncidents.map((inc) => (
+                <button
+                  key={inc.id}
+                  onClick={() => {
+                    setActiveTab('incidents');
+                    setCommandPaletteOpen(false);
+                  }}
+                  className="w-full flex items-center justify-between px-3 py-2 rounded-lg text-xs text-ink-800 hover:bg-coral-50 transition-colors"
+                >
+                  <div className="flex items-center gap-2 truncate">
+                    <AlertTriangle className="w-3.5 h-3.5 text-coral-600 flex-shrink-0" />
+                    <span className="font-medium truncate">{inc.title}</span>
+                    <span className="text-[10px] text-ink-400 font-mono flex-shrink-0">
+                      {inc.service}
+                    </span>
+                  </div>
+                  <span className="text-[10px] px-1.5 py-0.5 rounded bg-coral-100 text-coral-800 font-bold uppercase ml-2 flex-shrink-0">
+                    {inc.severity}
+                  </span>
+                </button>
+              ))}
+            </div>
+          )}
+
+          {/* Tracked Errors match */}
+          {filteredErrors.length > 0 && (
+            <div className="py-2">
+              <div className="text-[10px] font-semibold tracking-wider uppercase text-amber-700 px-3 py-1">
+                Matching Exceptions ({filteredErrors.length})
+              </div>
+              {filteredErrors.map((err) => (
+                <button
+                  key={err.id}
+                  onClick={() => {
+                    setActiveTab('errors');
+                    setCommandPaletteOpen(false);
+                  }}
+                  className="w-full flex items-center justify-between px-3 py-2 rounded-lg text-xs text-ink-800 hover:bg-amber-50 transition-colors"
+                >
+                  <div className="flex items-center gap-2 truncate">
+                    <AlertOctagon className="w-3.5 h-3.5 text-amber-600 flex-shrink-0" />
+                    <span className="font-semibold text-ink-900 truncate">{err.type}:</span>
+                    <span className="text-ink-600 truncate">{err.message}</span>
+                  </div>
+                  <span className="text-[10px] text-ink-500 font-mono ml-2 flex-shrink-0">
+                    {err.occurrences}x
                   </span>
                 </button>
               ))}

@@ -611,4 +611,72 @@ describe('Sentinel Enterprise Platform Verification Suite', () => {
     assert.ok(res.headers.get('x-ratelimit-limit') !== null, 'Should have rate limit header');
   });
 
+  test('24. Custom Alert Rule Creation & Deletion Lifecycle API', async () => {
+    // 1. Create alert rule
+    const createRes = await fetch(`${BASE_URL}/api/v1/alerts/rules`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        name: 'E2E Critical Latency Threshold',
+        metricTarget: 'api.latency.p99',
+        condition: 'greater_than',
+        threshold: 450,
+        durationWindow: '5m',
+        severity: 'critical',
+      }),
+    });
+    assert.equal(createRes.status, 201);
+    const createJson = await createRes.json();
+    assert.equal(createJson.success, true);
+    const ruleId = createJson.data.id;
+
+    // 2. Verify rule in list
+    const getRes = await fetch(`${BASE_URL}/api/v1/alerts/rules`);
+    assert.equal(getRes.status, 200);
+    const getJson = await getRes.json();
+    const found = getJson.data.some((r) => r.id === ruleId);
+    assert.ok(found, 'Created alert rule should be present in rule list');
+
+    // 3. Delete alert rule
+    const delRes = await fetch(`${BASE_URL}/api/v1/alerts/rules?id=${ruleId}`, {
+      method: 'DELETE',
+    });
+    assert.equal(delRes.status, 200);
+    const delJson = await delRes.json();
+    assert.equal(delJson.success, true);
+  });
+
+  test('25. Synthetic Probe Registration & Deletion Lifecycle API', async () => {
+    // 1. Create synthetic probe
+    const createRes = await fetch(`${BASE_URL}/api/v1/probes`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        name: 'E2E Health Gateway Probe',
+        url: 'http://localhost:3000/api/v1/health',
+        city: 'Singapore (ap-southeast-1)',
+        region: 'AWS Egress',
+      }),
+    });
+    assert.equal(createRes.status, 201);
+    const createJson = await createRes.json();
+    assert.equal(createJson.success, true);
+    const probeId = createJson.data.id;
+
+    // 2. Verify probe in list
+    const getRes = await fetch(`${BASE_URL}/api/v1/probes`);
+    assert.equal(getRes.status, 200);
+    const getJson = await getRes.json();
+    const found = getJson.data.some((p) => p.id === probeId);
+    assert.ok(found, 'Created probe should be present in probe list');
+
+    // 3. Delete probe
+    const delRes = await fetch(`${BASE_URL}/api/v1/probes?id=${probeId}`, {
+      method: 'DELETE',
+    });
+    assert.equal(delRes.status, 200);
+    const delJson = await delRes.json();
+    assert.equal(delJson.success, true);
+  });
+
 });

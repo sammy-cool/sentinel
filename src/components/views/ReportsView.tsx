@@ -17,7 +17,7 @@ import {
 } from 'lucide-react';
 
 export function ReportsView() {
-  const { projects, incidents, metrics, errors, addToast } = useTelemetry();
+  const { projects, incidents, metrics, errors, auditLogs = [], addToast } = useTelemetry();
   const [reportModalOpen, setReportModalOpen] = useState(false);
 
   // Lock scroll and handle Escape key for report modal
@@ -88,6 +88,31 @@ export function ReportsView() {
     });
   };
 
+  // Real CSV Export 3: Administrative SOC2 Audit Trail
+  const exportAuditTrailCsv = () => {
+    const headers = ['Timestamp', 'Actor Name', 'Actor Email', 'Role', 'Action', 'Target Type', 'Target ID', 'Details', 'IP Address'];
+    const rows = auditLogs.map((entry) => [
+      `"${entry.createdAt}"`,
+      `"${entry.actorName.replace(/"/g, '""')}"`,
+      `"${entry.actorEmail}"`,
+      `"${entry.actorRole}"`,
+      `"${entry.action}"`,
+      `"${entry.targetType}"`,
+      `"${entry.targetId}"`,
+      `"${(entry.details || '').replace(/"/g, '""')}"`,
+      `"${entry.ipAddress || '127.0.0.1'}"`,
+    ]);
+
+    const csvContent = [headers.join(','), ...rows.map((r) => r.join(','))].join('\n');
+    downloadBlob(csvContent, `sentinel-soc2-audit-trail-${new Date().toISOString().substring(0, 10)}.csv`, 'text/csv');
+
+    addToast({
+      type: 'success',
+      title: 'SOC2 Audit Trail Exported',
+      message: `Exported ${auditLogs.length} immutable administrative governance records.`,
+    });
+  };
+
   const downloadBlob = (content: string, filename: string, mimeType: string) => {
     const blob = new Blob([content], { type: `${mimeType};charset=utf-8;` });
     const url = URL.createObjectURL(blob);
@@ -121,6 +146,14 @@ export function ReportsView() {
         </div>
 
         <div className="flex items-center gap-2 flex-wrap">
+          <button
+            onClick={exportAuditTrailCsv}
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-border bg-white text-ink-800 text-xs font-medium hover:bg-paper-100 transition-colors shadow-2xs"
+          >
+            <FileText className="w-3.5 h-3.5 text-forest-700" />
+            <span>Export SOC2 Audit CSV</span>
+          </button>
+
           <button
             onClick={exportIncidentsCsv}
             className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-border bg-white text-ink-800 text-xs font-medium hover:bg-paper-100 transition-colors shadow-2xs"

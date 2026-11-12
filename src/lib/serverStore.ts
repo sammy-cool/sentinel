@@ -929,6 +929,55 @@ class TelemetryStore {
     return Boolean(nextVal);
   }
 
+  // Create Custom Alert Rule in SQLite
+  public createAlertRule(rule: {
+    projectId?: string;
+    name: string;
+    metricTarget: string;
+    condition: string;
+    threshold: number;
+    durationWindow: string;
+    severity: string;
+    channels?: string[];
+  }): AlertRule {
+    const id = `rule-${Date.now()}`;
+    const targetProject = rule.projectId || this.getFirstProjectId();
+    const channels = rule.channels || ['slack', 'webhook'];
+
+    db.prepare(`
+      INSERT INTO alert_rules (id, project_id, name, metric_target, condition, threshold, duration_window, severity, enabled, channels_json)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?)
+    `).run(
+      id,
+      targetProject,
+      rule.name,
+      rule.metricTarget,
+      rule.condition,
+      rule.threshold,
+      rule.durationWindow,
+      rule.severity,
+      JSON.stringify(channels)
+    );
+
+    return {
+      id,
+      name: rule.name,
+      signal: rule.metricTarget,
+      condition: rule.condition,
+      threshold: String(rule.threshold),
+      duration: rule.durationWindow,
+      severity: rule.severity as any,
+      enabled: true,
+      channels: channels as any,
+    };
+  }
+
+  // Delete Alert Rule from SQLite
+  public deleteAlertRule(id: string): boolean {
+    const res = db.prepare('DELETE FROM alert_rules WHERE id = ?').run(id);
+    return res.changes > 0;
+  }
+
   // Get Team Members from SQLite
   public getTeamMembers(): TeamMember[] {
     const rows = db.prepare('SELECT * FROM team_members ORDER BY created_at ASC').all() as any[];
@@ -986,6 +1035,41 @@ class TelemetryStore {
       SET last_http_status = ?, last_latency_ms = ?, status = ?, last_checked = CURRENT_TIMESTAMP
       WHERE id = ?
     `).run(httpStatus, latencyMs, status, id);
+  }
+
+  // Create Synthetic Probe Endpoint in SQLite
+  public createSyntheticProbe(probe: {
+    projectId?: string;
+    name: string;
+    url: string;
+    city: string;
+    region: string;
+    intervalSeconds?: number;
+  }): SyntheticProbe {
+    const id = `prb-${Date.now()}`;
+    const targetProject = probe.projectId || this.getFirstProjectId();
+    const interval = probe.intervalSeconds || 30;
+
+    db.prepare(`
+      INSERT INTO synthetic_probes (id, project_id, name, url, interval_seconds, city, region, status, last_http_status, last_latency_ms, enabled)
+      VALUES (?, ?, ?, ?, ?, ?, ?, 'up', 200, 24, 1)
+    `).run(id, targetProject, probe.name, probe.url, interval, probe.city, probe.region);
+
+    return {
+      id,
+      region: probe.region,
+      city: probe.city,
+      latencyMs: 24,
+      status: 'up',
+      sslDaysRemaining: 64,
+      lastChecked: 'Just now',
+    };
+  }
+
+  // Delete Synthetic Probe Endpoint from SQLite
+  public deleteSyntheticProbe(id: string): boolean {
+    const res = db.prepare('DELETE FROM synthetic_probes WHERE id = ?').run(id);
+    return res.changes > 0;
   }
 
   // Automated 30-Day Data Retention Pruning

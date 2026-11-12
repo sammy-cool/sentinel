@@ -17,32 +17,57 @@ import {
   Sparkles,
   X,
   ExternalLink,
+  Trash2,
 } from 'lucide-react';
 
 export function AlertsView() {
-  const { alertRules, currentUser, toggleAlertRule, addToast } = useTelemetry();
+  const { alertRules, currentUser, toggleAlertRule, createAlertRule, deleteAlertRule, addToast } = useTelemetry();
   const canManageAlerts = hasPermission(currentUser.role, 'alert:manage');
   const [webhookModalOpen, setWebhookModalOpen] = useState(false);
+  const [createRuleOpen, setCreateRuleOpen] = useState(false);
   const [webhookUrl, setWebhookUrl] = useState('');
   const [webhookSeverity, setWebhookSeverity] = useState<'critical' | 'warning' | 'info'>('critical');
   const [customMsg, setCustomMsg] = useState('High API Error Rate exceeded 2.0% threshold in payment-service.');
   const [dispatching, setDispatching] = useState(false);
   const [dispatchResult, setDispatchResult] = useState<{ success: boolean; status?: number; error?: string } | null>(null);
 
-  // Lock scroll and handle Escape key for webhook modal
+  // New rule state
+  const [newRuleName, setNewRuleName] = useState('');
+  const [newRuleSignal, setNewRuleSignal] = useState('api.latency.p95');
+  const [newRuleThreshold, setNewRuleThreshold] = useState('250');
+  const [newRuleSeverity, setNewRuleSeverity] = useState<'critical' | 'warning' | 'info'>('warning');
+  const [newRuleDuration, setNewRuleDuration] = useState('5m');
+
+  const handleSaveNewRule = async () => {
+    if (!newRuleName.trim()) return;
+    await createAlertRule?.({
+      name: newRuleName.trim(),
+      signal: newRuleSignal,
+      threshold: newRuleThreshold,
+      severity: newRuleSeverity,
+      duration: newRuleDuration,
+    });
+    setCreateRuleOpen(false);
+    setNewRuleName('');
+  };
+
+  // Lock scroll and handle Escape key for modals
   useEffect(() => {
-    if (!webhookModalOpen) return;
+    if (!webhookModalOpen && !createRuleOpen) return;
     const orig = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
     const handleKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setWebhookModalOpen(false);
+      if (e.key === 'Escape') {
+        setWebhookModalOpen(false);
+        setCreateRuleOpen(false);
+      }
     };
     window.addEventListener('keydown', handleKey);
     return () => {
       document.body.style.overflow = orig;
       window.removeEventListener('keydown', handleKey);
     };
-  }, [webhookModalOpen]);
+  }, [webhookModalOpen, createRuleOpen]);
 
   const handleDispatchLiveWebhook = async () => {
     if (!webhookUrl.trim()) return;
@@ -110,13 +135,22 @@ export function AlertsView() {
 
         <div className="flex items-center gap-2">
           {canManageAlerts ? (
-            <button
-              onClick={() => setWebhookModalOpen(true)}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-border bg-white text-ink-700 text-xs font-medium hover:bg-paper-100 transition-colors shadow-2xs"
-            >
-              <Webhook className="w-3.5 h-3.5 text-forest-700" />
-              <span>Configure Real Webhook (Discord / Slack)</span>
-            </button>
+            <>
+              <button
+                onClick={() => setCreateRuleOpen(true)}
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-forest-800 text-white text-xs font-semibold hover:bg-forest-900 transition-colors shadow-2xs"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>Create Custom Rule</span>
+              </button>
+              <button
+                onClick={() => setWebhookModalOpen(true)}
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-border bg-white text-ink-700 text-xs font-medium hover:bg-paper-100 transition-colors shadow-2xs"
+              >
+                <Webhook className="w-3.5 h-3.5 text-forest-700" />
+                <span>Configure Webhook</span>
+              </button>
+            </>
           ) : (
             <span className="text-xs px-2.5 py-1 rounded-lg bg-paper-100 border border-border text-ink-500 font-medium">
               Role: {currentUser.role} (Read-only alerts)
@@ -212,20 +246,31 @@ export function AlertsView() {
                     </div>
                   </td>
                   <td className="py-3 px-3 text-right">
-                    <button
-                      onClick={() => canManageAlerts && toggleAlertRule(rule.id)}
-                      disabled={!canManageAlerts}
-                      className={`px-3 py-1 rounded-full text-xs font-semibold transition-colors ${
-                        !canManageAlerts
-                          ? 'opacity-60 cursor-not-allowed bg-paper-100 text-ink-400'
-                          : rule.enabled
-                          ? 'bg-forest-100 text-forest-800 hover:bg-forest-200'
-                          : 'bg-paper-200 text-ink-500 hover:bg-paper-300'
-                      }`}
-                      title={!canManageAlerts ? `Requires Responder, Admin, or Owner role` : undefined}
-                    >
-                      {rule.enabled ? 'Enabled' : 'Paused'}
-                    </button>
+                    <div className="flex items-center justify-end gap-1.5">
+                      <button
+                        onClick={() => canManageAlerts && toggleAlertRule(rule.id)}
+                        disabled={!canManageAlerts}
+                        className={`px-3 py-1 rounded-full text-xs font-semibold transition-colors ${
+                          !canManageAlerts
+                            ? 'opacity-60 cursor-not-allowed bg-paper-100 text-ink-400'
+                            : rule.enabled
+                            ? 'bg-forest-100 text-forest-800 hover:bg-forest-200'
+                            : 'bg-paper-200 text-ink-500 hover:bg-paper-300'
+                        }`}
+                        title={!canManageAlerts ? `Requires Responder, Admin, or Owner role` : undefined}
+                      >
+                        {rule.enabled ? 'Enabled' : 'Paused'}
+                      </button>
+                      {canManageAlerts && (
+                        <button
+                          onClick={() => deleteAlertRule?.(rule.id)}
+                          className="p-1 rounded text-ink-400 hover:text-coral-700 hover:bg-coral-50 transition-colors"
+                          title="Delete alert rule"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </div>
                   </td>
                 </tr>
               ))}
@@ -234,7 +279,133 @@ export function AlertsView() {
         </div>
       </div>
 
-      {/* Real Webhook Dispatch Modal */}
+      {/* Create Custom Alert Rule Modal */}
+      {createRuleOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-ink-900/40 backdrop-blur-sm animate-fadeIn"
+          role="dialog"
+          aria-modal="true"
+        >
+          <div className="fixed inset-0" onClick={() => setCreateRuleOpen(false)} aria-hidden="true" />
+          <div className="relative w-full max-w-md max-h-[92vh] overflow-y-auto bg-white rounded-2xl shadow-2xl border border-border p-5 sm:p-6 z-10 space-y-4">
+            <div className="flex items-center justify-between pb-3 border-b border-border">
+              <div className="flex items-center gap-2">
+                <div className="p-1.5 rounded-lg bg-forest-50 text-forest-800">
+                  <Radio className="w-4 h-4" />
+                </div>
+                <div>
+                  <h3 className="font-display text-base font-bold text-ink-900">
+                    Create Custom Alert Rule
+                  </h3>
+                  <p className="text-[11px] text-ink-500">
+                    Define automated telemetry evaluation thresholds
+                  </p>
+                </div>
+              </div>
+              <button
+                onClick={() => setCreateRuleOpen(false)}
+                className="p-1 rounded text-ink-400 hover:text-ink-800"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="space-y-3">
+              <div>
+                <label className="block text-xs font-semibold text-ink-800 mb-1">
+                  Rule Name
+                </label>
+                <input
+                  type="text"
+                  placeholder="e.g. p99 API Latency Exceeds 250ms"
+                  value={newRuleName}
+                  onChange={(e) => setNewRuleName(e.target.value)}
+                  className="w-full px-3 py-2 rounded-lg border border-border text-xs text-ink-900 focus:outline-none focus:ring-2 focus:ring-forest-600"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-ink-800 mb-1">
+                    Telemetry Signal
+                  </label>
+                  <select
+                    value={newRuleSignal}
+                    onChange={(e) => setNewRuleSignal(e.target.value)}
+                    className="w-full px-3 py-2 rounded-lg border border-border bg-paper-50 text-xs text-ink-800"
+                  >
+                    <option value="api.latency.p95">api.latency.p95</option>
+                    <option value="api.latency.p99">api.latency.p99</option>
+                    <option value="http.5xx.rate">http.5xx.rate</option>
+                    <option value="node.memory.heap">node.memory.heap</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-ink-800 mb-1">
+                    Threshold Value
+                  </label>
+                  <input
+                    type="number"
+                    value={newRuleThreshold}
+                    onChange={(e) => setNewRuleThreshold(e.target.value)}
+                    className="w-full px-3 py-2 rounded-lg border border-border text-xs text-ink-900"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-ink-800 mb-1">
+                    Evaluation Window
+                  </label>
+                  <select
+                    value={newRuleDuration}
+                    onChange={(e) => setNewRuleDuration(e.target.value)}
+                    className="w-full px-3 py-2 rounded-lg border border-border bg-paper-50 text-xs text-ink-800"
+                  >
+                    <option value="1m">1 minute</option>
+                    <option value="5m">5 minutes</option>
+                    <option value="15m">15 minutes</option>
+                    <option value="1h">1 hour</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-ink-800 mb-1">
+                    Severity
+                  </label>
+                  <select
+                    value={newRuleSeverity}
+                    onChange={(e) => setNewRuleSeverity(e.target.value as any)}
+                    className="w-full px-3 py-2 rounded-lg border border-border bg-paper-50 text-xs text-ink-800"
+                  >
+                    <option value="critical">Critical (P1)</option>
+                    <option value="warning">Warning (P2)</option>
+                    <option value="info">Info (P3)</option>
+                  </select>
+                </div>
+              </div>
+            </div>
+
+            <div className="pt-3 border-t border-border flex justify-end gap-2">
+              <button
+                onClick={() => setCreateRuleOpen(false)}
+                className="px-3 py-1.5 rounded-lg border border-border text-xs text-ink-600 hover:bg-paper-100"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={handleSaveNewRule}
+                disabled={!newRuleName.trim()}
+                className="px-4 py-1.5 bg-forest-800 hover:bg-forest-900 text-white text-xs font-semibold rounded-lg transition-colors disabled:opacity-50"
+              >
+                Create Rule
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
       {webhookModalOpen && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-ink-900/40 backdrop-blur-sm animate-fadeIn"

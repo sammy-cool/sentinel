@@ -97,6 +97,10 @@ interface TelemetryContextType {
   resolveIncident: (id: string) => void;
   acknowledgeIncident: (id: string) => void;
   toggleAlertRule: (id: string) => void;
+  createAlertRule: (rule: { name: string; signal: string; threshold: string; severity: AlertRule['severity']; duration: string }) => Promise<void>;
+  deleteAlertRule: (id: string) => Promise<void>;
+  createSyntheticProbe: (probe: { name: string; url: string; city: string; region: string }) => Promise<void>;
+  deleteSyntheticProbe: (id: string) => Promise<void>;
   ingestCustomTelemetry: (payload: { type: string; service: string; message: string; level: LogEntry['level'] }) => void;
   triggerSimulatedAnomaly: () => void;
 }
@@ -335,6 +339,98 @@ export function TelemetryProvider({ children }: { children: ReactNode }) {
     }).catch(() => {});
   };
 
+  const createAlertRule = async (rule: {
+    name: string;
+    signal: string;
+    threshold: string;
+    severity: AlertRule['severity'];
+    duration: string;
+  }) => {
+    try {
+      const res = await fetch('/api/v1/alerts/rules', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: rule.name,
+          metricTarget: rule.signal,
+          condition: 'greater_than',
+          threshold: rule.threshold,
+          durationWindow: rule.duration,
+          severity: rule.severity,
+          projectId: selectedProjectId !== 'all' ? selectedProjectId : undefined,
+        }),
+      });
+      if (res.ok) {
+        const json = await res.json();
+        if (json.data) {
+          setAlertRules((prev) => [...prev, json.data]);
+          recordAuditAction('alert:create', 'alert_rule', json.data.id, `Created alert rule: ${rule.name} (${rule.signal} > ${rule.threshold})`);
+          addToast({
+            type: 'success',
+            title: 'Alert Rule Created',
+            message: `${rule.name} registered and evaluated on 30s cycle.`,
+          });
+        }
+      }
+    } catch (_) {}
+  };
+
+  const deleteAlertRule = async (id: string) => {
+    setAlertRules((prev) => prev.filter((r) => r.id !== id));
+    try {
+      await fetch(`/api/v1/alerts/rules?id=${id}`, { method: 'DELETE' });
+      recordAuditAction('alert:delete', 'alert_rule', id, `Deleted alert rule ${id}`);
+      addToast({
+        type: 'info',
+        title: 'Alert Rule Deleted',
+        message: 'Rule removed from evaluation daemon.',
+      });
+    } catch (_) {}
+  };
+
+  const createSyntheticProbe = async (probe: {
+    name: string;
+    url: string;
+    city: string;
+    region: string;
+  }) => {
+    try {
+      const res = await fetch('/api/v1/probes', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          ...probe,
+          projectId: selectedProjectId !== 'all' ? selectedProjectId : undefined,
+        }),
+      });
+      if (res.ok) {
+        const json = await res.json();
+        if (json.data) {
+          setProbes((prev) => [...prev, json.data]);
+          recordAuditAction('probe:create', 'synthetic_probe', json.data.id, `Created synthetic probe for ${probe.url} (${probe.region})`);
+          addToast({
+            type: 'success',
+            title: 'Synthetic Probe Created',
+            message: `Probing ${probe.url} on 30s interval.`,
+          });
+        }
+      }
+    } catch (_) {}
+  };
+
+  const deleteSyntheticProbe = async (id: string) => {
+    setProbes((prev) => prev.filter((p) => p.id !== id));
+    try {
+      await fetch(`/api/v1/probes?id=${id}`, { method: 'DELETE' });
+      recordAuditAction('probe:delete', 'synthetic_probe', id, `Deleted synthetic probe ${id}`);
+      addToast({
+        type: 'info',
+        title: 'Probe Target Deleted',
+        message: 'Endpoint removed from continuous synthetic monitoring.',
+      });
+    } catch (_) {}
+  };
+
   const ingestCustomTelemetry = (payload: {
     type: string;
     service: string;
@@ -536,6 +632,10 @@ export function TelemetryProvider({ children }: { children: ReactNode }) {
         resolveIncident,
         acknowledgeIncident,
         toggleAlertRule,
+        createAlertRule,
+        deleteAlertRule,
+        createSyntheticProbe,
+        deleteSyntheticProbe,
         ingestCustomTelemetry,
         triggerSimulatedAnomaly,
       }}
