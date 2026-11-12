@@ -44,6 +44,13 @@ export async function POST(request: NextRequest) {
       if (Array.isArray(body.vitals)) {
         for (const v of body.vitals) {
           serverStore.ingestVital(v);
+          serverStore.addLog({
+            projectId: v.projectId || 'proj-1',
+            level: 'INFO',
+            service: v.service || 'browser-client',
+            message: `Web Vital measured: ${v.name} = ${v.value} (${v.rating || 'recorded'}) on ${v.route || '/'}`,
+            attributes: { metric: v.name, value: v.value, route: v.route },
+          });
           ingestedCount++;
         }
       }

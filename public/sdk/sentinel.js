@@ -335,6 +335,19 @@
     };
   }
 
+  // --- 4. Automatic Page View Telemetry ---
+  queueItem('logs', {
+    projectId: config.projectId,
+    level: 'INFO',
+    service: window.location.hostname || 'browser-client',
+    message: 'Page view: ' + (window.location.pathname || '/'),
+    attributes: {
+      url: window.location.href,
+      referrer: document.referrer || 'direct',
+      screen: window.innerWidth + 'x' + window.innerHeight,
+    },
+  });
+
   // --- Public SDK API ---
   window.Sentinel = {
     version: '2.0.0',
