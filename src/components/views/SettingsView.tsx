@@ -23,6 +23,27 @@ export function SettingsView() {
   const [retentionLogs, setRetentionLogs] = useState('14');
   const [retentionTraces, setRetentionTraces] = useState('7');
   const [allowedDomains, setAllowedDomains] = useState('store.acme.co\napp.acme.co\nauth.acme.co');
+  const [pruning, setPruning] = useState(false);
+
+  const handlePruneNow = async () => {
+    setPruning(true);
+    try {
+      const res = await fetch('/api/v1/admin/prune', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ retentionDays: parseInt(retentionMetrics) || 30 }),
+      });
+      const json = await res.json();
+      if (json.success) {
+        addToast({
+          type: 'success',
+          title: 'Database Pruned Successfully',
+          message: `Pruned ${json.data.prunedLogs} logs, ${json.data.prunedSpans} spans, ${json.data.prunedVitals} vitals older than ${retentionMetrics} days.`,
+        });
+      }
+    } catch (_) {}
+    setPruning(false);
+  };
 
   const handleSave = () => {
     addToast({
@@ -125,13 +146,24 @@ export function SettingsView() {
 
       {/* Data Retention Policies */}
       <div className="p-6 bg-white rounded-xl border border-border shadow-soft space-y-4">
-        <div className="pb-3 border-b border-border">
-          <h3 className="font-display text-base font-semibold text-ink-900">
-            ClickHouse Telemetry TTL & Retention Tiers
-          </h3>
-          <p className="text-xs text-ink-500">
-            Define automated retention periods after which older raw events are pruned to manage storage budgets.
-          </p>
+        <div className="flex items-center justify-between pb-3 border-b border-border">
+          <div>
+            <h3 className="font-display text-base font-semibold text-ink-900">
+              ClickHouse & SQLite Retention Policies
+            </h3>
+            <p className="text-xs text-ink-500">
+              Define automated retention periods after which older raw events are pruned to manage storage budgets.
+            </p>
+          </div>
+
+          <button
+            onClick={handlePruneNow}
+            disabled={pruning}
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-border bg-white text-ink-800 text-xs font-semibold hover:border-forest-600 transition-colors shadow-2xs"
+          >
+            <Clock className="w-3.5 h-3.5 text-forest-700" />
+            <span>{pruning ? 'Pruning...' : 'Prune Database Now'}</span>
+          </button>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">

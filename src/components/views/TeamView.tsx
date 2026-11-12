@@ -17,18 +17,31 @@ import {
 export function TeamView() {
   const { team, addToast } = useTelemetry();
   const [inviteModalOpen, setInviteModalOpen] = useState(false);
+  const [inviteName, setInviteName] = useState('');
   const [inviteEmail, setInviteEmail] = useState('');
   const [inviteRole, setInviteRole] = useState<TeamMember['role']>('Developer');
 
-  const handleSendInvite = () => {
+  const handleSendInvite = async () => {
     if (!inviteEmail.trim()) return;
+    const name = inviteName.trim() || inviteEmail.split('@')[0];
+    try {
+      const res = await fetch('/api/v1/team', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name, email: inviteEmail.trim(), role: inviteRole }),
+      });
+      if (res.ok) {
+        addToast({
+          type: 'success',
+          title: 'Team Member Invited',
+          message: `${name} has been added to organization as ${inviteRole}.`,
+        });
+      }
+    } catch (_) {}
+
     setInviteModalOpen(false);
+    setInviteName('');
     setInviteEmail('');
-    addToast({
-      type: 'success',
-      title: 'Invitation Dispatched',
-      message: `Role ${inviteRole} invite sent to ${inviteEmail}`,
-    });
   };
 
   const roleBadges: Record<TeamMember['role'], string> = {
@@ -145,6 +158,19 @@ export function TeamView() {
             </div>
 
             <div className="space-y-3">
+              <div>
+                <label className="block text-xs font-semibold text-ink-700 mb-1">
+                  Full Name
+                </label>
+                <input
+                  type="text"
+                  placeholder="e.g. Liam Gallagher"
+                  value={inviteName}
+                  onChange={(e) => setInviteName(e.target.value)}
+                  className="w-full px-3 py-2 rounded-lg border border-border text-xs text-ink-900 focus:outline-none focus:ring-2 focus:ring-forest-600"
+                />
+              </div>
+
               <div>
                 <label className="block text-xs font-semibold text-ink-700 mb-1">
                   Email Address
