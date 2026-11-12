@@ -1,6 +1,6 @@
 'use client';
 
-import React from 'react';
+import React, { useState } from 'react';
 import { useTelemetry } from '@/lib/telemetryContext';
 import {
   Radio,
@@ -11,10 +11,47 @@ import {
   AlertTriangle,
   ArrowUpRight,
   RefreshCw,
+  Play,
+  Loader2,
 } from 'lucide-react';
 
 export function UptimeView() {
-  const { probes, projects, selectedProjectId } = useTelemetry();
+  const { probes, projects, selectedProjectId, addToast } = useTelemetry();
+  const [probeUrl, setProbeUrl] = useState('http://localhost:2900/');
+  const [probing, setProbing] = useState(false);
+  const [probeResult, setProbeResult] = useState<any>(null);
+
+  const handleRunLiveProbe = async () => {
+    if (!probeUrl.trim()) return;
+    setProbing(true);
+    setProbeResult(null);
+    try {
+      const res = await fetch('/api/v1/probes/check', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ url: probeUrl.trim() }),
+      });
+      const json = await res.json();
+      setProbeResult(json);
+      if (json.success) {
+        addToast({
+          type: 'success',
+          title: 'Synthetic Probe Successful',
+          message: `${json.data.httpStatus} OK in ${json.data.latencyMs}ms from local agent`,
+        });
+      } else {
+        addToast({
+          type: 'error',
+          title: 'Synthetic Probe Failed',
+          message: json.error || 'Connection refused',
+        });
+      }
+    } catch (e: any) {
+      setProbeResult({ success: false, error: e.message });
+    } finally {
+      setProbing(false);
+    }
+  };
 
   const selectedProject = projects.find((p) => p.id === selectedProjectId) || projects[0];
 
@@ -146,6 +183,87 @@ export function UptimeView() {
             Next cycle: in 12s
           </div>
         </div>
+      </div>
+
+      {/* Live Synthetic Probe Execution Console */}
+      <div className="p-5 bg-white rounded-xl border border-border shadow-soft space-y-3">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div>
+            <h3 className="font-display text-base font-semibold text-ink-900">
+              Run On-Demand Synthetic Health Check
+            </h3>
+            <p className="text-xs text-ink-500">
+              Execute a real-time HTTP GET probe against your local server or production URL to test TTFB, TLS handshake, and HTTP status codes.
+            </p>
+          </div>
+        </div>
+
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 pt-2">
+          <input
+            type="text"
+            value={probeUrl}
+            onChange={(e) => setProbeUrl(e.target.value)}
+            placeholder="http://localhost:2900/"
+            className="flex-1 px-3.5 py-2 rounded-lg border border-border bg-paper-50 text-xs font-mono text-ink-900 focus:outline-none focus:ring-2 focus:ring-forest-600"
+          />
+          <button
+            onClick={handleRunLiveProbe}
+            disabled={probing}
+            className="flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg bg-forest-800 hover:bg-forest-900 text-white text-xs font-medium transition-colors shadow-2xs disabled:opacity-50"
+          >
+            {probing ? (
+              <>
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                <span>Probing Target...</span>
+              </>
+            ) : (
+              <>
+                <Play className="w-3.5 h-3.5 fill-current" />
+                <span>Execute Live Probe</span>
+              </>
+            )}
+          </button>
+        </div>
+
+        {probeResult && (
+          <div
+            className={`mt-3 p-3.5 rounded-lg border text-xs font-mono animate-fadeIn ${
+              probeResult.success
+                ? 'bg-forest-50/70 border-forest-200 text-forest-900'
+                : 'bg-coral-50/70 border-coral-200 text-coral-900'
+            }`}
+          >
+            <div className="flex items-center justify-between font-bold">
+              <span className="flex items-center gap-1.5">
+                {probeResult.success ? (
+                  <CheckCircle2 className="w-4 h-4 text-forest-600" />
+                ) : (
+                  <AlertTriangle className="w-4 h-4 text-coral-600" />
+                )}
+                {probeResult.success
+                  ? `HTTP ${probeResult.data.httpStatus} OK`
+                  : 'Probe Failed'}
+              </span>
+              {probeResult.success && (
+                <span className="text-forest-700 bg-white px-2 py-0.5 rounded border border-forest-200">
+                  TTFB Latency: {probeResult.data.latencyMs}ms
+                </span>
+              )}
+            </div>
+            {probeResult.success && (
+              <div className="mt-2 text-[11px] text-ink-600 space-y-0.5">
+                <div>Target: {probeResult.data.url}</div>
+                <div>Server Headers: {JSON.stringify(probeResult.data.headers)}</div>
+                <div className="text-ink-400">Timestamp: {probeResult.data.checkedAt}</div>
+              </div>
+            )}
+            {!probeResult.success && (
+              <div className="mt-1 text-coral-700 text-[11px]">
+                {probeResult.error || 'Failed to connect to target.'}
+              </div>
+            )}
+          </div>
+        )}
       </div>
 
       {/* Global Regional Probes Table */}

@@ -103,7 +103,7 @@ export function TelemetryProvider({ children }: { children: ReactNode }) {
   const [incidents, setIncidents] = useState<Incident[]>(INITIAL_INCIDENTS);
   const [alertRules, setAlertRules] = useState<AlertRule[]>(INITIAL_ALERT_RULES);
   const [probes] = useState<SyntheticProbe[]>(INITIAL_PROBES);
-  const [webVitals] = useState<WebVitalMetric[]>(INITIAL_WEB_VITALS);
+  const [webVitals, setWebVitals] = useState<WebVitalMetric[]>(INITIAL_WEB_VITALS);
   const [apiEndpoints] = useState<ApiEndpointMetric[]>(INITIAL_API_ENDPOINTS);
   const [database, setDatabase] = useState<DatabaseMetric>(INITIAL_DATABASE);
   const [servers, setServers] = useState<ServerFleetNode[]>(INITIAL_SERVERS);
@@ -287,6 +287,9 @@ export function TelemetryProvider({ children }: { children: ReactNode }) {
           }
           if (json.data && json.data.servers && json.data.servers.length > 0) {
             setServers(json.data.servers);
+          }
+          if (json.data && json.data.vitals && json.data.vitals.length > 0) {
+            setWebVitals(json.data.vitals);
           }
         }
       } catch (e) {

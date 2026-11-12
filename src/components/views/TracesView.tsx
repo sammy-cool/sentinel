@@ -16,11 +16,124 @@ import {
 
 export function TracesView() {
   const { trace, setActiveTab } = useTelemetry();
-  const [selectedSpan, setSelectedSpan] = useState<TraceSpan>(trace);
+
+  const TRACE_CATALOG = React.useMemo(() => [
+    {
+      id: 'tr_3c2d1e0f9a8b',
+      name: 'POST /checkout (Stripe Timeout)',
+      service: 'order-service',
+      status: '504 Gateway Timeout',
+      isError: true,
+      rootSpan: trace,
+    },
+    {
+      id: 'tr_8f1a2b3c4d5e',
+      name: 'GET /about (Static Page View)',
+      service: 'morning-routine-sender',
+      status: '200 OK',
+      isError: false,
+      rootSpan: {
+        id: 'sp_about_01',
+        name: 'HTTP GET /about',
+        service: 'morning-routine-sender',
+        durationMs: 42,
+        startOffsetMs: 0,
+        status: 'ok' as const,
+        tags: {
+          'http.method': 'GET',
+          'http.target': '/about',
+          'http.status_code': '200',
+          'client.ip': '127.0.0.1',
+          'user_agent': 'Chrome/157.0.0.0',
+          'content.type': 'text/html; charset=utf-8',
+          'csp.enforced': 'true',
+        },
+        children: [
+          {
+            id: 'sp_about_02',
+            name: 'express:middleware helmet',
+            service: 'morning-routine-sender',
+            durationMs: 4,
+            startOffsetMs: 1,
+            status: 'ok' as const,
+            tags: { 'csp.directives': 'default-src, script-src, connect-src' },
+          },
+          {
+            id: 'sp_about_03',
+            name: 'fs:readFile public/about.html',
+            service: 'morning-routine-sender',
+            durationMs: 18,
+            startOffsetMs: 6,
+            status: 'ok' as const,
+            tags: { 'file.bytes': '72707', 'fs.cache': 'hit' },
+          },
+          {
+            id: 'sp_about_04',
+            name: 'telemetry:sendBeacon /api/v1/ingest/events',
+            service: 'browser-client',
+            durationMs: 12,
+            startOffsetMs: 28,
+            status: 'ok' as const,
+            tags: { 'event': 'Pageview: /about', 'endpoint': 'http://localhost:3000' },
+          },
+        ],
+      },
+    },
+    {
+      id: 'tr_9a7b5c3e1f0d',
+      name: 'GET /api/catalog (Product Search)',
+      service: 'ecom-production-store',
+      status: '200 OK',
+      isError: false,
+      rootSpan: {
+        id: 'sp_cat_01',
+        name: 'HTTP GET /api/catalog',
+        service: 'ecom-production-store',
+        durationMs: 24,
+        startOffsetMs: 0,
+        status: 'ok' as const,
+        tags: {
+          'http.method': 'GET',
+          'http.target': '/api/catalog',
+          'http.status_code': '200',
+          'db.pool.active': '8',
+        },
+        children: [
+          {
+            id: 'sp_cat_02',
+            name: 'pg:query SELECT * FROM catalog_items',
+            service: 'ecom-production-store',
+            durationMs: 14,
+            startOffsetMs: 3,
+            status: 'ok' as const,
+            tags: { 'db.statement': 'SELECT * FROM catalog_items WHERE category = $1', 'rows.returned': '24' },
+          },
+          {
+            id: 'sp_cat_03',
+            name: 'json:serialize',
+            service: 'ecom-production-store',
+            durationMs: 3,
+            startOffsetMs: 18,
+            status: 'ok' as const,
+            tags: { 'payload.bytes': '8420' },
+          },
+        ],
+      },
+    },
+  ], [trace]);
+
+  const [activeTraceId, setActiveTraceId] = useState<string>(TRACE_CATALOG[0].id);
+  const activeTraceItem = TRACE_CATALOG.find((t) => t.id === activeTraceId) || TRACE_CATALOG[0];
+  const [selectedSpan, setSelectedSpan] = useState<TraceSpan>(activeTraceItem.rootSpan);
+
+  // Sync selected span when trace changes
+  React.useEffect(() => {
+    setSelectedSpan(activeTraceItem.rootSpan);
+  }, [activeTraceId, activeTraceItem]);
 
   // Flatten trace spans with offsets for the waterfall
-  const allSpans: TraceSpan[] = [trace, ...(trace.children || [])];
-  const totalDuration = trace.durationMs;
+  const allSpans: TraceSpan[] = [activeTraceItem.rootSpan, ...(activeTraceItem.rootSpan.children || [])];
+  const totalDuration = activeTraceItem.rootSpan.durationMs;
 
   return (
     <div className="space-y-6 animate-fadeIn pb-12">
@@ -48,15 +161,44 @@ export function TracesView() {
         </button>
       </div>
 
+      {/* Trace Selector Pill Tabs */}
+      <div className="flex items-center gap-2 overflow-x-auto pb-1">
+        {TRACE_CATALOG.map((tr) => (
+          <button
+            key={tr.id}
+            onClick={() => setActiveTraceId(tr.id)}
+            className={`px-3 py-2 rounded-lg text-xs font-mono font-medium border transition-all flex items-center gap-2 whitespace-nowrap ${
+              activeTraceId === tr.id
+                ? 'bg-forest-800 text-white border-forest-900 shadow-2xs font-semibold'
+                : 'bg-white text-ink-700 border-border hover:bg-paper-100'
+            }`}
+          >
+            <span
+              className={`w-2 h-2 rounded-full ${
+                tr.isError ? 'bg-coral-400 animate-pulse' : 'bg-forest-400'
+              }`}
+            />
+            <span>{tr.name}</span>
+            <span className={`text-[10px] px-1.5 py-0.2 rounded ${
+              activeTraceId === tr.id ? 'bg-forest-900 text-forest-200' : 'bg-paper-200 text-ink-600'
+            }`}>
+              {tr.service}
+            </span>
+          </button>
+        ))}
+      </div>
+
       {/* Trace Metadata Bar */}
       <div className="p-4 bg-white rounded-xl border border-border shadow-soft flex flex-wrap items-center justify-between gap-3 text-xs">
         <div className="flex items-center gap-2">
           <span className="font-semibold text-ink-500 uppercase font-mono text-[10px]">Trace ID:</span>
           <span className="font-mono text-ink-900 font-semibold bg-paper-100 px-2 py-0.5 rounded border border-border">
-            tr_3c2d1e0f9a8b
+            {activeTraceItem.id}
           </span>
-          <span className="px-2 py-0.5 rounded bg-coral-100 text-coral-800 font-bold text-[10px]">
-            504 Gateway Timeout
+          <span className={`px-2 py-0.5 rounded font-bold text-[10px] ${
+            activeTraceItem.isError ? 'bg-coral-100 text-coral-800' : 'bg-forest-100 text-forest-800'
+          }`}>
+            {activeTraceItem.status}
           </span>
         </div>
 

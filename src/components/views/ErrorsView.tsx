@@ -24,6 +24,14 @@ export function ErrorsView() {
   const [copiedStack, setCopiedStack] = useState(false);
   const [localErrors, setLocalErrors] = useState<ErrorEvent[]>(errors);
 
+  // Sync with live stream of errors
+  React.useEffect(() => {
+    setLocalErrors(errors);
+    if (!selectedError && errors.length > 0) {
+      setSelectedError(errors[0]);
+    }
+  }, [errors]);
+
   const handleResolve = (id: string) => {
     setLocalErrors((prev) =>
       prev.map((err) => (err.id === id ? { ...err, status: 'resolved' } : err))
