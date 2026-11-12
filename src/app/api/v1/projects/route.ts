@@ -39,6 +39,38 @@ export async function POST(req: NextRequest) {
   }
 }
 
+export async function PATCH(req: NextRequest) {
+  const corsHeaders = getCorsHeaders(req);
+  try {
+    const { id } = await req.json();
+    if (!id) {
+      return NextResponse.json({ success: false, error: 'Project ID is required' }, { status: 400, headers: corsHeaders });
+    }
+    const result = serverStore.toggleProjectPause(id);
+    if (!result) {
+      return NextResponse.json({ success: false, error: 'Project not found' }, { status: 404, headers: corsHeaders });
+    }
+    return NextResponse.json({ success: true, data: result }, { headers: corsHeaders });
+  } catch (err: any) {
+    return NextResponse.json({ success: false, error: err.message }, { status: 500, headers: corsHeaders });
+  }
+}
+
+export async function DELETE(req: NextRequest) {
+  const corsHeaders = getCorsHeaders(req);
+  try {
+    const { searchParams } = new URL(req.url);
+    const id = searchParams.get('id');
+    if (!id) {
+      return NextResponse.json({ success: false, error: 'Project ID is required' }, { status: 400, headers: corsHeaders });
+    }
+    const deleted = serverStore.deleteProject(id);
+    return NextResponse.json({ success: deleted }, { headers: corsHeaders });
+  } catch (err: any) {
+    return NextResponse.json({ success: false, error: err.message }, { status: 500, headers: corsHeaders });
+  }
+}
+
 export async function OPTIONS(req: NextRequest) {
   return handleCorsPreflight(req);
 }

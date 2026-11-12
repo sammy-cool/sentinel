@@ -89,6 +89,8 @@ interface TelemetryContextType {
   addToast: (toast: Omit<Toast, 'id'>) => void;
   removeToast: (id: string) => void;
   createProject: (name: string, platform: Project['platform'], environment: Project['environment']) => Project;
+  toggleProjectPause: (id: string) => Promise<void>;
+  deleteProject: (id: string) => Promise<boolean>;
   resolveIncident: (id: string) => void;
   acknowledgeIncident: (id: string) => void;
   toggleAlertRule: (id: string) => void;
@@ -180,6 +182,55 @@ export function TelemetryProvider({ children }: { children: ReactNode }) {
       message: `${name} is ready. Use key: ${newProj.ingestionKey.substring(0, 16)}...`,
     });
     return newProj;
+  };
+
+  const toggleProjectPause = async (id: string) => {
+    // Optimistic UI update
+    setProjects((prev) =>
+      prev.map((p) => {
+        if (p.id === id) {
+          const nextStatus = p.status === 'paused' ? 'healthy' : 'paused';
+          return { ...p, status: nextStatus };
+        }
+        return p;
+      })
+    );
+    try {
+      const res = await fetch('/api/v1/projects', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id }),
+      });
+      const json = await res.json();
+      if (json.success) {
+        addToast({
+          type: json.data.status === 'paused' ? 'warning' : 'success',
+          title: json.data.status === 'paused' ? 'Service Ingestion Paused' : 'Service Ingestion Resumed',
+          message:
+            json.data.status === 'paused'
+              ? 'Incoming telemetry events for this project are temporarily dropped'
+              : 'Project active and processing incoming events',
+        });
+      }
+    } catch (_) {}
+  };
+
+  const deleteProject = async (id: string): Promise<boolean> => {
+    // Optimistic UI update
+    setProjects((prev) => prev.filter((p) => p.id !== id));
+    try {
+      const res = await fetch(`/api/v1/projects?id=${id}`, { method: 'DELETE' });
+      const json = await res.json();
+      if (json.success) {
+        addToast({
+          type: 'info',
+          title: 'Project Removed',
+          message: 'Project and associated telemetry purged permanently from SQLite storage.',
+        });
+        return true;
+      }
+    } catch (_) {}
+    return false;
   };
 
   const resolveIncident = (id: string) => {
@@ -426,6 +477,8 @@ export function TelemetryProvider({ children }: { children: ReactNode }) {
         addToast,
         removeToast,
         createProject,
+        toggleProjectPause,
+        deleteProject,
         resolveIncident,
         acknowledgeIncident,
         toggleAlertRule,

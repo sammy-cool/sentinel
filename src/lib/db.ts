@@ -176,7 +176,7 @@ db.exec(`
   );
 `);
 
-// Pre-seed default enterprise projects if not exists
+// Pre-seed default enterprise project if not exists
 const checkProject = db.prepare('SELECT COUNT(*) as count FROM projects').get() as { count: number };
 if (checkProject.count === 0) {
   const insertProject = db.prepare(`
@@ -194,30 +194,6 @@ if (checkProject.count === 0) {
     99.98,
     'snt_live_ecom_7f8a9b2c3d4e',
     'store.acme.co'
-  );
-
-  insertProject.run(
-    'proj-2',
-    'Core API Gateway',
-    'core-api-gateway',
-    'nodejs',
-    'production',
-    'healthy',
-    99.95,
-    'snt_live_gw_1a2b3c4d5e6f',
-    'api.acme.co'
-  );
-
-  insertProject.run(
-    'proj-3',
-    'Customer Portal',
-    'customer-portal',
-    'react',
-    'production',
-    'healthy',
-    99.99,
-    'snt_live_portal_9876543210ab',
-    'app.acme.co'
   );
 }
 

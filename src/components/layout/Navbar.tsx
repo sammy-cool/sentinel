@@ -16,6 +16,7 @@ import {
   Check,
 } from 'lucide-react';
 import { TimeRange } from '@/types';
+import { AuthModal } from '@/components/modals/AuthModal';
 
 interface NavbarProps {
   onToggleMobileNav?: () => void;
@@ -45,6 +46,7 @@ export function Navbar({ onToggleMobileNav, isLanding = false, setIsLanding }: N
   const [projectDropdownOpen, setProjectDropdownOpen] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [userDropdownOpen, setUserDropdownOpen] = useState(false);
+  const [authModalOpen, setAuthModalOpen] = useState(false);
 
   const selectedProject = projects.find((p) => p.id === selectedProjectId);
   const activeIncidents = incidents.filter((i) => i.status !== 'resolved');
@@ -236,22 +238,31 @@ export function Navbar({ onToggleMobileNav, isLanding = false, setIsLanding }: N
         <div className="flex items-center gap-2 sm:gap-3">
           {/* Landing / App Switcher */}
           {setIsLanding && (
-            <button
-              onClick={() => setIsLanding(!isLanding)}
-              className="text-xs font-medium px-2.5 py-1 rounded-lg border border-border bg-white hover:bg-paper-100 text-ink-700 transition-colors flex items-center gap-1.5"
-            >
-              {isLanding ? (
-                <>
-                  <Shield className="w-3.5 h-3.5 text-forest-700" />
-                  <span className="hidden sm:inline">Open App Console</span>
-                </>
-              ) : (
-                <>
-                  <ExternalLink className="w-3.5 h-3.5 text-ink-500" />
-                  <span className="hidden sm:inline">Product Story</span>
-                </>
-              )}
-            </button>
+            isLanding ? (
+              <div className="flex items-center gap-2">
+                <button
+                  onClick={() => setAuthModalOpen(true)}
+                  className="text-xs font-semibold px-3 py-1.5 rounded-lg border border-border bg-white hover:bg-paper-100 text-ink-800 transition-colors"
+                >
+                  Sign In
+                </button>
+                <button
+                  onClick={() => setAuthModalOpen(true)}
+                  className="text-xs font-semibold px-3.5 py-1.5 rounded-lg bg-forest-800 hover:bg-forest-900 text-white transition-colors shadow-2xs"
+                >
+                  Start Free Project
+                </button>
+              </div>
+            ) : (
+              <button
+                onClick={() => setIsLanding(true)}
+                className="text-xs font-medium px-2.5 py-1 rounded-lg border border-border bg-white hover:bg-paper-100 text-ink-700 transition-colors flex items-center gap-1.5"
+                title="View Product Story"
+              >
+                <ExternalLink className="w-3.5 h-3.5 text-ink-500" />
+                <span className="hidden sm:inline">Product Story</span>
+              </button>
+            )
           )}
 
           {/* Simulate Anomaly test button */}
@@ -422,6 +433,18 @@ export function Navbar({ onToggleMobileNav, isLanding = false, setIsLanding }: N
                     >
                       Organization Settings
                     </button>
+                    <button
+                      onClick={() => {
+                        if (typeof window !== 'undefined') {
+                          localStorage.removeItem('sentinel_session');
+                        }
+                        if (setIsLanding) setIsLanding(true);
+                        setUserDropdownOpen(false);
+                      }}
+                      className="w-full text-left px-2 py-1.5 rounded-md text-xs text-coral-700 hover:bg-coral-50 font-medium border-t border-border-subtle mt-1 pt-2"
+                    >
+                      Sign Out
+                    </button>
                   </div>
                 </div>
               </>
@@ -429,6 +452,15 @@ export function Navbar({ onToggleMobileNav, isLanding = false, setIsLanding }: N
           </div>
         </div>
       </div>
+
+      <AuthModal
+        isOpen={authModalOpen}
+        onClose={() => setAuthModalOpen(false)}
+        onSuccess={() => {
+          if (setIsLanding) setIsLanding(false);
+          setOnboardingOpen(true);
+        }}
+      />
     </header>
   );
 }

@@ -34,8 +34,17 @@ import { LandingPageView } from '@/components/views/LandingPageView';
 
 function AppContent() {
   const { activeTab, setActiveTab } = useTelemetry();
-  const [isLanding, setIsLanding] = useState(false);
+  const [isLanding, setIsLanding] = useState(true);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
+
+  React.useEffect(() => {
+    if (typeof window !== 'undefined') {
+      const session = localStorage.getItem('sentinel_session');
+      if (session) {
+        setIsLanding(false);
+      }
+    }
+  }, []);
 
   if (isLanding) {
     return (

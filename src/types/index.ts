@@ -1,6 +1,6 @@
 export type Environment = 'production' | 'staging' | 'development';
 
-export type HealthStatus = 'healthy' | 'degraded' | 'critical' | 'maintenance';
+export type HealthStatus = 'healthy' | 'degraded' | 'critical' | 'maintenance' | 'paused';
 
 export type Project = {
   id: string;
