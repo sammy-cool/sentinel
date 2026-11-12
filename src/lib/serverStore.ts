@@ -10,10 +10,13 @@ import {
   AlertRule,
   TeamMember,
   SyntheticProbe,
+  AuditLogEntry,
+  RateLimitStatus,
 } from '@/types';
 
 class TelemetryStore {
   private static instance: TelemetryStore;
+  private rateLimitWindows: Map<string, { count: number; resetAt: number }> = new Map();
 
   private constructor() {}
 
@@ -22,6 +25,151 @@ class TelemetryStore {
       TelemetryStore.instance = new TelemetryStore();
     }
     return TelemetryStore.instance;
+  }
+
+  /**
+   * Sliding-window rate limiter per ingestion key / client identifier
+   */
+  public checkRateLimit(key: string, limit = 1000, windowMs = 60000): RateLimitStatus {
+    const now = Date.now();
+    const cleanKey = (key || 'anonymous').replace(/^Bearer\s+/i, '').trim();
+
+    // Prune expired entries periodically to prevent memory bloating
+    if (this.rateLimitWindows.size > 5000) {
+      this.rateLimitWindows.forEach((v, k) => {
+        if (now > v.resetAt) {
+          this.rateLimitWindows.delete(k);
+        }
+      });
+    }
+
+    const current = this.rateLimitWindows.get(cleanKey);
+    if (!current || now > current.resetAt) {
+      const resetAt = now + windowMs;
+      this.rateLimitWindows.set(cleanKey, { count: 1, resetAt });
+      return { allowed: true, limit, remaining: limit - 1, resetAt };
+    }
+
+    current.count += 1;
+    const remaining = Math.max(0, limit - current.count);
+    const allowed = current.count <= limit;
+
+    return { allowed, limit, remaining, resetAt: current.resetAt };
+  }
+
+  // Resolve Project from Ingestion Key directly
+  public resolveProjectByKey(key?: string | null): Project | null {
+    if (!key) return null;
+    const cleanKey = key.replace(/^Bearer\s+/i, '').trim();
+    try {
+      const row = db.prepare('SELECT * FROM projects WHERE ingestion_key = ?').get(cleanKey) as any;
+      if (!row) return null;
+      return {
+        id: row.id,
+        name: row.name,
+        slug: row.slug,
+        platform: row.platform,
+        environment: row.environment,
+        status: row.status,
+        uptime: row.uptime,
+        requestRate: 0,
+        p95Latency: 0,
+        errorRate: 0,
+        ingestionKey: row.ingestion_key,
+        domain: row.domain || 'localhost',
+        lastActive: 'Active now',
+      };
+    } catch (_) {
+      return null;
+    }
+  }
+
+  // Helper to dynamically get first available project ID (avoids hardcoded proj-1 assumptions)
+  public getFirstProjectId(): string {
+    try {
+      const row = db.prepare('SELECT id FROM projects ORDER BY created_at ASC LIMIT 1').get() as { id: string } | undefined;
+      return row?.id || 'proj-1';
+    } catch (_) {
+      return 'proj-1';
+    }
+  }
+
+  // Record an immutable administrative audit action
+  public recordAuditLog(entry: {
+    projectId?: string;
+    actorName: string;
+    actorEmail: string;
+    actorRole: string;
+    action: string;
+    targetType: string;
+    targetId: string;
+    details: string;
+    ipAddress?: string;
+  }): AuditLogEntry {
+    const id = `aud-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`;
+    const createdAt = new Date().toISOString();
+    try {
+      db.prepare(`
+        INSERT INTO audit_logs (id, project_id, actor_name, actor_email, actor_role, action, target_type, target_id, details, ip_address, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `).run(
+        id,
+        entry.projectId || null,
+        entry.actorName,
+        entry.actorEmail,
+        entry.actorRole,
+        entry.action,
+        entry.targetType,
+        entry.targetId,
+        entry.details,
+        entry.ipAddress || '127.0.0.1',
+        createdAt
+      );
+    } catch (e) {
+      console.error('[TelemetryStore] Failed to record audit log:', e);
+    }
+
+    return {
+      id,
+      projectId: entry.projectId,
+      actorName: entry.actorName,
+      actorEmail: entry.actorEmail,
+      actorRole: entry.actorRole,
+      action: entry.action,
+      targetType: entry.targetType,
+      targetId: entry.targetId,
+      details: entry.details,
+      ipAddress: entry.ipAddress,
+      createdAt,
+    };
+  }
+
+  // Retrieve administrative audit log entries
+  public getAuditLogs(limit = 100): AuditLogEntry[] {
+    try {
+      const rows = db.prepare(`
+        SELECT id, project_id, actor_name, actor_email, actor_role, action, target_type, target_id, details, ip_address, created_at
+        FROM audit_logs
+        ORDER BY created_at DESC
+        LIMIT ?
+      `).all(limit) as any[];
+
+      return rows.map((r) => ({
+        id: r.id,
+        projectId: r.project_id || undefined,
+        actorName: r.actor_name,
+        actorEmail: r.actor_email,
+        actorRole: r.actor_role,
+        action: r.action,
+        targetType: r.target_type,
+        targetId: r.target_id,
+        details: r.details,
+        ipAddress: r.ip_address || undefined,
+        createdAt: r.created_at,
+      }));
+    } catch (_) {
+      return [];
+    }
   }
 
   // Validate Project Key from Database
@@ -871,9 +1019,10 @@ class TelemetryStore {
   }
 
   // Batch & OTLP Ingestion Helpers
-  public ingestLog(log: any) {
+  public ingestLog(log: any, defaultProjectId?: string) {
+    const targetProject = log.projectId || defaultProjectId || this.getFirstProjectId();
     return this.addLog({
-      projectId: log.projectId || 'proj-1',
+      projectId: targetProject,
       level: log.level || 'INFO',
       service: log.service || 'unknown-service',
       message: log.message || '',
@@ -883,9 +1032,10 @@ class TelemetryStore {
     });
   }
 
-  public ingestError(err: any) {
+  public ingestError(err: any, defaultProjectId?: string) {
+    const targetProject = err.projectId || defaultProjectId || this.getFirstProjectId();
     return this.addError({
-      projectId: err.projectId || 'proj-1',
+      projectId: targetProject,
       type: err.type || 'Error',
       message: err.message || '',
       stack: err.stack,
@@ -896,19 +1046,21 @@ class TelemetryStore {
     });
   }
 
-  public ingestVital(vital: any) {
+  public ingestVital(vital: any, defaultProjectId?: string) {
+    const targetProject = vital.projectId || defaultProjectId || this.getFirstProjectId();
     return this.recordVital(
-      vital.projectId || 'proj-1',
+      targetProject,
       vital.name || 'LCP',
       Number(vital.value) || 0,
       vital.service || 'browser-client'
     );
   }
 
-  public ingestSpan(span: any) {
+  public ingestSpan(span: any, defaultProjectId?: string) {
+    const targetProject = span.projectId || defaultProjectId || this.getFirstProjectId();
     return this.recordSpan({
       id: span.id,
-      projectId: span.projectId || 'proj-1',
+      projectId: targetProject,
       traceId: span.traceId,
       parentId: span.parentId,
       name: span.name || 'unnamed_span',

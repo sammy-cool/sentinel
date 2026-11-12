@@ -174,6 +174,20 @@ db.exec(`
     retention_days INTEGER NOT NULL DEFAULT 30,
     last_pruned DATETIME DEFAULT CURRENT_TIMESTAMP
   );
+
+  CREATE TABLE IF NOT EXISTS audit_logs (
+    id TEXT PRIMARY KEY,
+    project_id TEXT,
+    actor_name TEXT NOT NULL,
+    actor_email TEXT NOT NULL,
+    actor_role TEXT NOT NULL,
+    action TEXT NOT NULL,
+    target_type TEXT NOT NULL,
+    target_id TEXT NOT NULL,
+    details TEXT NOT NULL,
+    ip_address TEXT,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+  );
 `);
 
 // Pre-seed default enterprise project if not exists
@@ -335,6 +349,18 @@ if (checkRetention.count === 0) {
   insertRet.run('ret-2', 'telemetry_spans', 14);
   insertRet.run('ret-3', 'telemetry_errors', 60);
   insertRet.run('ret-4', 'telemetry_vitals', 30);
+}
+
+// Pre-seed default audit trail if empty
+const checkAudit = db.prepare('SELECT COUNT(*) as count FROM audit_logs').get() as { count: number };
+if (checkAudit.count === 0) {
+  const insertAudit = db.prepare(`
+    INSERT INTO audit_logs (id, project_id, actor_name, actor_email, actor_role, action, target_type, target_id, details, ip_address, created_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `);
+
+  insertAudit.run('aud-1', 'proj-1', 'Alex Rivera', 'alex@sentinel.dev', 'Owner', 'project:create', 'project', 'proj-1', 'Initialized production workspace with Serene Green identity.', '127.0.0.1', new Date(Date.now() - 3600000 * 24).toISOString());
+  insertAudit.run('aud-2', 'proj-1', 'Priya Patel', 'priya@sentinel.dev', 'Admin', 'alert:manage', 'alert_rule', 'rule-1', 'Configured p95 API latency threshold alert at 300ms.', '127.0.0.1', new Date(Date.now() - 3600000 * 12).toISOString());
 }
 
 export { db };

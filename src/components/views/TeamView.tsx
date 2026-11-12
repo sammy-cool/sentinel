@@ -13,10 +13,12 @@ import {
   MoreVertical,
   X,
   Lock,
+  FileText,
+  Activity,
 } from 'lucide-react';
 
 export function TeamView() {
-  const { team, currentUser, addToast } = useTelemetry();
+  const { team, auditLogs = [], currentUser, addToast, recordAuditAction } = useTelemetry();
   const canInvite = hasPermission(currentUser.role, 'team:invite');
   const [inviteModalOpen, setInviteModalOpen] = useState(false);
   const [inviteName, setInviteName] = useState('');
@@ -48,6 +50,7 @@ export function TeamView() {
         body: JSON.stringify({ name, email: inviteEmail.trim(), role: inviteRole }),
       });
       if (res.ok) {
+        recordAuditAction?.('team:invite', 'team_member', name, `Invited ${name} (${inviteEmail.trim()}) with role ${inviteRole}`);
         addToast({
           type: 'success',
           title: 'Team Member Invited',
@@ -161,6 +164,96 @@ export function TeamView() {
             </tbody>
           </table>
         </div>
+      </div>
+
+      {/* Administrative Audit Trail (SOC2 & Compliance) */}
+      <div className="p-5 bg-white rounded-xl border border-border shadow-soft">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4 pb-3 border-b border-border">
+          <div className="flex items-center gap-2">
+            <div className="p-1.5 rounded-lg bg-forest-50 text-forest-800">
+              <FileText className="w-4 h-4" />
+            </div>
+            <div>
+              <h3 className="font-display text-base font-semibold text-ink-900">
+                Administrative Audit Trail
+              </h3>
+              <p className="text-xs text-ink-500">
+                Immutable security and governance event log for SOC2 Type II compliance and internal access audits
+              </p>
+            </div>
+          </div>
+          <div className="flex items-center gap-2 text-xs">
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-forest-50 text-forest-700 font-medium">
+              <Activity className="w-3 h-3 text-forest-600 animate-pulse" />
+              Live Audit Stream
+            </span>
+            <span className="text-ink-400 font-mono">({auditLogs.length} events)</span>
+          </div>
+        </div>
+
+        {auditLogs.length === 0 ? (
+          <div className="py-10 text-center text-ink-500 text-xs">
+            No administrative mutations recorded yet. Active governance logging is running.
+          </div>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-xs text-left">
+              <thead className="bg-paper-100 text-ink-500 font-semibold border-b border-border">
+                <tr>
+                  <th className="py-2.5 px-3">Timestamp (UTC)</th>
+                  <th className="py-2.5 px-3">Actor & Role</th>
+                  <th className="py-2.5 px-3">Action</th>
+                  <th className="py-2.5 px-3">Target</th>
+                  <th className="py-2.5 px-3">Audit Details</th>
+                  <th className="py-2.5 px-3 text-right">Client IP</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border">
+                {auditLogs.map((entry) => {
+                  const actionStyle =
+                    entry.action.includes('delete') || entry.action.includes('remove')
+                      ? 'bg-rose-50 text-rose-700 border-rose-200'
+                      : entry.action.includes('create') || entry.action.includes('invite')
+                      ? 'bg-forest-50 text-forest-800 border-forest-200'
+                      : 'bg-paper-100 text-ink-700 border-border';
+
+                  return (
+                    <tr key={entry.id} className="hover:bg-paper-50/60 transition-colors">
+                      <td className="py-3 px-3 text-ink-600 font-mono whitespace-nowrap text-[11px]">
+                        {new Date(entry.createdAt).toISOString().replace('T', ' ').substring(0, 19)}
+                      </td>
+                      <td className="py-3 px-3 whitespace-nowrap">
+                        <div className="flex items-center gap-2">
+                          <div>
+                            <span className="font-semibold text-ink-900 block">{entry.actorName}</span>
+                            <span className="text-[11px] text-ink-500 font-mono block">{entry.actorEmail}</span>
+                          </div>
+                          <span className={`text-[10px] px-1.5 py-0.5 rounded font-medium ${roleBadges[entry.actorRole as TeamMember['role']] || 'bg-paper-200 text-ink-700'}`}>
+                            {entry.actorRole}
+                          </span>
+                        </div>
+                      </td>
+                      <td className="py-3 px-3 whitespace-nowrap">
+                        <span className={`inline-block px-2 py-0.5 rounded text-[11px] font-mono border ${actionStyle}`}>
+                          {entry.action}
+                        </span>
+                      </td>
+                      <td className="py-3 px-3 whitespace-nowrap text-ink-700 font-mono text-[11px]">
+                        <span className="text-ink-400">{entry.targetType}:</span> {entry.targetId}
+                      </td>
+                      <td className="py-3 px-3 text-ink-800 max-w-xs truncate" title={entry.details}>
+                        {entry.details}
+                      </td>
+                      <td className="py-3 px-3 text-right text-ink-500 font-mono text-[11px] whitespace-nowrap">
+                        {entry.ipAddress || '127.0.0.1'}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
       </div>
 
       {/* Invite Member Modal */}

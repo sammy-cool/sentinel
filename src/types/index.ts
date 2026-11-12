@@ -166,6 +166,27 @@ export type TeamMember = {
   lastActive: string;
 };
 
+export type AuditLogEntry = {
+  id: string;
+  projectId?: string;
+  actorName: string;
+  actorEmail: string;
+  actorRole: string;
+  action: string;
+  targetType: string;
+  targetId: string;
+  details: string;
+  ipAddress?: string;
+  createdAt: string;
+};
+
+export type RateLimitStatus = {
+  allowed: boolean;
+  limit: number;
+  remaining: number;
+  resetAt: number;
+};
+
 export type TimeRange = '1h' | '24h' | '7d' | '30d';
 
 export type ActiveTab =

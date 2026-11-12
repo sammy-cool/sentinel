@@ -17,6 +17,7 @@ import {
   TeamMember,
   ActiveTab,
   TimeRange,
+  AuditLogEntry,
 } from '@/types';
 import {
   INITIAL_PROJECTS,
@@ -81,6 +82,7 @@ interface TelemetryContextType {
   database: DatabaseMetric;
   servers: ServerFleetNode[];
   team: TeamMember[];
+  auditLogs: AuditLogEntry[];
   currentUser: TeamMember;
   setCurrentUser: (user: TeamMember) => void;
   toasts: Toast[];
@@ -88,6 +90,7 @@ interface TelemetryContextType {
   // Actions
   addToast: (toast: Omit<Toast, 'id'>) => void;
   removeToast: (id: string) => void;
+  recordAuditAction: (action: string, targetType: string, targetId: string, details: string) => Promise<void>;
   createProject: (name: string, platform: Project['platform'], environment: Project['environment']) => Project;
   toggleProjectPause: (id: string) => Promise<void>;
   deleteProject: (id: string) => Promise<boolean>;
@@ -123,6 +126,7 @@ export function TelemetryProvider({ children }: { children: ReactNode }) {
   const [database, setDatabase] = useState<DatabaseMetric>(INITIAL_DATABASE);
   const [servers, setServers] = useState<ServerFleetNode[]>(INITIAL_SERVERS);
   const [team, setTeam] = useState<TeamMember[]>(INITIAL_TEAM);
+  const [auditLogs, setAuditLogs] = useState<AuditLogEntry[]>([]);
   const [currentUser, setCurrentUser] = useState<TeamMember>(INITIAL_TEAM[0] || {
     id: 'usr-1',
     name: 'Alex Rivera',
@@ -144,6 +148,31 @@ export function TelemetryProvider({ children }: { children: ReactNode }) {
 
   const removeToast = (id: string) => {
     setToasts((prev) => prev.filter((t) => t.id !== id));
+  };
+
+  const recordAuditAction = async (action: string, targetType: string, targetId: string, details: string) => {
+    try {
+      const res = await fetch('/api/v1/audit', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          actorName: currentUser.name,
+          actorEmail: currentUser.email,
+          actorRole: currentUser.role,
+          action,
+          targetType,
+          targetId,
+          details,
+          projectId: selectedProjectId !== 'all' ? selectedProjectId : undefined,
+        }),
+      });
+      if (res.ok) {
+        const json = await res.json();
+        if (json.data) {
+          setAuditLogs((prev) => [json.data, ...prev.slice(0, 49)]);
+        }
+      }
+    } catch (_) {}
   };
 
   const createProject = (
@@ -182,6 +211,8 @@ export function TelemetryProvider({ children }: { children: ReactNode }) {
       }),
     }).catch(() => {});
 
+    recordAuditAction('project:create', 'project', newProj.id, `Created workspace ${name} (${platform}, ${environment})`);
+
     addToast({
       type: 'success',
       title: 'Project Created',
@@ -209,6 +240,7 @@ export function TelemetryProvider({ children }: { children: ReactNode }) {
       });
       const json = await res.json();
       if (json.success) {
+        recordAuditAction('project:pause', 'project', id, `Toggled project status to ${json.data.status}`);
         addToast({
           type: json.data.status === 'paused' ? 'warning' : 'success',
           title: json.data.status === 'paused' ? 'Service Ingestion Paused' : 'Service Ingestion Resumed',
@@ -234,6 +266,7 @@ export function TelemetryProvider({ children }: { children: ReactNode }) {
       const res = await fetch(`/api/v1/projects?id=${id}`, { method: 'DELETE' });
       const json = await res.json();
       if (json.success) {
+        recordAuditAction('project:delete', 'project', id, `Permanently purged project workspace and associated telemetry`);
         addToast({
           type: 'info',
           title: 'Project Removed',
@@ -254,6 +287,7 @@ export function TelemetryProvider({ children }: { children: ReactNode }) {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ id, status: 'resolved' }),
     }).catch(() => {});
+    recordAuditAction('incident:resolve', 'incident', id, `Marked incident ${id} as resolved and closed active escalation`);
     addToast({
       type: 'info',
       title: 'Incident Resolved',
@@ -270,6 +304,7 @@ export function TelemetryProvider({ children }: { children: ReactNode }) {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ id, status: 'acknowledged' }),
     }).catch(() => {});
+    recordAuditAction('incident:acknowledge', 'incident', id, `Acknowledged incident ${id} and halted escalation timer`);
     addToast({
       type: 'info',
       title: 'Incident Acknowledged',
@@ -282,6 +317,7 @@ export function TelemetryProvider({ children }: { children: ReactNode }) {
       prev.map((rule) => {
         if (rule.id === id) {
           const next = !rule.enabled;
+          recordAuditAction('alert:manage', 'alert_rule', id, `Toggled alert rule ${rule.name} to ${next ? 'enabled' : 'disabled'}`);
           addToast({
             type: next ? 'success' : 'info',
             title: next ? 'Alert Rule Enabled' : 'Alert Rule Paused',
@@ -418,6 +454,9 @@ export function TelemetryProvider({ children }: { children: ReactNode }) {
           if (Array.isArray(json.data?.probes)) {
             setProbes(json.data.probes);
           }
+          if (Array.isArray(json.data?.auditLogs)) {
+            setAuditLogs(json.data.auditLogs);
+          }
         }
       } catch (e) {
         // Silent local fallback
@@ -484,11 +523,13 @@ export function TelemetryProvider({ children }: { children: ReactNode }) {
         database,
         servers,
         team,
+        auditLogs,
         currentUser,
         setCurrentUser,
         toasts,
         addToast,
         removeToast,
+        recordAuditAction,
         createProject,
         toggleProjectPause,
         deleteProject,

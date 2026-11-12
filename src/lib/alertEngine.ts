@@ -16,6 +16,7 @@ export class AlertEngine {
   private isRunning = false;
   private timer: NodeJS.Timeout | null = null;
   private pruneTimer: NodeJS.Timeout | null = null;
+  private triggerCooldowns: Map<string, number> = new Map();
 
   public static getInstance(): AlertEngine {
     if (!AlertEngine.instance) {
@@ -115,22 +116,35 @@ export class AlertEngine {
   }
 
   /**
-   * Auto-create or escalate incident and log alert trigger in SQLite
+   * Auto-create or escalate incident and log alert trigger in SQLite with flap suppression
    */
   private handleAlertTrigger(rule: any, actualValue: number) {
+    const ruleKey = rule.id || rule.name;
+    const now = Date.now();
+    const cooldownMs = 15 * 60 * 1000; // 15-minute anti-flap suppression window
+    const lastTrigger = this.triggerCooldowns.get(ruleKey);
+
+    if (lastTrigger && (now - lastTrigger) < cooldownMs) {
+      // Suppress alert flap storm: rule recently fired within cooldown window
+      return;
+    }
+
     const existing = db.prepare(`
       SELECT id FROM incidents 
       WHERE title LIKE ? AND status IN ('active', 'investigating', 'acknowledged')
     `).get(`%${rule.name}%`) as { id: string } | undefined;
 
     if (!existing) {
+      this.triggerCooldowns.set(ruleKey, now);
       const incidentId = `inc-${Date.now()}`;
+      const targetProjectId = rule.projectId || rule.project_id || serverStore.getFirstProjectId();
+
       db.prepare(`
         INSERT INTO incidents (id, project_id, title, severity, status, root_cause, affected_service, impact_summary, started_at, responders_json)
         VALUES (?, ?, ?, ?, 'investigating', ?, ?, ?, ?, ?)
       `).run(
         incidentId,
-        'proj-1',
+        targetProjectId,
         `Automated: ${rule.name}`,
         rule.severity || 'p2',
         `Headless alert evaluation detected sustained anomalous signal (${rule.signal}) matching rule conditions.`,
@@ -142,6 +156,7 @@ export class AlertEngine {
 
       // Ingest a warning/critical log entry
       serverStore.ingestLog({
+        projectId: targetProjectId,
         level: 'CRITICAL',
         service: 'sentinel-alert-daemon',
         message: `Headless Alert Engine escalated incident [${incidentId}]: ${rule.name}`,
@@ -165,7 +180,7 @@ export class AlertEngine {
           incidentTitle: `Automated Alert: ${rule.name}`,
           severity: rule.severity === 'p0' || rule.severity === 'p1' ? 'critical' : 'warning',
           service: 'system-fleet',
-          project: 'Core Platform',
+          project: targetProjectId,
           timestamp: new Date().toISOString(),
           summary: `Threshold ${rule.threshold} exceeded with value ${actualValue}. Headless daemon automatically escalated incident.`,
           dashboardUrl: process.env.SENTINEL_DASHBOARD_URL || 'http://localhost:3000',

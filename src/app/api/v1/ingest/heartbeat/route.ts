@@ -47,6 +47,22 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    // Rate Limiting check
+    const rateLimit = serverStore.checkRateLimit(authHeader || projectId, 1000, 60000);
+    const rateHeaders = {
+      ...corsHeaders,
+      'X-RateLimit-Limit': String(rateLimit.limit),
+      'X-RateLimit-Remaining': String(rateLimit.remaining),
+      'X-RateLimit-Reset': String(Math.ceil(rateLimit.resetAt / 1000)),
+    };
+
+    if (!rateLimit.allowed) {
+      return NextResponse.json(
+        { success: false, error: 'Rate limit exceeded. Ingestion quota throttled.', retryAfter: 60 },
+        { status: 429, headers: { ...rateHeaders, 'Retry-After': '60' } }
+      );
+    }
+
     serverStore.recordServerNode({
       id: nodeId,
       projectId,
@@ -63,7 +79,7 @@ export async function POST(req: NextRequest) {
       status,
     });
 
-    return NextResponse.json({ success: true, recorded: true }, { headers: corsHeaders });
+    return NextResponse.json({ success: true, recorded: true }, { headers: rateHeaders });
   } catch (err: any) {
     return NextResponse.json(
       { success: false, error: err.message || 'Internal Heartbeat Error' },

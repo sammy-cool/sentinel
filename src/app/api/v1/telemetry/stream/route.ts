@@ -20,6 +20,7 @@ export async function GET(req: NextRequest) {
   const alertRules = serverStore.getAlertRules(projectId);
   const team = serverStore.getTeamMembers();
   const probes = serverStore.getSyntheticProbes(projectId);
+  const auditLogs = serverStore.getAuditLogs(30);
 
   return NextResponse.json(
     {
@@ -35,6 +36,7 @@ export async function GET(req: NextRequest) {
         alertRules,
         team,
         probes,
+        auditLogs,
         totalEvents: stats.totalLogs,
         openErrorsCount: stats.totalErrors,
       },

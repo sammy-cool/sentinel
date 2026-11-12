@@ -417,4 +417,95 @@ describe('Sentinel Enterprise Platform Verification Suite', () => {
     assert.ok(surgeJson.categoryConfidence > 0.8);
   });
 
+  test('17. Batch Ingestion Key Authorization Security Gate', async () => {
+    // 1. Unauthenticated request should be rejected with 401
+    const unauthRes = await fetch(`${BASE_URL}/api/v1/ingest/batch`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        logs: [{ service: 'malicious-bot', level: 'ERROR', message: 'Fake unauthenticated breach' }],
+      }),
+    });
+    assert.equal(unauthRes.status, 401);
+    const unauthJson = await unauthRes.json();
+    assert.equal(unauthJson.success, false);
+
+    // 2. Authenticated request with valid project ingestion key should succeed
+    const authRes = await fetch(`${BASE_URL}/api/v1/ingest/batch`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${TEST_KEY}`,
+      },
+      body: JSON.stringify({
+        logs: [{ service: 'auth-service', level: 'INFO', message: 'Legitimate batch message' }],
+      }),
+    });
+    assert.equal(authRes.status, 200);
+    const authJson = await authRes.json();
+    assert.equal(authJson.status, 'success');
+    assert.equal(authJson.ingested, 1);
+  });
+
+  test('18. Ingestion Rate Limiting & Throttling Header Compliance', async () => {
+    // Check that standard X-RateLimit headers are present on ingestion endpoints
+    const res = await fetch(`${BASE_URL}/api/v1/ingest/events`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${TEST_KEY}`,
+      },
+      body: JSON.stringify({
+        projectId: 'proj-1',
+        service: 'rate-limit-test',
+        message: 'Checking rate limit compliance headers',
+      }),
+    });
+    assert.equal(res.status, 200);
+    assert.ok(res.headers.get('x-ratelimit-limit') !== null, 'Missing X-RateLimit-Limit');
+    assert.ok(res.headers.get('x-ratelimit-remaining') !== null, 'Missing X-RateLimit-Remaining');
+    assert.ok(res.headers.get('x-ratelimit-reset') !== null, 'Missing X-RateLimit-Reset');
+  });
+
+  test('19. Observability Platform Health & SQLite Diagnostics Endpoint', async () => {
+    const res = await fetch(`${BASE_URL}/api/v1/health`);
+    assert.equal(res.status, 200);
+    const json = await res.json();
+    assert.equal(json.status, 'operational');
+    assert.equal(json.database.status, 'connected');
+    assert.equal(json.database.engine, 'SQLite 3 WAL');
+    assert.ok(json.database.counts.projects >= 1);
+    assert.ok(json.memory.heapUsedMb > 0);
+  });
+
+  test('20. Enterprise Administrative Audit Trail API & Persistence', async () => {
+    // 1. Post new administrative action
+    const postRes = await fetch(`${BASE_URL}/api/v1/audit`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        actorName: 'Marcus Chen',
+        actorEmail: 'marcus@sentinel.dev',
+        actorRole: 'Admin',
+        action: 'incident:resolve',
+        targetType: 'incident',
+        targetId: 'inc-e2e-audit',
+        details: 'Mitigated cache degradation in regional Redis replica.',
+      }),
+    });
+    assert.equal(postRes.status, 201);
+    const postJson = await postRes.json();
+    assert.equal(postJson.success, true);
+    assert.equal(postJson.data.action, 'incident:resolve');
+
+    // 2. Fetch audit trail and verify persistence
+    const getRes = await fetch(`${BASE_URL}/api/v1/audit?limit=20`);
+    assert.equal(getRes.status, 200);
+    const getJson = await getRes.json();
+    assert.equal(getJson.success, true);
+    assert.ok(getJson.data.length >= 1);
+    const found = getJson.data.some((entry) => entry.targetId === 'inc-e2e-audit');
+    assert.ok(found, 'Recorded audit entry should be present in audit trail query');
+  });
+
 });
