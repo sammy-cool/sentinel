@@ -30,6 +30,9 @@ ENV HOSTNAME="0.0.0.0"
 RUN addgroup --system --gid 1001 nodejs
 RUN adduser --system --uid 1001 nextjs
 
+# Ensure persistent data directory has correct permissions
+RUN mkdir -p /app/data && chown -R nextjs:nodejs /app/data
+
 COPY --from=builder /app/public ./public
 COPY --from=builder --chown=nextjs:nodejs /app/.next ./.next
 COPY --from=builder /app/node_modules ./node_modules
@@ -37,6 +40,7 @@ COPY --from=builder /app/package.json ./package.json
 
 USER nextjs
 
+VOLUME ["/app/data"]
 EXPOSE 3000
 
 CMD ["npm", "run", "start"]

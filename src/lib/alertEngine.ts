@@ -1,5 +1,6 @@
 import { serverStore } from './serverStore';
 import { db } from './db';
+import { dispatchWebhookAlert } from './webhookDispatcher';
 
 export interface AlertEvaluationResult {
   ruleId: string;
@@ -150,6 +151,26 @@ export class AlertEngine {
           severity: rule.severity,
         },
       });
+
+      // Dispatch Webhooks if configured
+      const webhookTargets = [
+        process.env.SLACK_WEBHOOK_URL,
+        process.env.DISCORD_WEBHOOK_URL,
+        process.env.GENERIC_WEBHOOK_URL,
+      ].filter(Boolean) as string[];
+
+      for (const targetUrl of webhookTargets) {
+        dispatchWebhookAlert(targetUrl, {
+          incidentId,
+          incidentTitle: `Automated Alert: ${rule.name}`,
+          severity: rule.severity === 'p0' || rule.severity === 'p1' ? 'critical' : 'warning',
+          service: 'system-fleet',
+          project: 'Core Platform',
+          timestamp: new Date().toISOString(),
+          summary: `Threshold ${rule.threshold} exceeded with value ${actualValue}. Headless daemon automatically escalated incident.`,
+          dashboardUrl: process.env.SENTINEL_DASHBOARD_URL || 'http://localhost:3000',
+        }).catch(() => {});
+      }
     }
   }
 

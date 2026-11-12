@@ -355,4 +355,29 @@ describe('Sentinel Enterprise Platform Verification Suite', () => {
     assert.ok(json.data.prunedLogs !== undefined);
   });
 
+  test('15. Webhook Alert Dispatcher Validation', async () => {
+    // Test validation when webhookUrl is missing
+    const errRes = await fetch(`${BASE_URL}/api/v1/alerts/test-webhook`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ message: 'Hello without URL' }),
+    });
+    assert.equal(errRes.status, 400);
+
+    // Test with local loopback endpoint
+    const mockRes = await fetch(`${BASE_URL}/api/v1/alerts/test-webhook`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        webhookUrl: 'http://localhost:3000/api/v1/alerts/evaluate',
+        severity: 'warning',
+        title: 'E2E Webhook Test Alert',
+        message: 'Synthetic test webhook verification',
+      }),
+    });
+    assert.equal(mockRes.status, 200);
+    const mockJson = await mockRes.json();
+    assert.equal(mockJson.success, true);
+  });
+
 });
