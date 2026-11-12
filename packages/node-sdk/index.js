@@ -24,6 +24,7 @@ class SentinelNodeSDK {
   init(options = {}) {
     this.config = Object.assign(this.config, options);
     this.config.endpoint = this.config.endpoint.replace(/\/$/, '');
+    this.nodeId = `node-${this.config.serviceName}-${os.hostname().substring(0, 8)}`;
 
     // 1. Process Uncaught Exceptions
     process.on('uncaughtException', (err) => {

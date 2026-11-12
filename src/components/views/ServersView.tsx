@@ -17,9 +17,18 @@ import {
 
 export function ServersView() {
   const { servers, setActiveTab } = useTelemetry();
-  const [selectedNodeId, setSelectedNodeId] = useState<string>(servers[0]?.id || '');
 
-  const activeNode = servers.find((s) => s.id === selectedNodeId) || servers[0];
+  // Deduplicate nodes by name, retaining the latest reported node
+  const uniqueServers = React.useMemo(() => {
+    const map = new Map<string, (typeof servers)[0]>();
+    for (const s of servers) {
+      map.set(s.name, s);
+    }
+    return Array.from(map.values());
+  }, [servers]);
+
+  const [selectedNodeId, setSelectedNodeId] = useState<string>(uniqueServers[0]?.id || '');
+  const activeNode = uniqueServers.find((s) => s.id === selectedNodeId) || uniqueServers[0] || servers[0];
 
   return (
     <div className="space-y-6 animate-fadeIn pb-12">
@@ -48,8 +57,8 @@ export function ServersView() {
 
       {/* Node Selection Grid */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        {servers.map((node) => {
-          const isSelected = node.id === activeNode.id;
+        {uniqueServers.map((node) => {
+          const isSelected = node.id === activeNode?.id;
           const isDegraded = node.status === 'degraded';
           return (
             <div

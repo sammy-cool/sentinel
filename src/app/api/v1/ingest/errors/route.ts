@@ -1,32 +1,42 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { serverStore } from '@/lib/serverStore';
+import { getCorsHeaders, handleCorsPreflight } from '@/lib/cors';
+
+export const dynamic = 'force-dynamic';
 
 export async function POST(req: NextRequest) {
+  const corsHeaders = getCorsHeaders(req);
+
   try {
     const authHeader = req.headers.get('authorization');
-    const body = await req.json();
+    let body: any;
+    try {
+      body = await req.json();
+    } catch (_) {
+      const text = await req.text();
+      body = text ? JSON.parse(text) : {};
+    }
 
-    const { projectId, type = 'Error', message, stack, file, line, col, service = 'browser-client' } = body;
+    const { projectId, type = 'Error', message, stack, file = 'unknown', line = 1, col = 1, service = 'browser-client' } = body;
 
-    if (!projectId) {
+    if (!projectId || !message) {
       return NextResponse.json(
-        { success: false, error: 'Missing required field: projectId' },
-        { status: 400 }
+        { success: false, error: 'Missing required fields: projectId, message' },
+        { status: 400, headers: corsHeaders }
       );
     }
 
     if (!serverStore.validateKey(projectId, authHeader)) {
       return NextResponse.json(
         { success: false, error: 'Unauthorized: Invalid ingestion key' },
-        { status: 401 }
+        { status: 401, headers: corsHeaders }
       );
     }
 
-    // Record error in store
     const errorEvent = serverStore.addError({
       projectId,
       type,
-      message: message || 'Unknown error occurred',
+      message,
       stack,
       file,
       line: Number(line) || 1,
@@ -55,29 +65,16 @@ export async function POST(req: NextRequest) {
           occurrences: errorEvent.occurrences,
         },
       },
-      {
-        headers: {
-          'Access-Control-Allow-Origin': '*',
-          'Access-Control-Allow-Methods': 'POST, OPTIONS',
-          'Access-Control-Allow-Headers': 'Content-Type, Authorization',
-        },
-      }
+      { headers: corsHeaders }
     );
   } catch (error: any) {
     return NextResponse.json(
       { success: false, error: error.message || 'Internal Error Processing' },
-      { status: 500 }
+      { status: 500, headers: corsHeaders }
     );
   }
 }
 
-export async function OPTIONS() {
-  return new NextResponse(null, {
-    status: 200,
-    headers: {
-      'Access-Control-Allow-Origin': '*',
-      'Access-Control-Allow-Methods': 'POST, OPTIONS',
-      'Access-Control-Allow-Headers': 'Content-Type, Authorization',
-    },
-  });
+export async function OPTIONS(req: NextRequest) {
+  return handleCorsPreflight(req);
 }

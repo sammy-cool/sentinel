@@ -83,10 +83,14 @@ class TelemetryStore {
   }
 
   // Query Recent Logs
-  public getLogs(limit = 100, projectId?: string): LogEntry[] {
+  public getLogs(limit = 200, projectId?: string, service?: string): LogEntry[] {
     let rows: any[];
-    if (projectId && projectId !== 'all') {
+    if (projectId && projectId !== 'all' && service && service !== 'ALL') {
+      rows = db.prepare('SELECT * FROM telemetry_logs WHERE project_id = ? AND service = ? ORDER BY created_at DESC LIMIT ?').all(projectId, service, limit);
+    } else if (projectId && projectId !== 'all') {
       rows = db.prepare('SELECT * FROM telemetry_logs WHERE project_id = ? ORDER BY created_at DESC LIMIT ?').all(projectId, limit);
+    } else if (service && service !== 'ALL') {
+      rows = db.prepare('SELECT * FROM telemetry_logs WHERE service = ? ORDER BY created_at DESC LIMIT ?').all(service, limit);
     } else {
       rows = db.prepare('SELECT * FROM telemetry_logs ORDER BY created_at DESC LIMIT ?').all(limit);
     }
@@ -272,7 +276,28 @@ class TelemetryStore {
 
   // Get Server Nodes
   public getServerNodes(): ServerFleetNode[] {
-    const rows = db.prepare('SELECT * FROM server_nodes ORDER BY name ASC').all() as any[];
+    // Auto-prune stale external nodes inactive for > 5 minutes (except seed mock nodes)
+    try {
+      db.prepare(`
+        DELETE FROM server_nodes 
+        WHERE id NOT LIKE 'node-api-%' 
+          AND id NOT LIKE 'node-worker-%' 
+          AND last_heartbeat < datetime('now', '-5 minutes')
+      `).run();
+    } catch (_) {}
+
+    // Deduplicate by name, keeping the freshest heartbeat
+    const rows = db.prepare(`
+      SELECT * FROM server_nodes 
+      WHERE id IN (
+        SELECT id FROM (
+          SELECT id, ROW_NUMBER() OVER (PARTITION BY name ORDER BY last_heartbeat DESC) as rn 
+          FROM server_nodes
+        ) WHERE rn = 1
+      )
+      ORDER BY name ASC
+    `).all() as any[];
+
     return rows.map((r) => ({
       id: r.id,
       name: r.name,
@@ -292,7 +317,7 @@ class TelemetryStore {
   // Get Aggregated Stats
   public getStats() {
     const totalLogs = db.prepare('SELECT COUNT(*) as count FROM telemetry_logs').get() as { count: number };
-    const totalErrors = db.prepare('SELECT COUNT(*) as count FROM telemetry_errors WHERE status = "open"').get() as { count: number };
+    const totalErrors = db.prepare("SELECT COUNT(*) as count FROM telemetry_errors WHERE status = 'open'").get() as { count: number };
     return {
       totalLogs: totalLogs.count,
       totalErrors: totalErrors.count,

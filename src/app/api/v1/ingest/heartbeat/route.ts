@@ -1,10 +1,21 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { serverStore } from '@/lib/serverStore';
+import { getCorsHeaders, handleCorsPreflight } from '@/lib/cors';
+
+export const dynamic = 'force-dynamic';
 
 export async function POST(req: NextRequest) {
+  const corsHeaders = getCorsHeaders(req);
+
   try {
     const authHeader = req.headers.get('authorization');
-    const body = await req.json();
+    let body: any;
+    try {
+      body = await req.json();
+    } catch (_) {
+      const text = await req.text();
+      body = text ? JSON.parse(text) : {};
+    }
 
     const {
       projectId,
@@ -25,14 +36,14 @@ export async function POST(req: NextRequest) {
     if (!projectId || !nodeId) {
       return NextResponse.json(
         { success: false, error: 'Missing projectId or nodeId' },
-        { status: 400 }
+        { status: 400, headers: corsHeaders }
       );
     }
 
     if (!serverStore.validateKey(projectId, authHeader)) {
       return NextResponse.json(
         { success: false, error: 'Unauthorized: Invalid ingestion key' },
-        { status: 401 }
+        { status: 401, headers: corsHeaders }
       );
     }
 
@@ -52,11 +63,15 @@ export async function POST(req: NextRequest) {
       status,
     });
 
-    return NextResponse.json({ success: true, recorded: true });
+    return NextResponse.json({ success: true, recorded: true }, { headers: corsHeaders });
   } catch (err: any) {
     return NextResponse.json(
       { success: false, error: err.message || 'Internal Heartbeat Error' },
-      { status: 500 }
+      { status: 500, headers: corsHeaders }
     );
   }
+}
+
+export async function OPTIONS(req: NextRequest) {
+  return handleCorsPreflight(req);
 }

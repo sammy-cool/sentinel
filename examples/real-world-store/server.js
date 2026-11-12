@@ -232,11 +232,10 @@ server.listen(PORT, () => {
   console.log(`[Acme Storefront] Live customer app running on http://localhost:${PORT}`);
   console.log(`[Acme Storefront] Instrumented with @sentinel-observability/node -> reporting to http://localhost:3000`);
 
-  // Automated background real traffic simulator
-  // Every 5 seconds, it simulates a customer browsing products and making an order
+  // Simulated traffic: runs occasionally (every 60s) so it doesn't flood user's logs
   setInterval(() => {
     http.get(`http://localhost:${PORT}/api/catalog`, (res) => {
       res.resume();
     }).on('error', () => {});
-  }, 5000);
+  }, 60000);
 });

@@ -1,12 +1,15 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { serverStore } from '@/lib/serverStore';
 
+export const dynamic = 'force-dynamic';
+
 export async function GET(req: NextRequest) {
   const { searchParams } = new URL(req.url);
-  const limit = parseInt(searchParams.get('limit') || '50', 10);
+  const limit = parseInt(searchParams.get('limit') || '200', 10);
   const projectId = searchParams.get('projectId') || undefined;
+  const service = searchParams.get('service') || undefined;
 
-  const logs = serverStore.getLogs(limit, projectId);
+  const logs = serverStore.getLogs(limit, projectId, service);
   const errors = serverStore.getErrors(projectId);
   const stats = serverStore.getStats();
   const servers = serverStore.getServerNodes();

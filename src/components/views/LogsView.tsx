@@ -26,6 +26,9 @@ export function LogsView() {
   const [selectedLog, setSelectedLog] = useState<LogEntry | null>(null);
   const [copiedTrace, setCopiedTrace] = useState(false);
 
+  // Dynamically extract all services reporting logs
+  const availableServices = ['ALL', ...Array.from(new Set(logs.map((l) => l.service))).filter(Boolean)];
+
   const filteredLogs = logs.filter((log) => {
     if (levelFilter !== 'ALL' && log.level !== levelFilter) return false;
     if (serviceFilter !== 'ALL' && log.service !== serviceFilter) return false;
@@ -105,6 +108,23 @@ export function LogsView() {
             placeholder="Search log messages, trace IDs, IP addresses..."
             className="w-full pl-9 pr-3 py-2 bg-paper-50 rounded-lg border border-border text-xs text-ink-900 focus:outline-none focus:ring-2 focus:ring-forest-600 font-mono"
           />
+        </div>
+
+        {/* Service selector */}
+        <div className="flex items-center gap-1.5 bg-paper-100 px-3 py-1.5 rounded-lg border border-border-subtle text-xs">
+          <Filter className="w-3.5 h-3.5 text-ink-500" />
+          <span className="text-ink-600 font-medium">Service:</span>
+          <select
+            value={serviceFilter}
+            onChange={(e) => setServiceFilter(e.target.value)}
+            className="bg-white border border-border rounded px-2 py-1 text-xs text-ink-900 font-mono font-medium focus:outline-none focus:ring-1 focus:ring-forest-600"
+          >
+            {availableServices.map((svc) => (
+              <option key={svc} value={svc}>
+                {svc === 'ALL' ? 'All Services' : svc}
+              </option>
+            ))}
+          </select>
         </div>
 
         {/* Level filter tabs */}

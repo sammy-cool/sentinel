@@ -42,26 +42,31 @@
     var fullUrl = config.endpoint + url;
     var payload = JSON.stringify(data);
 
-    if (navigator.sendBeacon) {
+    // Prefer fetch with credentials: 'omit' to prevent CORS credential lockouts
+    if (window.fetch) {
       try {
-        var blob = new Blob([payload], { type: 'application/json' });
-        navigator.sendBeacon(fullUrl, blob);
+        fetch(fullUrl, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: 'Bearer ' + config.ingestKey,
+          },
+          body: payload,
+          keepalive: true,
+          credentials: 'omit',
+          mode: 'cors',
+        }).catch(function () {});
         return;
       } catch (e) {}
     }
 
-    // Fallback to fetch with keepalive
-    try {
-      fetch(fullUrl, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: 'Bearer ' + config.ingestKey,
-        },
-        body: payload,
-        keepalive: true,
-      }).catch(function () {});
-    } catch (e) {}
+    if (navigator.sendBeacon) {
+      try {
+        var blob = new Blob([payload], { type: 'text/plain;charset=UTF-8' });
+        navigator.sendBeacon(fullUrl, blob);
+        return;
+      } catch (e) {}
+    }
   }
 
   // 1. Error Tracking (window.onerror & unhandled rejections)

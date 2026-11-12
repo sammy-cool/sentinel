@@ -276,7 +276,7 @@ export function TelemetryProvider({ children }: { children: ReactNode }) {
     // Fetch newly ingested server events from real API
     const syncServerEvents = async () => {
       try {
-        const res = await fetch('/api/v1/telemetry/stream?limit=25');
+        const res = await fetch('/api/v1/telemetry/stream?limit=100');
         if (res.ok) {
           const json = await res.json();
           if (json.data && json.data.logs) {
@@ -284,6 +284,9 @@ export function TelemetryProvider({ children }: { children: ReactNode }) {
           }
           if (json.data && json.data.errors) {
             setErrors(json.data.errors);
+          }
+          if (json.data && json.data.servers && json.data.servers.length > 0) {
+            setServers(json.data.servers);
           }
         }
       } catch (e) {
