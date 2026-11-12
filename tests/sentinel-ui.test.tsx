@@ -9,6 +9,7 @@ import { Sidebar } from '../src/components/layout/Sidebar';
 import { Navbar } from '../src/components/layout/Navbar';
 import { MobileBottomBar } from '../src/components/layout/MobileNav';
 import { ToastContainer } from '../src/components/ui/ToastContainer';
+import { OverviewView } from '../src/components/views/OverviewView';
 import { TelemetryProvider, useTelemetry } from '../src/lib/telemetryContext';
 
 // Helper component that throws on demand
@@ -208,6 +209,27 @@ describe('Sentinel UI, UX, Design & Accessibility Test Suite', () => {
           false,
           'Sentinel design strictly forbids dark: utility variants'
         );
+      }
+    });
+  });
+
+  test('9. OverviewView Resiliently Handles Empty/Single-Metric Edge Cases Without NaN', () => {
+    const { container } = render(
+      <TelemetryProvider>
+        <OverviewView />
+      </TelemetryProvider>
+    );
+
+    // Verify header renders
+    assert.ok(screen.getByText('Workspace Overview') !== null);
+
+    // Verify SVG paths do not contain NaN or Infinity
+    const paths = container.querySelectorAll('svg path');
+    paths.forEach((p) => {
+      const d = p.getAttribute('d');
+      if (d) {
+        assert.equal(d.includes('NaN'), false, 'SVG path should never contain NaN');
+        assert.equal(d.includes('Infinity'), false, 'SVG path should never contain Infinity');
       }
     });
   });

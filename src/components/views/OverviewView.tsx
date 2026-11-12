@@ -62,18 +62,20 @@ export function OverviewView() {
       ? `${(projects.reduce((acc, p) => acc + (p.errorRate || 0), 0) / projects.length).toFixed(2)}%`
       : '0.00%';
 
-  // SVG Chart Calculation for Requests & Latency
-  const maxReq = Math.max(...metrics.map((m) => m.requests), 3000);
+  // SVG Chart Calculation for Requests & Latency (Defensive Zero-Divide & Empty-State Guard)
+  const safeMetrics =
+    metrics.length > 0 ? metrics : [{ timestamp: '00:00', requests: 0, latency: 0, errorRate: 0 }];
+  const maxReq = Math.max(...safeMetrics.map((m) => m.requests || 0), 3000);
   const chartHeight = 140;
   const chartWidth = 720;
-  const stepX = chartWidth / (metrics.length - 1);
+  const stepX = safeMetrics.length > 1 ? chartWidth / (safeMetrics.length - 1) : chartWidth;
 
-  const points = metrics.map((m, i) => {
+  const points = safeMetrics.map((m, i) => {
     const x = i * stepX;
-    const y = chartHeight - (m.requests / maxReq) * (chartHeight - 20) - 10;
-    return `${x},${y}`;
+    const y = chartHeight - ((m.requests || 0) / maxReq) * (chartHeight - 20) - 10;
+    return `${x},${isNaN(y) ? chartHeight - 10 : y}`;
   });
-  const pathD = `M ${points.join(' L ')}`;
+  const pathD = points.length > 0 ? `M ${points.join(' L ')}` : `M 0,${chartHeight - 10}`;
   const areaD = `${pathD} L ${chartWidth},${chartHeight} L 0,${chartHeight} Z`;
 
   return (
