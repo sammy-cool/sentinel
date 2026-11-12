@@ -169,11 +169,17 @@ export function TelemetryProvider({ children }: { children: ReactNode }) {
     };
     setProjects((prev) => [newProj, ...prev]);
 
-    // Persist to SQLite
+    // Persist to SQLite with exact same id and ingestion key
     fetch('/api/v1/projects', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name, platform, environment }),
+      body: JSON.stringify({
+        id: newProj.id,
+        name,
+        platform,
+        environment,
+        ingestionKey: newProj.ingestionKey,
+      }),
     }).catch(() => {});
 
     addToast({

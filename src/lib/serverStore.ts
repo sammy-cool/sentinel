@@ -60,13 +60,15 @@ class TelemetryStore {
 
   // Add Project
   public addProject(p: {
+    id?: string;
     name: string;
     platform: Project['platform'];
     environment: Project['environment'];
+    ingestionKey?: string;
   }): Project {
     const slug = p.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
-    const id = `proj-${Date.now()}`;
-    const ingestionKey = `snt_${p.environment}_${Math.random().toString(36).substring(2, 14)}`;
+    const id = p.id || `proj-${Date.now()}`;
+    const ingestionKey = p.ingestionKey || `snt_${p.environment}_${Math.random().toString(36).substring(2, 14)}`;
     const domain = `${slug}.internal`;
 
     db.prepare(`

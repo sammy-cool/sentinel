@@ -69,6 +69,8 @@ export function OnboardingModal() {
     };
   }, [onboardingOpen, handleClose]);
 
+  if (!onboardingOpen) return null;
+
   const handleCreate = () => {
     if (!name.trim()) return;
     const proj = createProject(name.trim(), platform, environment);
@@ -253,6 +255,12 @@ export function OnboardingModal() {
                   placeholder="e.g. Acme Mobile API, Global Checkout, Storefront..."
                   value={name}
                   onChange={(e) => setName(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && name.trim()) {
+                      e.preventDefault();
+                      handleCreate();
+                    }
+                  }}
                   className="w-full px-3.5 py-2.5 rounded-lg border border-border text-xs text-ink-900 focus:outline-none focus:ring-2 focus:ring-forest-600 bg-paper-50 focus:bg-white transition-all"
                   autoFocus
                 />

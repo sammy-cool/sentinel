@@ -15,7 +15,7 @@ export async function POST(req: NextRequest) {
 
   try {
     const body = await req.json();
-    const { name, platform = 'nextjs', environment = 'production' } = body;
+    const { id, name, platform = 'nextjs', environment = 'production', ingestionKey } = body;
 
     if (!name || !name.trim()) {
       return NextResponse.json(
@@ -25,9 +25,11 @@ export async function POST(req: NextRequest) {
     }
 
     const project = serverStore.addProject({
+      id,
       name: name.trim(),
       platform,
       environment,
+      ingestionKey,
     });
 
     return NextResponse.json({ success: true, data: project }, { headers: corsHeaders });
