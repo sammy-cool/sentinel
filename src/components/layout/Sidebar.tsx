@@ -41,10 +41,14 @@ interface SidebarSection {
 }
 
 export function Sidebar({ className = '' }: { className?: string }) {
-  const { activeTab, setActiveTab, incidents, errors } = useTelemetry();
+  const { activeTab, setActiveTab, incidents, errors, projects, probes, team, servers } =
+    useTelemetry();
 
   const activeIncidentsCount = incidents.filter((i) => i.status !== 'resolved').length;
   const activeErrorsCount = errors.filter((e) => e.status !== 'resolved').length;
+  const probeUpRate = probes.length
+    ? Math.round((probes.filter((p) => p.status !== 'down').length / probes.length) * 100)
+    : 100;
 
   const sections: SidebarSection[] = [
     {
@@ -55,7 +59,7 @@ export function Sidebar({ className = '' }: { className?: string }) {
           id: 'projects',
           label: 'Projects & Envs',
           icon: <Layers className="w-4 h-4" />,
-          badge: '5',
+          badge: projects.length > 0 ? projects.length : undefined,
         },
       ],
     },
@@ -63,7 +67,12 @@ export function Sidebar({ className = '' }: { className?: string }) {
       title: 'Observability',
       items: [
         { id: 'rum', label: 'Real User (RUM)', icon: <Globe className="w-4 h-4" /> },
-        { id: 'servers', label: 'Servers & Node Fleet', icon: <Server className="w-4 h-4" /> },
+        {
+          id: 'servers',
+          label: 'Servers & Node Fleet',
+          icon: <Server className="w-4 h-4" />,
+          badge: servers.length > 0 ? servers.length : undefined,
+        },
         { id: 'api', label: 'API Performance', icon: <Zap className="w-4 h-4" /> },
         { id: 'database', label: 'Databases & Pools', icon: <Database className="w-4 h-4" /> },
         {
@@ -84,7 +93,7 @@ export function Sidebar({ className = '' }: { className?: string }) {
           id: 'uptime',
           label: 'Uptime & Synthetics',
           icon: <Radio className="w-4 h-4" />,
-          badge: '100%',
+          badge: `${probeUpRate}%`,
         },
       ],
     },
@@ -124,7 +133,12 @@ export function Sidebar({ className = '' }: { className?: string }) {
     {
       title: 'System & Governance',
       items: [
-        { id: 'team', label: 'Team & RBAC', icon: <Users className="w-4 h-4" /> },
+        {
+          id: 'team',
+          label: 'Team & RBAC',
+          icon: <Users className="w-4 h-4" />,
+          badge: team.length > 0 ? team.length : undefined,
+        },
         { id: 'settings', label: 'Privacy & Retention', icon: <Settings className="w-4 h-4" /> },
         { id: 'billing', label: 'Billing & Self-Hosted', icon: <CreditCard className="w-4 h-4" /> },
         {
