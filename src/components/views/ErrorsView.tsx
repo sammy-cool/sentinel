@@ -19,7 +19,7 @@ import {
 } from 'lucide-react';
 
 export function ErrorsView() {
-  const { errors, setActiveTab, addToast } = useTelemetry();
+  const { errors, setActiveTab, addToast, recordAuditAction } = useTelemetry();
   const [selectedError, setSelectedError] = useState<ErrorEvent | undefined>(errors[0]);
   const [copiedStack, setCopiedStack] = useState(false);
   const [localErrors, setLocalErrors] = useState<ErrorEvent[]>(errors);
@@ -30,13 +30,23 @@ export function ErrorsView() {
     setSelectedError((prev) => (prev && errors.some((e) => e.id === prev.id) ? prev : errors[0]));
   }, [errors]);
 
-  const handleResolve = (id: string) => {
+  const handleResolve = async (id: string) => {
     setLocalErrors((prev) =>
       prev.map((err) => (err.id === id ? { ...err, status: 'resolved' } : err))
     );
     if (selectedError?.id === id) {
       setSelectedError((prev) => (prev ? { ...prev, status: 'resolved' } : undefined));
     }
+
+    try {
+      await fetch('/api/v1/errors', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id, status: 'resolved' }),
+      });
+      recordAuditAction?.('error:resolve', 'error', id, `Resolved ${selectedError?.type || 'exception'} in release tracking`);
+    } catch (_) {}
+
     addToast({
       type: 'success',
       title: 'Exception Marked as Resolved',

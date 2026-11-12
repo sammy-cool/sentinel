@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { serverStore } from '@/lib/serverStore';
-import { corsHeaders, handleCorsPreflight } from '@/lib/cors';
+import { getCorsHeaders, handleCorsPreflight } from '@/lib/cors';
 
 export const dynamic = 'force-dynamic';
 
@@ -25,12 +25,40 @@ function parseOtlpAttributes(attrs: any[] = []): Record<string, string> {
 }
 
 export async function POST(request: NextRequest) {
-  const originHeaders = corsHeaders(request);
+  const cors = getCorsHeaders(request);
   try {
+    const authHeader = request.headers.get('authorization') || request.headers.get('x-sentinel-key');
     const body = await request.json();
-    let totalIngested = 0;
 
+    // Authenticate and resolve project
+    let projectId = body.projectId;
+    if (authHeader) {
+      const resolved = serverStore.resolveProjectByKey(authHeader);
+      if (resolved) {
+        projectId = resolved.id;
+      }
+    }
+    const finalProjectId = projectId || serverStore.getFirstProjectId();
+
+    // Rate Limiting
+    const rateLimit = serverStore.checkRateLimit(authHeader || finalProjectId, 1000, 60000);
+    const rateHeaders = {
+      ...cors,
+      'X-RateLimit-Limit': String(rateLimit.limit),
+      'X-RateLimit-Remaining': String(rateLimit.remaining),
+      'X-RateLimit-Reset': String(Math.ceil(rateLimit.resetAt / 1000)),
+    };
+
+    if (!rateLimit.allowed) {
+      return NextResponse.json(
+        { error: 'Rate limit exceeded for OTLP traces stream', retryAfter: 60 },
+        { status: 429, headers: { ...rateHeaders, 'Retry-After': '60' } }
+      );
+    }
+
+    let totalIngested = 0;
     const resourceSpans = body.resourceSpans || [];
+
     for (const rs of resourceSpans) {
       const resourceAttrs = parseOtlpAttributes(rs.resource?.attributes);
       const serviceName = resourceAttrs['service.name'] || 'otlp-service';
@@ -45,10 +73,10 @@ export async function POST(request: NextRequest) {
           const isError =
             span.status?.code === 2 ||
             span.status?.code === 'STATUS_CODE_ERROR' ||
-            parseInt(spanAttrs['http.status_code'] || '200') >= 500;
+            parseInt(spanAttrs['http.status_code'] || '200', 10) >= 500;
 
           serverStore.ingestSpan({
-            projectId: spanAttrs['sentinel.project_id'] || 'proj-1',
+            projectId: spanAttrs['sentinel.project_id'] || finalProjectId,
             traceId: span.traceId || `tr_${Math.random().toString(36).substring(2, 12)}`,
             parentId: span.parentSpanId || null,
             id: span.spanId || `sp_${Math.random().toString(36).substring(2, 10)}`,
@@ -58,7 +86,7 @@ export async function POST(request: NextRequest) {
             startOffsetMs: 0,
             status: isError ? 'error' : 'ok',
             tags: { ...resourceAttrs, ...spanAttrs },
-          });
+          }, finalProjectId);
           totalIngested++;
         }
       }
@@ -68,13 +96,14 @@ export async function POST(request: NextRequest) {
       {
         partialSuccess: {},
         ingestedSpans: totalIngested,
+        projectId: finalProjectId,
       },
-      { headers: originHeaders }
+      { headers: rateHeaders }
     );
   } catch (error: any) {
     return NextResponse.json(
       { error: 'Failed to process OTLP traces', details: error.message },
-      { status: 400, headers: originHeaders }
+      { status: 400, headers: cors }
     );
   }
 }

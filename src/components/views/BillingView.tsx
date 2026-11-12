@@ -15,10 +15,18 @@ import {
 } from 'lucide-react';
 
 export function BillingView() {
-  const { addToast } = useTelemetry();
+  const { logs = [], errors = [], traces = [], probes = [], addToast } = useTelemetry();
   const [activeTabBilling, setActiveTabBilling] = useState<'saas' | 'selfhosted'>('saas');
+  const [selectedPlan, setSelectedPlan] = useState<'Developer' | 'Pro' | 'Enterprise'>('Pro');
   const [licenseKey, setLicenseKey] = useState('');
   const [copiedCompose, setCopiedCompose] = useState(false);
+
+  const totalEvents = logs.length + errors.length + traces.length;
+  const quotaLimit = 5000000;
+  const eventPercent = Math.min(100, Math.max(1, Number(((totalEvents / quotaLimit) * 100).toFixed(2))));
+  const probeCount = probes.length;
+  const maxProbes = 10;
+  const probePercent = Math.min(100, Math.round((probeCount / maxProbes) * 100));
 
   const handleActivateLicense = () => {
     if (!licenseKey.trim()) return;
@@ -105,34 +113,34 @@ export function BillingView() {
               <div>
                 <div className="flex justify-between text-xs text-ink-700 mb-1">
                   <span>Monthly Ingestion Events</span>
-                  <span className="font-mono font-bold">1.48M / 5.0M</span>
+                  <span className="font-mono font-bold">{totalEvents.toLocaleString()} / 5.0M</span>
                 </div>
                 <div className="w-full bg-paper-200 h-2 rounded-full overflow-hidden">
-                  <div className="bg-forest-700 h-full rounded-full" style={{ width: '29.6%' }} />
+                  <div className="bg-forest-700 h-full rounded-full transition-all duration-500" style={{ width: `${eventPercent}%` }} />
                 </div>
-                <span className="text-[10px] text-ink-400 mt-1 block">70.4% quota available</span>
+                <span className="text-[10px] text-ink-400 mt-1 block">{(100 - eventPercent).toFixed(1)}% quota available</span>
               </div>
 
               <div>
                 <div className="flex justify-between text-xs text-ink-700 mb-1">
                   <span>Trace Storage Retention</span>
-                  <span className="font-mono font-bold">34 GB / 100 GB</span>
+                  <span className="font-mono font-bold">14-Day Window</span>
                 </div>
                 <div className="w-full bg-paper-200 h-2 rounded-full overflow-hidden">
                   <div className="bg-forest-700 h-full rounded-full" style={{ width: '34%' }} />
                 </div>
-                <span className="text-[10px] text-ink-400 mt-1 block">14-day rolling window</span>
+                <span className="text-[10px] text-ink-400 mt-1 block">Configured in System Settings</span>
               </div>
 
               <div>
                 <div className="flex justify-between text-xs text-ink-700 mb-1">
                   <span>Synthetic Probe Endpoints</span>
-                  <span className="font-mono font-bold">6 / 10 Probes</span>
+                  <span className="font-mono font-bold">{probeCount} / {maxProbes} Probes</span>
                 </div>
                 <div className="w-full bg-paper-200 h-2 rounded-full overflow-hidden">
-                  <div className="bg-forest-700 h-full rounded-full" style={{ width: '60%' }} />
+                  <div className="bg-forest-700 h-full rounded-full transition-all duration-500" style={{ width: `${probePercent}%` }} />
                 </div>
-                <span className="text-[10px] text-ink-400 mt-1 block">6 global regions active</span>
+                <span className="text-[10px] text-ink-400 mt-1 block">{probeCount} active probe targets</span>
               </div>
             </div>
           </div>

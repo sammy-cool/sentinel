@@ -15,7 +15,7 @@ import {
 } from 'lucide-react';
 
 export function SettingsView() {
-  const { currentUser, addToast } = useTelemetry();
+  const { currentUser, addToast, recordAuditAction } = useTelemetry();
   const canSave = hasPermission(currentUser.role, 'settings:save');
   const canPrune = hasPermission(currentUser.role, 'settings:prune');
 
@@ -28,6 +28,22 @@ export function SettingsView() {
   const [allowedDomains, setAllowedDomains] = useState('store.sentinel.dev\napp.sentinel.dev\nauth.sentinel.dev');
   const [pruning, setPruning] = useState(false);
 
+  React.useEffect(() => {
+    fetch('/api/v1/settings/retention')
+      .then((res) => res.json())
+      .then((json) => {
+        if (json.success && Array.isArray(json.data)) {
+          const logsPolicy = json.data.find((p: any) => p.tableName === 'telemetry_logs');
+          const spansPolicy = json.data.find((p: any) => p.tableName === 'telemetry_spans');
+          const vitalsPolicy = json.data.find((p: any) => p.tableName === 'telemetry_vitals');
+          if (logsPolicy) setRetentionLogs(String(logsPolicy.retentionDays));
+          if (spansPolicy) setRetentionTraces(String(spansPolicy.retentionDays));
+          if (vitalsPolicy) setRetentionMetrics(String(vitalsPolicy.retentionDays));
+        }
+      })
+      .catch(() => {});
+  }, []);
+
   const handlePruneNow = async () => {
     setPruning(true);
     try {
@@ -38,6 +54,7 @@ export function SettingsView() {
       });
       const json = await res.json();
       if (json.success) {
+        recordAuditAction?.('settings:prune', 'database', 'sqlite', `Pruned telemetry data older than ${retentionMetrics} days`);
         addToast({
           type: 'success',
           title: 'Database Pruned Successfully',
@@ -48,11 +65,24 @@ export function SettingsView() {
     setPruning(false);
   };
 
-  const handleSave = () => {
+  const handleSave = async () => {
+    try {
+      await fetch('/api/v1/settings/retention', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          retentionMetrics,
+          retentionLogs,
+          retentionTraces,
+        }),
+      });
+      recordAuditAction?.('settings:save', 'retention', 'policies', `Updated telemetry retention: logs ${retentionLogs}d, traces ${retentionTraces}d, metrics ${retentionMetrics}d`);
+    } catch (_) {}
+
     addToast({
       type: 'success',
       title: 'Privacy & Retention Rules Saved',
-      message: 'Ingestion gateways synchronized with zero downtime.',
+      message: 'Ingestion gateways and SQLite retention policies synchronized with zero downtime.',
     });
   };
 

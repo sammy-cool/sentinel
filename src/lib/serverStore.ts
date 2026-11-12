@@ -701,6 +701,16 @@ class TelemetryStore {
     }));
   }
 
+  // Update Error status in SQLite (open, investigating, resolved, ignored)
+  public updateErrorStatus(id: string, status: 'open' | 'investigating' | 'resolved' | 'ignored'): boolean {
+    try {
+      const res = db.prepare('UPDATE telemetry_errors SET status = ? WHERE id = ?').run(status, id);
+      return res.changes > 0;
+    } catch (_) {
+      return false;
+    }
+  }
+
   // Record / Update Web Vital
   public recordVital(projectId: string, name: string, value: number, service: string) {
     if (this.isProjectPaused(projectId)) return;
@@ -1006,6 +1016,31 @@ class TelemetryStore {
       prunedVitals: vitalsPruned,
       prunedErrors: errorsPruned,
     };
+  }
+
+  // Get active retention policies
+  public getRetentionPolicies(): Array<{ id: string; tableName: string; retentionDays: number; lastPruned: string }> {
+    try {
+      const rows = db.prepare('SELECT id, table_name, retention_days, last_pruned FROM retention_policies').all() as any[];
+      return rows.map((r) => ({
+        id: r.id,
+        tableName: r.table_name,
+        retentionDays: r.retention_days,
+        lastPruned: r.last_pruned,
+      }));
+    } catch (_) {
+      return [];
+    }
+  }
+
+  // Update retention days for specific telemetry table
+  public updateRetentionPolicy(tableName: string, retentionDays: number): boolean {
+    try {
+      const res = db.prepare('UPDATE retention_policies SET retention_days = ? WHERE table_name = ?').run(retentionDays, tableName);
+      return res.changes > 0;
+    } catch (_) {
+      return false;
+    }
   }
 
   // Get Aggregated Stats

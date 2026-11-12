@@ -508,4 +508,107 @@ describe('Sentinel Enterprise Platform Verification Suite', () => {
     assert.ok(found, 'Recorded audit entry should be present in audit trail query');
   });
 
+  test('21. Error Lifecycle Status Resolution API & DB Persistence', async () => {
+    // 1. Ingest an error event to have an open error
+    const ingestRes = await fetch(`${BASE_URL}/api/v1/ingest/errors`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${TEST_KEY}`,
+      },
+      body: JSON.stringify({
+        projectId: 'proj-1',
+        type: 'DatabaseConnectionTimeout',
+        message: 'Pool exhausted during peak batch checkout',
+        service: 'checkout-service',
+      }),
+    });
+    assert.equal(ingestRes.status, 200);
+    const ingestJson = await ingestRes.json();
+    const errorId = ingestJson.data.errorId;
+
+    // 2. Resolve error via PATCH /api/v1/errors
+    const patchRes = await fetch(`${BASE_URL}/api/v1/errors`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id: errorId, status: 'resolved' }),
+    });
+    assert.equal(patchRes.status, 200);
+    const patchJson = await patchRes.json();
+    assert.equal(patchJson.success, true);
+    assert.equal(patchJson.data.status, 'resolved');
+
+    // 3. Verify via GET /api/v1/errors that the status persisted
+    const getRes = await fetch(`${BASE_URL}/api/v1/errors?projectId=proj-1`);
+    assert.equal(getRes.status, 200);
+    const getJson = await getRes.json();
+    const resolvedItem = getJson.data.find((e) => e.id === errorId);
+    assert.ok(resolvedItem, 'Target error should exist in database');
+    assert.equal(resolvedItem.status, 'resolved');
+  });
+
+  test('22. Dynamic Retention Policies Management API', async () => {
+    // 1. Fetch current policies
+    const getRes = await fetch(`${BASE_URL}/api/v1/settings/retention`);
+    assert.equal(getRes.status, 200);
+    const getJson = await getRes.json();
+    assert.equal(getJson.success, true);
+    assert.ok(Array.isArray(getJson.data));
+    assert.ok(getJson.data.length >= 1);
+
+    // 2. Update retention policy
+    const postRes = await fetch(`${BASE_URL}/api/v1/settings/retention`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        retentionLogs: '21',
+        retentionTraces: '10',
+        retentionMetrics: '45',
+      }),
+    });
+    assert.equal(postRes.status, 200);
+    const postJson = await postRes.json();
+    assert.equal(postJson.success, true);
+
+    const logsPolicy = postJson.data.find((p) => p.tableName === 'telemetry_logs');
+    assert.ok(logsPolicy, 'telemetry_logs policy should exist');
+    assert.equal(logsPolicy.retentionDays, 21);
+  });
+
+  test('23. OTLP OpenTelemetry Traces Ingestion with Compliance Headers', async () => {
+    const res = await fetch(`${BASE_URL}/v1/traces`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${TEST_KEY}`,
+      },
+      body: JSON.stringify({
+        resourceSpans: [
+          {
+            resource: {
+              attributes: [{ key: 'service.name', value: { stringValue: 'order-processor' } }],
+            },
+            scopeSpans: [
+              {
+                spans: [
+                  {
+                    traceId: 'tr_otlp_compliance_01',
+                    spanId: 'sp_otlp_01',
+                    name: 'checkout.processPayment',
+                    startTimeUnixNano: '1700000000000000000',
+                    endTimeUnixNano: '1700000000045000000',
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      }),
+    });
+    assert.equal(res.status, 200);
+    const json = await res.json();
+    assert.equal(json.ingestedSpans, 1);
+    assert.ok(res.headers.get('x-ratelimit-limit') !== null, 'Should have rate limit header');
+  });
+
 });
