@@ -1,5 +1,5 @@
 import db from './db';
-import { LogEntry, ErrorEvent, WebVitalMetric, Project, ServerFleetNode } from '@/types';
+import { LogEntry, ErrorEvent, WebVitalMetric, Project, ServerFleetNode, TraceSpan } from '@/types';
 
 class TelemetryStore {
   private static instance: TelemetryStore;
@@ -19,6 +19,254 @@ class TelemetryStore {
     const cleanKey = key.replace(/^Bearer\s+/i, '').trim();
     const row = db.prepare('SELECT id FROM projects WHERE id = ? AND ingestion_key = ?').get(projectId, cleanKey);
     return !!row;
+  }
+
+  // Add Project
+  public addProject(p: {
+    name: string;
+    platform: Project['platform'];
+    environment: Project['environment'];
+  }): Project {
+    const slug = p.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
+    const id = `proj-${Date.now()}`;
+    const ingestionKey = `snt_${p.environment}_${Math.random().toString(36).substring(2, 14)}`;
+    const domain = `${slug}.internal`;
+
+    db.prepare(`
+      INSERT INTO projects (id, name, slug, platform, environment, status, uptime, ingestion_key, domain)
+      VALUES (?, ?, ?, ?, ?, 'healthy', 100.0, ?, ?)
+    `).run(id, p.name, slug, p.platform, p.environment, ingestionKey, domain);
+
+    return {
+      id,
+      name: p.name,
+      slug,
+      platform: p.platform,
+      environment: p.environment,
+      status: 'healthy',
+      uptime: 100.0,
+      requestRate: 0,
+      p95Latency: 0,
+      errorRate: 0,
+      ingestionKey,
+      domain,
+      lastActive: 'Just registered',
+    };
+  }
+
+  // Record Trace Span
+  public recordSpan(span: {
+    id?: string;
+    projectId: string;
+    traceId: string;
+    parentId?: string | null;
+    name: string;
+    service: string;
+    durationMs: number;
+    startOffsetMs?: number;
+    status?: 'ok' | 'error';
+    tags?: Record<string, string>;
+  }): string {
+    const spanId = span.id || `sp_${Math.random().toString(36).substring(2, 10)}`;
+    db.prepare(`
+      INSERT INTO telemetry_spans (id, project_id, trace_id, parent_id, name, service, duration_ms, start_offset_ms, status, tags_json)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT(id) DO UPDATE SET
+        duration_ms = excluded.duration_ms,
+        status = excluded.status,
+        tags_json = excluded.tags_json
+    `).run(
+      spanId,
+      span.projectId,
+      span.traceId,
+      span.parentId || null,
+      span.name,
+      span.service,
+      span.durationMs,
+      span.startOffsetMs || 0,
+      span.status || 'ok',
+      JSON.stringify(span.tags || {})
+    );
+    return spanId;
+  }
+
+  // Get Traces (Grouped and Tree-Structured)
+  public getTraces(limit = 10, projectId?: string) {
+    this.seedInitialSpansIfEmpty();
+
+    const query =
+      projectId && projectId !== 'all'
+        ? db.prepare('SELECT DISTINCT trace_id FROM telemetry_spans WHERE project_id = ? ORDER BY created_at DESC LIMIT ?')
+        : db.prepare('SELECT DISTINCT trace_id FROM telemetry_spans ORDER BY created_at DESC LIMIT ?');
+
+    const traceRows = (
+      projectId && projectId !== 'all' ? query.all(projectId, limit) : query.all(limit)
+    ) as { trace_id: string }[];
+
+    if (!traceRows || traceRows.length === 0) {
+      return [];
+    }
+
+    const traces = [];
+
+    for (const { trace_id } of traceRows) {
+      const spans = db.prepare(`
+        SELECT * FROM telemetry_spans 
+        WHERE trace_id = ? 
+        ORDER BY start_offset_ms ASC, duration_ms DESC
+      `).all(trace_id) as any[];
+
+      if (spans.length === 0) continue;
+
+      const spanMap = new Map<string, TraceSpan>();
+      for (const s of spans) {
+        let tags: Record<string, string> = {};
+        try {
+          tags = JSON.parse(s.tags_json || '{}');
+        } catch (_) {}
+
+        spanMap.set(s.id, {
+          id: s.id,
+          name: s.name,
+          service: s.service,
+          durationMs: s.duration_ms,
+          startOffsetMs: s.start_offset_ms,
+          status: s.status as 'ok' | 'error',
+          tags,
+          children: [],
+        });
+      }
+
+      let rootSpan: TraceSpan | null = null;
+      for (const s of spans) {
+        const spanObj = spanMap.get(s.id)!;
+        if (s.parent_id && spanMap.has(s.parent_id)) {
+          spanMap.get(s.parent_id)!.children!.push(spanObj);
+        } else if (!rootSpan) {
+          rootSpan = spanObj;
+        } else {
+          rootSpan.children!.push(spanObj);
+        }
+      }
+
+      if (!rootSpan) rootSpan = Array.from(spanMap.values())[0];
+
+      const totalDuration = spans.reduce(
+        (max, s) => Math.max(max, s.start_offset_ms + s.duration_ms),
+        rootSpan.durationMs
+      );
+
+      const isError = spans.some((s) => s.status === 'error');
+      const service = rootSpan.service;
+      const statusText = isError ? '504 Gateway Timeout' : '200 OK';
+
+      traces.push({
+        id: trace_id,
+        traceId: trace_id,
+        name: rootSpan.name,
+        service,
+        status: statusText,
+        durationMs: Math.round(totalDuration),
+        rootSpan,
+        isError,
+      });
+    }
+
+    return traces;
+  }
+
+  // Seed default rich traces if empty
+  private seedInitialSpansIfEmpty() {
+    try {
+      const count = (db.prepare('SELECT count(*) as c FROM telemetry_spans').get() as any).c;
+      if (count === 0) {
+        // Trace 1: Stripe checkout timeout
+        this.recordSpan({
+          id: 'sp_chk_root',
+          projectId: 'proj-1',
+          traceId: 'tr_3c2d1e0f9a8b',
+          name: 'POST /api/v1/orders/checkout',
+          service: 'order-service',
+          durationMs: 5420,
+          startOffsetMs: 0,
+          status: 'error',
+          tags: { 'http.method': 'POST', 'http.status_code': '504', 'http.target': '/api/v1/orders/checkout', 'client.ip': '203.0.113.195' },
+        });
+        this.recordSpan({
+          id: 'sp_chk_auth',
+          projectId: 'proj-1',
+          traceId: 'tr_3c2d1e0f9a8b',
+          parentId: 'sp_chk_root',
+          name: 'express:middleware authenticateJWT',
+          service: 'order-service',
+          durationMs: 14,
+          startOffsetMs: 2,
+          status: 'ok',
+          tags: { 'auth.jwt_valid': 'true', 'user.id': 'usr_4a8b9c' },
+        });
+        this.recordSpan({
+          id: 'sp_chk_pg',
+          projectId: 'proj-1',
+          traceId: 'tr_3c2d1e0f9a8b',
+          parentId: 'sp_chk_root',
+          name: 'pg:query SELECT balance FROM accounts',
+          service: 'order-service',
+          durationMs: 38,
+          startOffsetMs: 18,
+          status: 'ok',
+          tags: { 'db.system': 'postgresql', 'db.statement': 'SELECT balance FROM accounts WHERE user_id = $1 FOR UPDATE' },
+        });
+        this.recordSpan({
+          id: 'sp_chk_stripe',
+          projectId: 'proj-1',
+          traceId: 'tr_3c2d1e0f9a8b',
+          parentId: 'sp_chk_root',
+          name: 'https:POST api.stripe.com/v1/payment_intents',
+          service: 'stripe-gateway',
+          durationMs: 5000,
+          startOffsetMs: 62,
+          status: 'error',
+          tags: { 'error.type': 'ETIMEDOUT', 'peer.service': 'stripe-api', 'error.message': 'Socket connection timed out after 5000ms' },
+        });
+
+        // Trace 2: User app /about view
+        this.recordSpan({
+          id: 'sp_about_01',
+          projectId: 'proj-1',
+          traceId: 'tr_8f1a2b3c4d5e',
+          name: 'HTTP GET /about',
+          service: 'morning-routine-sender',
+          durationMs: 42,
+          startOffsetMs: 0,
+          status: 'ok',
+          tags: { 'http.method': 'GET', 'http.target': '/about', 'http.status_code': '200', 'client.ip': '127.0.0.1', 'user_agent': 'Chrome/157.0.0.0' },
+        });
+        this.recordSpan({
+          id: 'sp_about_02',
+          projectId: 'proj-1',
+          traceId: 'tr_8f1a2b3c4d5e',
+          parentId: 'sp_about_01',
+          name: 'express:middleware helmet',
+          service: 'morning-routine-sender',
+          durationMs: 4,
+          startOffsetMs: 1,
+          status: 'ok',
+          tags: { 'csp.enforced': 'true' },
+        });
+        this.recordSpan({
+          id: 'sp_about_03',
+          projectId: 'proj-1',
+          traceId: 'tr_8f1a2b3c4d5e',
+          parentId: 'sp_about_01',
+          name: 'fs:readFile public/about.html',
+          service: 'morning-routine-sender',
+          durationMs: 18,
+          startOffsetMs: 6,
+          status: 'ok',
+          tags: { 'file.bytes': '72707' },
+        });
+      }
+    } catch (_) {}
   }
 
   // Get Projects

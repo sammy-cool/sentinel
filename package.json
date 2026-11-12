@@ -6,7 +6,8 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "next lint"
+    "lint": "next lint",
+    "test": "node --test tests/sentinel-e2e.test.js"
   },
   "dependencies": {
     "@types/better-sqlite3": "^9.6.0",

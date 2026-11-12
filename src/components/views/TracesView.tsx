@@ -15,7 +15,7 @@ import {
 } from 'lucide-react';
 
 export function TracesView() {
-  const { trace, setActiveTab } = useTelemetry();
+  const { trace, traces, setActiveTab } = useTelemetry();
 
   const TRACE_CATALOG = React.useMemo(() => [
     {
@@ -122,17 +122,32 @@ export function TracesView() {
     },
   ], [trace]);
 
-  const [activeTraceId, setActiveTraceId] = useState<string>(TRACE_CATALOG[0].id);
-  const activeTraceItem = TRACE_CATALOG.find((t) => t.id === activeTraceId) || TRACE_CATALOG[0];
+  const effectiveCatalog = React.useMemo(() => {
+    if (traces && traces.length > 0) {
+      return traces;
+    }
+    return TRACE_CATALOG;
+  }, [traces, TRACE_CATALOG]);
+
+  const [activeTraceId, setActiveTraceId] = useState<string>(effectiveCatalog[0]?.id || 'tr_3c2d1e0f9a8b');
+  const activeTraceItem =
+    effectiveCatalog.find((t: any) => t.id === activeTraceId || t.traceId === activeTraceId) ||
+    effectiveCatalog[0] ||
+    TRACE_CATALOG[0];
   const [selectedSpan, setSelectedSpan] = useState<TraceSpan>(activeTraceItem.rootSpan);
 
   // Sync selected span when trace changes
   React.useEffect(() => {
-    setSelectedSpan(activeTraceItem.rootSpan);
+    if (activeTraceItem && activeTraceItem.rootSpan) {
+      setSelectedSpan(activeTraceItem.rootSpan);
+    }
   }, [activeTraceId, activeTraceItem]);
 
   // Flatten trace spans with offsets for the waterfall
-  const allSpans: TraceSpan[] = [activeTraceItem.rootSpan, ...(activeTraceItem.rootSpan.children || [])];
+  const allSpans: TraceSpan[] = [
+    activeTraceItem.rootSpan,
+    ...(activeTraceItem.rootSpan.children || []),
+  ];
   const totalDuration = activeTraceItem.rootSpan.durationMs;
 
   return (
@@ -163,12 +178,12 @@ export function TracesView() {
 
       {/* Trace Selector Pill Tabs */}
       <div className="flex items-center gap-2 overflow-x-auto pb-1">
-        {TRACE_CATALOG.map((tr) => (
+        {effectiveCatalog.map((tr: any) => (
           <button
-            key={tr.id}
-            onClick={() => setActiveTraceId(tr.id)}
+            key={tr.id || tr.traceId}
+            onClick={() => setActiveTraceId(tr.id || tr.traceId)}
             className={`px-3 py-2 rounded-lg text-xs font-mono font-medium border transition-all flex items-center gap-2 whitespace-nowrap ${
-              activeTraceId === tr.id
+              activeTraceId === (tr.id || tr.traceId)
                 ? 'bg-forest-800 text-white border-forest-900 shadow-2xs font-semibold'
                 : 'bg-white text-ink-700 border-border hover:bg-paper-100'
             }`}

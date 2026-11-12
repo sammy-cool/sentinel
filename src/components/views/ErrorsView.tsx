@@ -27,9 +27,7 @@ export function ErrorsView() {
   // Sync with live stream of errors
   React.useEffect(() => {
     setLocalErrors(errors);
-    if (!selectedError && errors.length > 0) {
-      setSelectedError(errors[0]);
-    }
+    setSelectedError((prev) => prev || errors[0]);
   }, [errors]);
 
   const handleResolve = (id: string) => {

@@ -62,6 +62,16 @@ interface TelemetryContextType {
   metrics: MetricPoint[];
   logs: LogEntry[];
   trace: TraceSpan;
+  traces: Array<{
+    id: string;
+    traceId: string;
+    name: string;
+    service: string;
+    status: string;
+    durationMs: number;
+    rootSpan: TraceSpan;
+    isError: boolean;
+  }>;
   errors: ErrorEvent[];
   incidents: Incident[];
   alertRules: AlertRule[];
@@ -99,6 +109,7 @@ export function TelemetryProvider({ children }: { children: ReactNode }) {
   const [metrics, setMetrics] = useState<MetricPoint[]>(INITIAL_METRICS);
   const [logs, setLogs] = useState<LogEntry[]>(INITIAL_LOGS);
   const [trace] = useState<TraceSpan>(INITIAL_TRACE);
+  const [traces, setTraces] = useState<any[]>([]);
   const [errors, setErrors] = useState<ErrorEvent[]>(INITIAL_ERRORS);
   const [incidents, setIncidents] = useState<Incident[]>(INITIAL_INCIDENTS);
   const [alertRules, setAlertRules] = useState<AlertRule[]>(INITIAL_ALERT_RULES);
@@ -144,6 +155,14 @@ export function TelemetryProvider({ children }: { children: ReactNode }) {
       lastActive: 'Just registered',
     };
     setProjects((prev) => [newProj, ...prev]);
+
+    // Persist to SQLite
+    fetch('/api/v1/projects', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name, platform, environment }),
+    }).catch(() => {});
+
     addToast({
       type: 'success',
       title: 'Project Created',
@@ -291,6 +310,12 @@ export function TelemetryProvider({ children }: { children: ReactNode }) {
           if (json.data && json.data.vitals && json.data.vitals.length > 0) {
             setWebVitals(json.data.vitals);
           }
+          if (json.data && json.data.traces && json.data.traces.length > 0) {
+            setTraces(json.data.traces);
+          }
+          if (json.data && json.data.projects && json.data.projects.length > 0) {
+            setProjects(json.data.projects);
+          }
         }
       } catch (e) {
         // Silent local fallback
@@ -344,6 +369,7 @@ export function TelemetryProvider({ children }: { children: ReactNode }) {
         metrics,
         logs,
         trace,
+        traces,
         errors,
         incidents,
         alertRules,

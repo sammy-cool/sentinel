@@ -14,6 +14,8 @@ export async function GET(req: NextRequest) {
   const stats = serverStore.getStats();
   const servers = serverStore.getServerNodes();
   const vitals = serverStore.getWebVitals(projectId);
+  const traces = serverStore.getTraces(10, projectId);
+  const projects = serverStore.getProjects();
 
   return NextResponse.json(
     {
@@ -23,6 +25,8 @@ export async function GET(req: NextRequest) {
         errors,
         servers,
         vitals,
+        traces,
+        projects,
         totalEvents: stats.totalLogs,
         openErrorsCount: stats.totalErrors,
       },

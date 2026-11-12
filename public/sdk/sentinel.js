@@ -162,7 +162,7 @@
     } catch (e) {}
   }
 
-  // 3. Network Fetch Latency & Failures
+  // 3. Network Fetch Latency & Failures with OpenTelemetry Tracing
   if (config.captureNetwork && window.fetch) {
     var nativeFetch = window.fetch;
     window.fetch = function (input, init) {
@@ -174,9 +174,38 @@
         return nativeFetch.apply(this, arguments);
       }
 
+      var traceId = 'tr_' + Math.random().toString(36).substring(2, 12);
+      var spanId = 'sp_' + Math.random().toString(36).substring(2, 10);
+      try {
+        if (!init) init = {};
+        if (!init.headers) init.headers = {};
+        if (init.headers instanceof Headers) {
+          init.headers.set('traceparent', '00-' + traceId + '-' + spanId + '-01');
+        } else if (typeof init.headers === 'object') {
+          init.headers['traceparent'] = '00-' + traceId + '-' + spanId + '-01';
+        }
+      } catch (e) {}
+
       return nativeFetch.apply(this, arguments).then(
         function (response) {
           var duration = Math.round(performance.now() - startTime);
+
+          // Emit client trace span
+          sendBeacon('/api/v1/ingest/spans', [{
+            projectId: config.projectId,
+            traceId: traceId,
+            id: spanId,
+            name: 'fetch ' + url.split('?')[0],
+            service: window.location.hostname || 'browser-client',
+            durationMs: duration,
+            status: response.ok ? 'ok' : 'error',
+            tags: {
+              'http.url': url,
+              'http.status_code': String(response.status),
+              'client.origin': window.location.origin,
+            },
+          }]);
+
           if (!response.ok) {
             sendBeacon('/api/v1/ingest/events', {
               projectId: config.projectId,
@@ -187,6 +216,7 @@
                 status: response.status,
                 durationMs: duration,
                 url: url,
+                traceId: traceId,
               },
             });
           }
@@ -194,6 +224,20 @@
         },
         function (err) {
           var duration = Math.round(performance.now() - startTime);
+          sendBeacon('/api/v1/ingest/spans', [{
+            projectId: config.projectId,
+            traceId: traceId,
+            id: spanId,
+            name: 'fetch ' + url.split('?')[0],
+            service: window.location.hostname || 'browser-client',
+            durationMs: duration,
+            status: 'error',
+            tags: {
+              'http.url': url,
+              'error.message': err.message || 'Network error',
+            },
+          }]);
+
           sendBeacon('/api/v1/ingest/events', {
             projectId: config.projectId,
             service: window.location.hostname,
@@ -202,6 +246,7 @@
             attributes: {
               url: url,
               durationMs: duration,
+              traceId: traceId,
             },
           });
           throw err;

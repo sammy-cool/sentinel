@@ -1,0 +1,73 @@
+import { NextRequest, NextResponse } from 'next/server';
+import { serverStore } from '@/lib/serverStore';
+import { getCorsHeaders, handleCorsPreflight } from '@/lib/cors';
+
+export const dynamic = 'force-dynamic';
+
+export async function POST(req: NextRequest) {
+  const corsHeaders = getCorsHeaders(req);
+
+  try {
+    const authHeader = req.headers.get('authorization');
+    let body: any;
+    try {
+      body = await req.json();
+    } catch (_) {
+      const text = await req.text();
+      body = text ? JSON.parse(text) : {};
+    }
+
+    const items = Array.isArray(body) ? body : [body];
+    if (items.length === 0 || !items[0].projectId || !items[0].traceId) {
+      return NextResponse.json(
+        { success: false, error: 'Missing required span fields: projectId, traceId' },
+        { status: 400, headers: corsHeaders }
+      );
+    }
+
+    const projectId = items[0].projectId;
+    if (!serverStore.validateKey(projectId, authHeader)) {
+      return NextResponse.json(
+        { success: false, error: 'Unauthorized: Invalid ingestion key' },
+        { status: 401, headers: corsHeaders }
+      );
+    }
+
+    const savedIds: string[] = [];
+    for (const item of items) {
+      const id = serverStore.recordSpan({
+        id: item.id,
+        projectId: item.projectId,
+        traceId: item.traceId,
+        parentId: item.parentId,
+        name: item.name || 'unnamed_span',
+        service: item.service || 'unknown_service',
+        durationMs: Number(item.durationMs) || 1,
+        startOffsetMs: Number(item.startOffsetMs) || 0,
+        status: item.status || 'ok',
+        tags: item.tags || {},
+      });
+      savedIds.push(id);
+    }
+
+    return NextResponse.json(
+      {
+        success: true,
+        data: {
+          spansRecorded: savedIds.length,
+          spanIds: savedIds,
+        },
+      },
+      { headers: corsHeaders }
+    );
+  } catch (error: any) {
+    return NextResponse.json(
+      { success: false, error: error.message || 'Internal Spans Ingestion Error' },
+      { status: 500, headers: corsHeaders }
+    );
+  }
+}
+
+export async function OPTIONS(req: NextRequest) {
+  return handleCorsPreflight(req);
+}

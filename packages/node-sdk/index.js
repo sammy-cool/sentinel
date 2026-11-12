@@ -111,11 +111,32 @@ class SentinelNodeSDK {
       const method = req.method;
       const url = req.originalUrl || req.url;
 
+      // Extract incoming W3C traceparent (00-traceId-spanId-01)
+      const traceparent = req.headers['traceparent'] || req.headers['x-trace-id'];
+      let traceId = '';
+      let parentSpanId = null;
+
+      if (traceparent && traceparent.startsWith('00-')) {
+        const parts = traceparent.split('-');
+        traceId = parts[1];
+        parentSpanId = parts[2];
+      } else if (traceparent) {
+        traceId = traceparent;
+      } else {
+        traceId = `tr_${Date.now().toString(36)}_${Math.random().toString(36).substring(2, 8)}`;
+      }
+
+      const spanId = `sp_${Math.random().toString(36).substring(2, 10)}`;
+      req.traceId = traceId;
+      req.spanId = spanId;
+      res.setHeader('X-Trace-Id', traceId);
+
       res.on('finish', () => {
         const durationMs = Date.now() - startTime;
         const statusCode = res.statusCode;
         const level = statusCode >= 500 ? 'ERROR' : statusCode >= 400 ? 'WARN' : 'INFO';
 
+        // 1. Emit structured log
         this.log(
           level,
           `HTTP ${method} ${url} -> ${statusCode} (${durationMs}ms)`,
@@ -125,20 +146,44 @@ class SentinelNodeSDK {
             statusCode,
             durationMs,
             ip: req.headers['x-forwarded-for'] || req.socket.remoteAddress,
-          }
+          },
+          traceId,
+          spanId
         );
+
+        // 2. Emit real distributed trace span
+        this.sendPost('/api/v1/ingest/spans', {
+          projectId: this.config.projectId,
+          traceId,
+          parentId: parentSpanId,
+          id: spanId,
+          name: `HTTP ${method} ${url.split('?')[0]}`,
+          service: this.config.serviceName,
+          durationMs,
+          startOffsetMs: 0,
+          status: statusCode >= 500 ? 'error' : 'ok',
+          tags: {
+            'http.method': method,
+            'http.url': url,
+            'http.status_code': String(statusCode),
+            'client.ip': req.headers['x-forwarded-for'] || req.socket.remoteAddress || '127.0.0.1',
+            'user_agent': req.headers['user-agent'] || 'unknown',
+          },
+        });
       });
 
       if (typeof next === 'function') next();
     };
   }
 
-  log(level, message, attributes = {}) {
+  log(level, message, attributes = {}, traceId = null, spanId = null) {
     this.sendPost('/api/v1/ingest/events', {
       projectId: this.config.projectId,
       service: this.config.serviceName,
       level,
       message,
+      traceId,
+      spanId,
       attributes,
     });
   }
