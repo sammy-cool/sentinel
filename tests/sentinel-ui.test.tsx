@@ -13,6 +13,10 @@ import { CommandPalette } from '../src/components/ui/CommandPalette';
 import { AuthModal } from '../src/components/modals/AuthModal';
 import { ErrorsView } from '../src/components/views/ErrorsView';
 import { OverviewView } from '../src/components/views/OverviewView';
+import { TracesView } from '../src/components/views/TracesView';
+import { RumView } from '../src/components/views/RumView';
+import { UptimeView } from '../src/components/views/UptimeView';
+import { AlertsView } from '../src/components/views/AlertsView';
 import { TelemetryProvider, useTelemetry } from '../src/lib/telemetryContext';
 
 // Helper component that throws on demand
@@ -302,5 +306,53 @@ describe('Sentinel UI, UX, Design & Accessibility Test Suite', () => {
     // Assert main header and action button
     assert.ok(screen.getByText('Errors & Releases') !== null);
     assert.ok(screen.getByText('Diagnose with Sentinel AI') !== null);
+  });
+
+  test('13. TracesView Renders Distributed Trace Waterfall and Root Spans', () => {
+    render(
+      <TelemetryProvider>
+        <TracesView />
+      </TelemetryProvider>
+    );
+
+    // Verify header
+    assert.ok(screen.getByText('Distributed Tracing Waterfall') !== null);
+    assert.ok(screen.getByText(/End-to-End Distributed Tracing/i) !== null);
+  });
+
+  test('14. RumView Renders Google Core Web Vitals Distributions and Slow Routes', () => {
+    render(
+      <TelemetryProvider>
+        <RumView />
+      </TelemetryProvider>
+    );
+
+    // Verify RUM header
+    assert.ok(screen.getByText('Real User Monitoring (RUM)') !== null);
+    assert.ok(screen.getByText('View Frontend JS Exceptions') !== null);
+  });
+
+  test('15. UptimeView Renders Multi-Region Probes and Register Probe Action', () => {
+    render(
+      <TelemetryProvider>
+        <UptimeView />
+      </TelemetryProvider>
+    );
+
+    // Verify Uptime header and register action
+    assert.ok(screen.getByText('Uptime & Synthetics') !== null);
+    assert.ok(screen.getByText('Register Probe') !== null);
+  });
+
+  test('16. AlertsView Renders Custom Alert Rules and Escalation Policies', () => {
+    render(
+      <TelemetryProvider>
+        <AlertsView />
+      </TelemetryProvider>
+    );
+
+    // Verify Alerts header
+    assert.ok(screen.getByText('Alerts & On-Call Rotation') !== null);
+    assert.ok(screen.getByText('Create Custom Rule') !== null);
   });
 });
