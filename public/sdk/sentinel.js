@@ -1,22 +1,14 @@
 /**
- * Sentinel Web Observability Client SDK v1.2.0
- * Zero-dependency, lightweight (<4KB), privacy-first.
- * 
- * Usage:
- * <script 
- *   src="https://your-sentinel-domain.com/sdk/sentinel.js" 
- *   data-project-id="YOUR_PROJECT_ID" 
- *   data-ingest-key="YOUR_INGESTION_KEY">
- * </script>
+ * Sentinel Web Observability Client SDK v2.0.0
+ * Zero-dependency, lightweight (<5KB), privacy-first.
+ * Micro-batch buffering + recursive PII redaction + W3C trace propagation.
  */
 (function (window, document) {
   'use strict';
 
-  // Prevent multiple initializations
   if (window.__SENTINEL_LOADED__) return;
   window.__SENTINEL_LOADED__ = true;
 
-  // Find configuration from script tag
   var currentScript =
     document.currentScript ||
     (function () {
@@ -30,19 +22,110 @@
 
   var config = {
     projectId: projectId || 'proj-1',
-    ingestKey: ingestKey || 'snt_live_ecom_7f8a9b2c3d4e',
+    ingestKey: ingestKey || 'snt_live_default_key',
     endpoint: endpoint.replace(/\/$/, ''),
     environment: 'production',
     captureErrors: true,
     captureNetwork: true,
     captureVitals: true,
+    batchIntervalMs: 1500,
+    batchSize: 8,
   };
 
-  function sendBeacon(url, data) {
-    var fullUrl = config.endpoint + url;
-    var payload = JSON.stringify(data);
+  // --- Deep In-Body PII Masker ---
+  var EMAIL_REGEX = /[a-zA-Z0-9_.+-]+@[a-zA-Z0-9-]+\.[a-zA-Z0-9-.]+/g;
+  var CC_REGEX = /\b(?:\d{4}[ -]?){3}\d{4}\b/g;
+  var TOKEN_REGEX = /(Bearer\s+|api[_-]?key[:=]\s*)[A-Za-z0-9\-_=]+/gi;
+  var PASSWD_REGEX = /("password"\s*:\s*)"[^"]+"/gi;
 
-    // Prefer fetch with credentials: 'omit' to prevent CORS credential lockouts
+  function redactPii(value) {
+    if (typeof value === 'string') {
+      return value
+        .replace(EMAIL_REGEX, '[REDACTED_EMAIL]')
+        .replace(CC_REGEX, '[REDACTED_CC]')
+        .replace(TOKEN_REGEX, '$1[REDACTED_TOKEN]')
+        .replace(PASSWD_REGEX, '$1"[REDACTED_PASS]"');
+    }
+    if (value && typeof value === 'object') {
+      if (Array.isArray(value)) {
+        return value.map(redactPii);
+      }
+      var sanitized = {};
+      for (var k in value) {
+        if (Object.prototype.hasOwnProperty.call(value, k)) {
+          var lowerKey = k.toLowerCase();
+          if (
+            lowerKey.includes('password') ||
+            lowerKey.includes('secret') ||
+            lowerKey.includes('authorization') ||
+            lowerKey.includes('cardnumber') ||
+            lowerKey.includes('cvv')
+          ) {
+            sanitized[k] = '[REDACTED_SENSITIVE]';
+          } else {
+            sanitized[k] = redactPii(value[k]);
+          }
+        }
+      }
+      return sanitized;
+    }
+    return value;
+  }
+
+  // --- Micro-Batch Event Buffer ---
+  var buffer = {
+    logs: [],
+    errors: [],
+    vitals: [],
+    spans: [],
+  };
+  var flushTimer = null;
+
+  function scheduleFlush() {
+    if (flushTimer) return;
+    flushTimer = setTimeout(function () {
+      flush();
+    }, config.batchIntervalMs);
+  }
+
+  function queueItem(type, item) {
+    var sanitized = redactPii(item);
+    if (buffer[type]) {
+      buffer[type].push(sanitized);
+    }
+    var totalCount = buffer.logs.length + buffer.errors.length + buffer.vitals.length + buffer.spans.length;
+    if (totalCount >= config.batchSize) {
+      flush();
+    } else {
+      scheduleFlush();
+    }
+  }
+
+  function flush() {
+    if (flushTimer) {
+      clearTimeout(flushTimer);
+      flushTimer = null;
+    }
+    var totalCount = buffer.logs.length + buffer.errors.length + buffer.vitals.length + buffer.spans.length;
+    if (totalCount === 0) return;
+
+    var payload = {
+      logs: buffer.logs,
+      errors: buffer.errors,
+      vitals: buffer.vitals,
+      spans: buffer.spans,
+    };
+
+    // Reset buffer
+    buffer = { logs: [], errors: [], vitals: [], spans: [] };
+
+    sendHttp('/api/v1/ingest/batch', payload);
+  }
+
+  function sendHttp(url, data) {
+    var fullUrl = config.endpoint + url;
+    var jsonPayload = JSON.stringify(data);
+
     if (window.fetch) {
       try {
         fetch(fullUrl, {
@@ -51,7 +134,7 @@
             'Content-Type': 'application/json',
             Authorization: 'Bearer ' + config.ingestKey,
           },
-          body: payload,
+          body: jsonPayload,
           keepalive: true,
           credentials: 'omit',
           mode: 'cors',
@@ -62,18 +145,26 @@
 
     if (navigator.sendBeacon) {
       try {
-        var blob = new Blob([payload], { type: 'text/plain;charset=UTF-8' });
+        var blob = new Blob([jsonPayload], { type: 'application/json' });
         navigator.sendBeacon(fullUrl, blob);
         return;
       } catch (e) {}
     }
   }
 
-  // 1. Error Tracking (window.onerror & unhandled rejections)
+  // Flush buffer on page exit
+  if (typeof document !== 'undefined') {
+    document.addEventListener('visibilitychange', function () {
+      if (document.visibilityState === 'hidden') flush();
+    });
+    window.addEventListener('pagehide', flush);
+  }
+
+  // --- 1. Error Tracking ---
   if (config.captureErrors) {
     var oldOnError = window.onerror;
     window.onerror = function (message, source, lineno, colno, error) {
-      sendBeacon('/api/v1/ingest/errors', {
+      queueItem('errors', {
         projectId: config.projectId,
         type: (error && error.name) || 'JavascriptRuntimeError',
         message: String(message),
@@ -83,6 +174,7 @@
         col: colno || 1,
         service: window.location.hostname || 'browser-client',
       });
+      flush(); // Flush immediately for critical errors
 
       if (typeof oldOnError === 'function') {
         return oldOnError.apply(this, arguments);
@@ -92,7 +184,7 @@
 
     window.addEventListener('unhandledrejection', function (event) {
       var reason = event.reason;
-      sendBeacon('/api/v1/ingest/errors', {
+      queueItem('errors', {
         projectId: config.projectId,
         type: 'UnhandledPromiseRejection',
         message: (reason && reason.message) || String(reason) || 'Promise rejected',
@@ -102,202 +194,173 @@
         col: 1,
         service: window.location.hostname || 'browser-client',
       });
+      flush();
     });
   }
 
-  // 2. Core Web Vitals (PerformanceObserver)
-  if (config.captureVitals && 'PerformanceObserver' in window) {
+  // --- 2. Core Web Vitals Tracking ---
+  if (config.captureVitals && window.PerformanceObserver) {
+    // CLS
     try {
-      // Largest Contentful Paint (LCP)
+      var clsValue = 0;
+      var clsObserver = new PerformanceObserver(function (entryList) {
+        var entries = entryList.getEntries();
+        for (var i = 0; i < entries.length; i++) {
+          if (!entries[i].hadRecentInput) {
+            clsValue += entries[i].value;
+          }
+        }
+      });
+      clsObserver.observe({ type: 'layout-shift', buffered: true });
+
+      var reportCls = function () {
+        if (clsValue > 0) {
+          queueItem('vitals', {
+            projectId: config.projectId,
+            name: 'CLS',
+            value: parseFloat(clsValue.toFixed(4)),
+            rating: clsValue <= 0.1 ? 'good' : clsValue <= 0.25 ? 'needs-improvement' : 'poor',
+            route: window.location.pathname,
+          });
+        }
+      };
+      window.addEventListener('visibilitychange', function () {
+        if (document.visibilityState === 'hidden') reportCls();
+      });
+    } catch (e) {}
+
+    // LCP
+    try {
       var lcpObserver = new PerformanceObserver(function (entryList) {
         var entries = entryList.getEntries();
         var lastEntry = entries[entries.length - 1];
         if (lastEntry) {
-          sendBeacon('/api/v1/ingest/vitals', {
+          var val = Math.round(lastEntry.startTime);
+          queueItem('vitals', {
             projectId: config.projectId,
             name: 'LCP',
-            value: parseFloat((lastEntry.startTime / 1000).toFixed(2)),
-            service: window.location.hostname,
+            value: val,
+            rating: val <= 2500 ? 'good' : val <= 4000 ? 'needs-improvement' : 'poor',
+            route: window.location.pathname,
           });
         }
       });
       lcpObserver.observe({ type: 'largest-contentful-paint', buffered: true });
+    } catch (e) {}
 
-      // First Contentful Paint (FCP)
-      var fcpObserver = new PerformanceObserver(function (entryList) {
-        entryList.getEntries().forEach(function (entry) {
-          if (entry.name === 'first-contentful-paint') {
-            sendBeacon('/api/v1/ingest/vitals', {
-              projectId: config.projectId,
-              name: 'FCP',
-              value: parseFloat((entry.startTime / 1000).toFixed(2)),
-              service: window.location.hostname,
-            });
-          }
-        });
-      });
-      fcpObserver.observe({ type: 'paint', buffered: true });
-
-      // Cumulative Layout Shift (CLS)
-      var clsValue = 0;
-      var clsObserver = new PerformanceObserver(function (entryList) {
-        entryList.getEntries().forEach(function (entry) {
-          if (!entry.hadRecentInput) {
-            clsValue += entry.value;
-          }
-        });
-      });
-      clsObserver.observe({ type: 'layout-shift', buffered: true });
-
-      window.addEventListener('visibilitychange', function () {
-        if (document.visibilityState === 'hidden') {
-          sendBeacon('/api/v1/ingest/vitals', {
+    // FID
+    try {
+      var fidObserver = new PerformanceObserver(function (entryList) {
+        var firstInput = entryList.getEntries()[0];
+        if (firstInput) {
+          var delay = Math.round(firstInput.processingStart - firstInput.startTime);
+          queueItem('vitals', {
             projectId: config.projectId,
-            name: 'CLS',
-            value: parseFloat(clsValue.toFixed(3)),
-            service: window.location.hostname,
+            name: 'FID',
+            value: delay,
+            rating: delay <= 100 ? 'good' : delay <= 300 ? 'needs-improvement' : 'poor',
+            route: window.location.pathname,
           });
         }
       });
+      fidObserver.observe({ type: 'first-input', buffered: true });
     } catch (e) {}
   }
 
-  // 3. Network Fetch Latency & Failures with OpenTelemetry Tracing
+  // --- 3. Distributed Tracing & W3C Trace Context ---
   if (config.captureNetwork && window.fetch) {
-    var nativeFetch = window.fetch;
+    var originalFetch = window.fetch;
     window.fetch = function (input, init) {
-      var startTime = performance.now();
-      var url = typeof input === 'string' ? input : (input && input.url) || 'unknown';
-
-      // Ignore telemetry calls to avoid infinite recursive loops
-      if (url.indexOf('/api/v1/ingest') !== -1) {
-        return nativeFetch.apply(this, arguments);
+      var url = typeof input === 'string' ? input : (input && input.url) || '';
+      
+      // Do not trace internal Sentinel ingestion endpoints
+      if (url.indexOf('/api/v1/ingest') !== -1 || url.indexOf('/v1/traces') !== -1) {
+        return originalFetch.apply(this, arguments);
       }
 
-      var traceId = 'tr_' + Math.random().toString(36).substring(2, 12);
-      var spanId = 'sp_' + Math.random().toString(36).substring(2, 10);
-      try {
-        if (!init) init = {};
-        if (!init.headers) init.headers = {};
-        if (init.headers instanceof Headers) {
-          init.headers.set('traceparent', '00-' + traceId + '-' + spanId + '-01');
-        } else if (typeof init.headers === 'object') {
-          init.headers['traceparent'] = '00-' + traceId + '-' + spanId + '-01';
-        }
-      } catch (e) {}
+      var traceId = Array.from({ length: 32 }, function () {
+        return Math.floor(Math.random() * 16).toString(16);
+      }).join('');
+      var spanId = Array.from({ length: 16 }, function () {
+        return Math.floor(Math.random() * 16).toString(16);
+      }).join('');
+      var traceparent = '00-' + traceId + '-' + spanId + '-01';
 
-      return nativeFetch.apply(this, arguments).then(
+      var modifiedInit = init ? Object.assign({}, init) : {};
+      var headers = new Headers(modifiedInit.headers || (input && input.headers) || {});
+      headers.set('traceparent', traceparent);
+      headers.set('X-Trace-Id', traceId);
+      headers.set('X-Span-Id', spanId);
+      modifiedInit.headers = headers;
+
+      var startTime = performance.now();
+      return originalFetch.call(this, input, modifiedInit).then(
         function (response) {
           var duration = Math.round(performance.now() - startTime);
-
-          // Emit client trace span
-          sendBeacon('/api/v1/ingest/spans', [{
+          queueItem('spans', {
             projectId: config.projectId,
             traceId: traceId,
             id: spanId,
-            name: 'fetch ' + url.split('?')[0],
+            name: (modifiedInit.method || 'GET') + ' ' + (url.split('?')[0] || '/'),
             service: window.location.hostname || 'browser-client',
             durationMs: duration,
-            status: response.ok ? 'ok' : 'error',
+            status: response.status >= 400 ? 'error' : 'ok',
             tags: {
+              'http.method': modifiedInit.method || 'GET',
               'http.url': url,
               'http.status_code': String(response.status),
-              'client.origin': window.location.origin,
             },
-          }]);
-
-          if (!response.ok) {
-            sendBeacon('/api/v1/ingest/events', {
-              projectId: config.projectId,
-              service: window.location.hostname,
-              level: 'WARN',
-              message: 'HTTP ' + response.status + ' on ' + url + ' (' + duration + 'ms)',
-              attributes: {
-                status: response.status,
-                durationMs: duration,
-                url: url,
-                traceId: traceId,
-              },
-            });
-          }
+          });
           return response;
         },
-        function (err) {
+        function (error) {
           var duration = Math.round(performance.now() - startTime);
-          sendBeacon('/api/v1/ingest/spans', [{
+          queueItem('spans', {
             projectId: config.projectId,
             traceId: traceId,
             id: spanId,
-            name: 'fetch ' + url.split('?')[0],
+            name: (modifiedInit.method || 'GET') + ' ' + (url.split('?')[0] || '/'),
             service: window.location.hostname || 'browser-client',
             durationMs: duration,
             status: 'error',
             tags: {
+              'http.method': modifiedInit.method || 'GET',
               'http.url': url,
-              'error.message': err.message || 'Network error',
-            },
-          }]);
-
-          sendBeacon('/api/v1/ingest/events', {
-            projectId: config.projectId,
-            service: window.location.hostname,
-            level: 'ERROR',
-            message: 'NetworkFetchFailure: ' + (err.message || 'Network error') + ' on ' + url + ' (' + duration + 'ms)',
-            attributes: {
-              url: url,
-              durationMs: duration,
-              traceId: traceId,
+              'error.message': (error && error.message) || 'Network Error',
             },
           });
-          throw err;
+          throw error;
         }
       );
     };
   }
 
-  // Expose Global Public API
+  // --- Public SDK API ---
   window.Sentinel = {
-    init: function (options) {
-      if (!options) return;
-      for (var k in options) {
-        if (options.hasOwnProperty(k)) {
-          config[k] = options[k];
-        }
-      }
-    },
-    trackEvent: function (eventName, attributes) {
-      sendBeacon('/api/v1/ingest/events', {
+    version: '2.0.0',
+    log: function (level, message, attributes) {
+      queueItem('logs', {
         projectId: config.projectId,
-        service: window.location.hostname,
-        level: 'INFO',
-        message: 'Event: ' + eventName,
+        level: level.toUpperCase(),
+        service: window.location.hostname || 'browser-client',
+        message: message,
         attributes: attributes || {},
       });
     },
-    captureException: function (error, attributes) {
-      sendBeacon('/api/v1/ingest/errors', {
+    error: function (err, attributes) {
+      queueItem('errors', {
         projectId: config.projectId,
-        type: (error && error.name) || 'CustomCapturedError',
-        message: (error && error.message) || String(error),
-        stack: error && error.stack ? error.stack : '',
+        type: (err && err.name) || 'CustomError',
+        message: (err && err.message) || String(err),
+        stack: (err && err.stack) || '',
         file: window.location.href,
         line: 1,
-        service: window.location.hostname,
+        col: 1,
+        service: window.location.hostname || 'browser-client',
         attributes: attributes || {},
       });
+      flush();
     },
+    flush: flush,
   };
-
-  // Emit Initial Pageview / Handshake Beacon
-  sendBeacon('/api/v1/ingest/events', {
-    projectId: config.projectId,
-    service: window.location.hostname || 'browser-client',
-    level: 'INFO',
-    message: 'Pageview: ' + window.location.pathname,
-    attributes: {
-      title: document.title,
-      referrer: document.referrer || 'direct',
-      screen: window.innerWidth + 'x' + window.innerHeight,
-    },
-  });
 })(window, document);

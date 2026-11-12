@@ -204,14 +204,42 @@ class SentinelNodeSDK {
     if (!this.config.projectId || !this.config.ingestionKey) return;
     const url = `${this.config.endpoint}${path}`;
 
+    // Deep PII scrubbing
+    const sanitizedData = this.redactPii(data);
+
     fetch(url, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
         Authorization: `Bearer ${this.config.ingestionKey}`,
       },
-      body: JSON.stringify(data),
+      body: JSON.stringify(sanitizedData),
     }).catch(() => {});
+  }
+
+  redactPii(value) {
+    if (typeof value === 'string') {
+      return value
+        .replace(/[a-zA-Z0-9_.+-]+@[a-zA-Z0-9-]+\.[a-zA-Z0-9-.]+/g, '[REDACTED_EMAIL]')
+        .replace(/\b(?:\d{4}[ -]?){3}\d{4}\b/g, '[REDACTED_CC]')
+        .replace(/(Bearer\s+|api[_-]?key[:=]\s*)[A-Za-z0-9\-_=]+/gi, '$1[REDACTED_TOKEN]')
+        .replace(/("password"\s*:\s*)"[^"]+"/gi, '$1"[REDACTED_PASS]"');
+    }
+    if (value && typeof value === 'object') {
+      if (Array.isArray(value)) return value.map((v) => this.redactPii(v));
+      const out = {};
+      for (const k of Object.keys(value)) {
+        const lk = k.toLowerCase();
+        if (lk.includes('password') || lk.includes('secret') || lk.includes('authorization') || lk.includes('cardnumber')) {
+          out[k] = '[REDACTED_SENSITIVE]';
+        } else {
+          out[k] = this.redactPii(value[k]);
+        }
+      }
+      return out;
+    }
+    return value;
+  }
   }
 }
 

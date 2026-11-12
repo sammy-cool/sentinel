@@ -16,6 +16,10 @@ export async function GET(req: NextRequest) {
   const vitals = serverStore.getWebVitals(projectId);
   const traces = serverStore.getTraces(10, projectId);
   const projects = serverStore.getProjects();
+  const incidents = serverStore.getIncidents(projectId);
+  const alertRules = serverStore.getAlertRules(projectId);
+  const team = serverStore.getTeamMembers();
+  const probes = serverStore.getSyntheticProbes(projectId);
 
   return NextResponse.json(
     {
@@ -27,6 +31,10 @@ export async function GET(req: NextRequest) {
         vitals,
         traces,
         projects,
+        incidents,
+        alertRules,
+        team,
+        probes,
         totalEvents: stats.totalLogs,
         openErrorsCount: stats.totalErrors,
       },

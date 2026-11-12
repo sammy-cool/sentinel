@@ -37,10 +37,14 @@ export function Navbar({ onToggleMobileNav, isLanding = false, setIsLanding }: N
     triggerSimulatedAnomaly,
     incidents,
     setActiveTab,
+    currentUser,
+    setCurrentUser,
+    team,
   } = useTelemetry();
 
   const [projectDropdownOpen, setProjectDropdownOpen] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const [userDropdownOpen, setUserDropdownOpen] = useState(false);
 
   const selectedProject = projects.find((p) => p.id === selectedProjectId);
   const activeIncidents = incidents.filter((i) => i.status !== 'resolved');
@@ -340,13 +344,88 @@ export function Navbar({ onToggleMobileNav, isLanding = false, setIsLanding }: N
             </div>
           )}
 
-          {/* User Profile Avatar */}
-          <div
-            onClick={() => setActiveTab('team')}
-            className="w-7 h-7 rounded-full bg-forest-800 text-paper-100 flex items-center justify-center text-xs font-bold cursor-pointer border border-forest-600 hover:ring-2 hover:ring-forest-300 transition-all shadow-2xs"
-            title="Alex Rivera (Acme Technologies Owner)"
-          >
-            AR
+          {/* User Profile Avatar & RBAC Switcher */}
+          <div className="relative">
+            <button
+              onClick={() => setUserDropdownOpen(!userDropdownOpen)}
+              className="flex items-center gap-2 p-1 rounded-lg hover:bg-paper-200 transition-colors"
+              title={`${currentUser.name} (${currentUser.role})`}
+            >
+              <div className="w-7 h-7 rounded-full bg-forest-800 text-paper-100 flex items-center justify-center text-xs font-bold border border-forest-600 shadow-2xs">
+                {currentUser.avatarBg || currentUser.name.substring(0, 2).toUpperCase()}
+              </div>
+              <span className="hidden lg:inline-block text-[11px] font-semibold px-1.5 py-0.5 rounded bg-forest-50 border border-forest-200 text-forest-800">
+                {currentUser.role}
+              </span>
+            </button>
+
+            {userDropdownOpen && (
+              <>
+                <div className="fixed inset-0 z-40" onClick={() => setUserDropdownOpen(false)} />
+                <div className="absolute right-0 mt-2 w-72 bg-white rounded-xl shadow-dropdown border border-border p-3 z-50 animate-fadeIn">
+                  <div className="pb-2.5 border-b border-border-subtle">
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-bold text-ink-900">{currentUser.name}</span>
+                      <span className="text-[10px] px-1.5 py-0.5 font-semibold rounded bg-forest-100 text-forest-800">
+                        {currentUser.role}
+                      </span>
+                    </div>
+                    <span className="text-[11px] text-ink-400 block truncate">{currentUser.email}</span>
+                  </div>
+
+                  <div className="py-2">
+                    <span className="text-[10px] font-semibold uppercase tracking-wider text-ink-400 px-1 block mb-1.5">
+                      Switch Role / Persona (RBAC)
+                    </span>
+                    <div className="space-y-1">
+                      {team.map((member) => (
+                        <button
+                          key={member.id}
+                          onClick={() => {
+                            setCurrentUser(member);
+                            setUserDropdownOpen(false);
+                          }}
+                          className={`w-full flex items-center justify-between px-2 py-1.5 rounded-lg text-xs transition-colors text-left ${
+                            currentUser.id === member.id
+                              ? 'bg-forest-50 text-forest-900 font-semibold'
+                              : 'hover:bg-paper-50 text-ink-700'
+                          }`}
+                        >
+                          <div className="flex items-center gap-2 truncate">
+                            <span className="w-5 h-5 rounded-full bg-forest-800 text-white flex items-center justify-center text-[10px] font-bold">
+                              {member.avatarBg}
+                            </span>
+                            <span className="truncate">{member.name}</span>
+                          </div>
+                          <span className="text-[10px] text-ink-400 font-normal">{member.role}</span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="pt-2 border-t border-border-subtle flex flex-col gap-1">
+                    <button
+                      onClick={() => {
+                        setActiveTab('team');
+                        setUserDropdownOpen(false);
+                      }}
+                      className="w-full text-left px-2 py-1.5 rounded-md text-xs text-forest-800 hover:bg-forest-50 font-medium"
+                    >
+                      Team & Permissions Management →
+                    </button>
+                    <button
+                      onClick={() => {
+                        setActiveTab('settings');
+                        setUserDropdownOpen(false);
+                      }}
+                      className="w-full text-left px-2 py-1.5 rounded-md text-xs text-ink-600 hover:bg-paper-100 font-normal"
+                    >
+                      Organization Settings
+                    </button>
+                  </div>
+                </div>
+              </>
+            )}
           </div>
         </div>
       </div>

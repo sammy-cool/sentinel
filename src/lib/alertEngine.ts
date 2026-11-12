@@ -1,0 +1,207 @@
+import { serverStore } from './serverStore';
+import { db } from './db';
+
+export interface AlertEvaluationResult {
+  ruleId: string;
+  ruleName: string;
+  triggered: boolean;
+  actualValue: number;
+  threshold: number;
+  message: string;
+}
+
+export class AlertEngine {
+  private static instance: AlertEngine;
+  private isRunning = false;
+  private timer: NodeJS.Timeout | null = null;
+  private pruneTimer: NodeJS.Timeout | null = null;
+
+  public static getInstance(): AlertEngine {
+    if (!AlertEngine.instance) {
+      AlertEngine.instance = new AlertEngine();
+    }
+    return AlertEngine.instance;
+  }
+
+  /**
+   * Run synthetic probe checks across registered probe targets
+   */
+  public async executeSyntheticProbes(): Promise<number> {
+    const probes = serverStore.getSyntheticProbes();
+    let checkedCount = 0;
+
+    for (const probe of probes) {
+      // For local testing & synthetic checks, probe URL or fallback to localhost health
+      const targetUrl = (probe as any).url || 'http://localhost:3000/api/v1/health';
+      const start = Date.now();
+      try {
+        const controller = new AbortController();
+        const timeout = setTimeout(() => controller.abort(), 4000);
+        const res = await fetch(targetUrl, { signal: controller.signal });
+        clearTimeout(timeout);
+        const latency = Date.now() - start;
+        const status = res.ok ? 'operational' : 'degraded';
+        serverStore.updateProbeResult(probe.id, res.status, latency, status);
+      } catch (e: any) {
+        const latency = Date.now() - start;
+        serverStore.updateProbeResult(probe.id, 504, latency, 'down');
+      }
+      checkedCount++;
+    }
+
+    return checkedCount;
+  }
+
+  /**
+   * Evaluate all active alert rules against live SQLite telemetry metrics
+   */
+  public evaluateAlertRules(): AlertEvaluationResult[] {
+    const rules = serverStore.getAlertRules();
+    const results: AlertEvaluationResult[] = [];
+
+    // Query recent window stats from SQLite
+    const recentErrorsCount = (
+      db.prepare(`
+        SELECT COUNT(*) as count 
+        FROM telemetry_errors 
+        WHERE status = 'open' 
+          AND last_seen > datetime('now', '-15 minutes')
+      `).get() as { count: number }
+    )?.count || 0;
+
+    const avgSpanLatency = (
+      db.prepare(`
+        SELECT AVG(duration_ms) as avg_lat 
+        FROM telemetry_spans 
+        WHERE created_at > datetime('now', '-15 minutes')
+      `).get() as { avg_lat: number | null }
+    )?.avg_lat || 45;
+
+    for (const rule of rules) {
+      if (!rule.enabled) continue;
+
+      let actualValue = 0;
+      let triggered = false;
+      const numThreshold = parseFloat(rule.threshold) || 100;
+
+      if (rule.signal.toLowerCase().includes('latency') || rule.signal.toLowerCase().includes('p99')) {
+        actualValue = Math.round(avgSpanLatency);
+        triggered = actualValue > numThreshold;
+      } else if (rule.signal.toLowerCase().includes('error') || rule.signal.toLowerCase().includes('5xx')) {
+        actualValue = recentErrorsCount;
+        triggered = actualValue > numThreshold;
+      }
+
+      const res: AlertEvaluationResult = {
+        ruleId: rule.id,
+        ruleName: rule.name,
+        triggered,
+        actualValue,
+        threshold: numThreshold,
+        message: triggered
+          ? `Alert triggered: ${rule.name}. Current value ${actualValue} exceeded threshold ${numThreshold}`
+          : `Normal: ${rule.name}. Value ${actualValue} within threshold ${numThreshold}`,
+      };
+
+      if (triggered) {
+        this.handleAlertTrigger(rule, actualValue);
+      }
+
+      results.push(res);
+    }
+
+    return results;
+  }
+
+  /**
+   * Auto-create or escalate incident and log alert trigger in SQLite
+   */
+  private handleAlertTrigger(rule: any, actualValue: number) {
+    const existing = db.prepare(`
+      SELECT id FROM incidents 
+      WHERE title LIKE ? AND status IN ('active', 'investigating', 'acknowledged')
+    `).get(`%${rule.name}%`) as { id: string } | undefined;
+
+    if (!existing) {
+      const incidentId = `inc-${Date.now()}`;
+      db.prepare(`
+        INSERT INTO incidents (id, project_id, title, severity, status, root_cause, affected_service, impact_summary, started_at, responders_json)
+        VALUES (?, ?, ?, ?, 'investigating', ?, ?, ?, ?, ?)
+      `).run(
+        incidentId,
+        'proj-1',
+        `Automated: ${rule.name}`,
+        rule.severity || 'p2',
+        `Headless alert evaluation detected sustained anomalous signal (${rule.signal}) matching rule conditions.`,
+        'system-fleet',
+        `Automated headless trigger fired. Threshold ${rule.threshold} exceeded with value ${actualValue}.`,
+        new Date().toISOString(),
+        JSON.stringify(['Automated SRE Daemon'])
+      );
+
+      // Ingest a warning/critical log entry
+      serverStore.ingestLog({
+        level: 'CRITICAL',
+        service: 'sentinel-alert-daemon',
+        message: `Headless Alert Engine escalated incident [${incidentId}]: ${rule.name}`,
+        attributes: {
+          ruleId: rule.id,
+          actualValue,
+          severity: rule.severity,
+        },
+      });
+    }
+  }
+
+  /**
+   * Start headless daemon loop (Probe runner every 30s + Alert evaluator + Retention pruning every 24h)
+   */
+  public startDaemon() {
+    if (this.isRunning) return;
+    this.isRunning = true;
+
+    // Run immediately on boot
+    this.executeSyntheticProbes().catch(() => {});
+    this.evaluateAlertRules();
+    serverStore.pruneOldData(30);
+
+    // Periodic probe & alert loop every 30 seconds
+    this.timer = setInterval(async () => {
+      try {
+        await this.executeSyntheticProbes();
+        this.evaluateAlertRules();
+      } catch (err) {
+        console.error('[AlertEngine] Daemon cycle error:', err);
+      }
+    }, 30000);
+
+    // Periodic 24-hour retention pruning
+    this.pruneTimer = setInterval(() => {
+      try {
+        serverStore.pruneOldData(30);
+      } catch (err) {
+        console.error('[AlertEngine] Pruning cycle error:', err);
+      }
+    }, 24 * 60 * 60 * 1000);
+  }
+
+  public stopDaemon() {
+    if (this.timer) clearInterval(this.timer);
+    if (this.pruneTimer) clearInterval(this.pruneTimer);
+    this.isRunning = false;
+  }
+}
+
+export const alertEngine = AlertEngine.getInstance();
+
+// Automatically start daemon in Node.js server runtime (exclude build phase)
+declare global {
+  var __sentinel_daemon_started: boolean | undefined;
+}
+
+const isBuild = process.env.NEXT_PHASE === 'phase-production-build' || process.env.npm_lifecycle_event === 'build';
+
+if (!globalThis.__sentinel_daemon_started && typeof window === 'undefined' && !isBuild) {
+  globalThis.__sentinel_daemon_started = true;
+  alertEngine.startDaemon();
+}

@@ -81,6 +81,8 @@ interface TelemetryContextType {
   database: DatabaseMetric;
   servers: ServerFleetNode[];
   team: TeamMember[];
+  currentUser: TeamMember;
+  setCurrentUser: (user: TeamMember) => void;
   toasts: Toast[];
 
   // Actions
@@ -113,12 +115,21 @@ export function TelemetryProvider({ children }: { children: ReactNode }) {
   const [errors, setErrors] = useState<ErrorEvent[]>(INITIAL_ERRORS);
   const [incidents, setIncidents] = useState<Incident[]>(INITIAL_INCIDENTS);
   const [alertRules, setAlertRules] = useState<AlertRule[]>(INITIAL_ALERT_RULES);
-  const [probes] = useState<SyntheticProbe[]>(INITIAL_PROBES);
+  const [probes, setProbes] = useState<SyntheticProbe[]>(INITIAL_PROBES);
   const [webVitals, setWebVitals] = useState<WebVitalMetric[]>(INITIAL_WEB_VITALS);
   const [apiEndpoints] = useState<ApiEndpointMetric[]>(INITIAL_API_ENDPOINTS);
   const [database, setDatabase] = useState<DatabaseMetric>(INITIAL_DATABASE);
   const [servers, setServers] = useState<ServerFleetNode[]>(INITIAL_SERVERS);
   const [team, setTeam] = useState<TeamMember[]>(INITIAL_TEAM);
+  const [currentUser, setCurrentUser] = useState<TeamMember>(INITIAL_TEAM[0] || {
+    id: 'usr-1',
+    name: 'Alex Rivera',
+    email: 'alex@acme.dev',
+    role: 'Owner',
+    avatarBg: 'AR',
+    status: 'active',
+    lastActive: 'Now',
+  });
   const [toasts, setToasts] = useState<Toast[]>([]);
 
   const addToast = (toast: Omit<Toast, 'id'>) => {
@@ -175,6 +186,11 @@ export function TelemetryProvider({ children }: { children: ReactNode }) {
     setIncidents((prev) =>
       prev.map((inc) => (inc.id === id ? { ...inc, status: 'resolved' } : inc))
     );
+    fetch('/api/v1/incidents', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id, status: 'resolved' }),
+    }).catch(() => {});
     addToast({
       type: 'info',
       title: 'Incident Resolved',
@@ -186,6 +202,11 @@ export function TelemetryProvider({ children }: { children: ReactNode }) {
     setIncidents((prev) =>
       prev.map((inc) => (inc.id === id ? { ...inc, status: 'acknowledged' } : inc))
     );
+    fetch('/api/v1/incidents', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id, status: 'acknowledged' }),
+    }).catch(() => {});
     addToast({
       type: 'info',
       title: 'Incident Acknowledged',
@@ -208,6 +229,11 @@ export function TelemetryProvider({ children }: { children: ReactNode }) {
         return rule;
       })
     );
+    fetch('/api/v1/alerts/rules', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id }),
+    }).catch(() => {});
   };
 
   const ingestCustomTelemetry = (payload: {
@@ -316,11 +342,26 @@ export function TelemetryProvider({ children }: { children: ReactNode }) {
           if (json.data && json.data.projects && json.data.projects.length > 0) {
             setProjects(json.data.projects);
           }
+          if (json.data && json.data.incidents && json.data.incidents.length > 0) {
+            setIncidents(json.data.incidents);
+          }
+          if (json.data && json.data.alertRules && json.data.alertRules.length > 0) {
+            setAlertRules(json.data.alertRules);
+          }
+          if (json.data && json.data.team && json.data.team.length > 0) {
+            setTeam(json.data.team);
+          }
+          if (json.data && json.data.probes && json.data.probes.length > 0) {
+            setProbes(json.data.probes);
+          }
         }
       } catch (e) {
         // Silent local fallback
       }
     };
+
+    // Initial sync
+    syncServerEvents();
 
     const interval = setInterval(() => {
       syncServerEvents();
@@ -379,6 +420,8 @@ export function TelemetryProvider({ children }: { children: ReactNode }) {
         database,
         servers,
         team,
+        currentUser,
+        setCurrentUser,
         toasts,
         addToast,
         removeToast,

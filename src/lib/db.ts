@@ -111,6 +111,69 @@ db.exec(`
     status TEXT NOT NULL DEFAULT 'healthy',
     last_heartbeat DATETIME DEFAULT CURRENT_TIMESTAMP
   );
+
+  CREATE TABLE IF NOT EXISTS incidents (
+    id TEXT PRIMARY KEY,
+    project_id TEXT NOT NULL,
+    title TEXT NOT NULL,
+    severity TEXT NOT NULL,
+    status TEXT NOT NULL,
+    root_cause TEXT,
+    affected_service TEXT NOT NULL,
+    impact_summary TEXT,
+    started_at TEXT NOT NULL,
+    resolved_at TEXT,
+    responders_json TEXT,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+  );
+
+  CREATE TABLE IF NOT EXISTS alert_rules (
+    id TEXT PRIMARY KEY,
+    project_id TEXT NOT NULL,
+    name TEXT NOT NULL,
+    metric_target TEXT NOT NULL,
+    condition TEXT NOT NULL,
+    threshold REAL NOT NULL,
+    duration_window TEXT NOT NULL,
+    severity TEXT NOT NULL,
+    enabled INTEGER NOT NULL DEFAULT 1,
+    channels_json TEXT,
+    last_triggered DATETIME,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+  );
+
+  CREATE TABLE IF NOT EXISTS team_members (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    email TEXT NOT NULL UNIQUE,
+    role TEXT NOT NULL,
+    avatar_url TEXT,
+    status TEXT NOT NULL DEFAULT 'active',
+    last_active TEXT,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+  );
+
+  CREATE TABLE IF NOT EXISTS synthetic_probes (
+    id TEXT PRIMARY KEY,
+    project_id TEXT NOT NULL,
+    name TEXT NOT NULL,
+    url TEXT NOT NULL,
+    interval_seconds INTEGER NOT NULL DEFAULT 30,
+    city TEXT NOT NULL,
+    region TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'up',
+    last_http_status INTEGER DEFAULT 200,
+    last_latency_ms REAL DEFAULT 0,
+    last_checked DATETIME DEFAULT CURRENT_TIMESTAMP,
+    enabled INTEGER NOT NULL DEFAULT 1
+  );
+
+  CREATE TABLE IF NOT EXISTS retention_policies (
+    id TEXT PRIMARY KEY,
+    table_name TEXT NOT NULL UNIQUE,
+    retention_days INTEGER NOT NULL DEFAULT 30,
+    last_pruned DATETIME DEFAULT CURRENT_TIMESTAMP
+  );
 `);
 
 // Pre-seed default enterprise projects if not exists
@@ -158,4 +221,145 @@ if (checkProject.count === 0) {
   );
 }
 
+// Pre-seed default incidents if empty
+const checkIncidents = db.prepare('SELECT COUNT(*) as count FROM incidents').get() as { count: number };
+if (checkIncidents.count === 0) {
+  const insertInc = db.prepare(`
+    INSERT INTO incidents (id, project_id, title, severity, status, root_cause, affected_service, impact_summary, started_at, resolved_at, responders_json)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `);
+
+  insertInc.run(
+    'inc-1',
+    'proj-1',
+    'PostgreSQL Connection Pool Saturation on Checkout',
+    'critical',
+    'investigating',
+    'Lock contention on orders table during concurrent decrement transactions.',
+    'order-service',
+    '42 checkout requests received HTTP 504 Gateway Timeout.',
+    '14:08 UTC',
+    null,
+    JSON.stringify(['Alex Rivera (On-Call SRE)', 'Priya Patel (Lead DBA)'])
+  );
+
+  insertInc.run(
+    'inc-2',
+    'proj-2',
+    'Stripe Webhook Delivery ETIMEDOUT Spikes',
+    'major',
+    'resolved',
+    'Upstream payment provider transient DNS resolution failure on us-east egress.',
+    'payment-service',
+    'Elevated p99 latency by 320ms for 8 minutes.',
+    '09:22 UTC',
+    '09:30 UTC',
+    JSON.stringify(['Marcus Chen (Platform)'])
+  );
+}
+
+// Pre-seed default alert rules if empty
+const checkRules = db.prepare('SELECT COUNT(*) as count FROM alert_rules').get() as { count: number };
+if (checkRules.count === 0) {
+  const insertRule = db.prepare(`
+    INSERT INTO alert_rules (id, project_id, name, metric_target, condition, threshold, duration_window, severity, enabled, channels_json)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `);
+
+  insertRule.run(
+    'rule-1',
+    'proj-1',
+    'p95 API Latency Exceeds 300ms',
+    'api.latency.p95',
+    'greater_than',
+    300,
+    '5m',
+    'critical',
+    1,
+    JSON.stringify(['#alerts-critical (Slack)', 'PagerDuty (Primary SRE)'])
+  );
+
+  insertRule.run(
+    'rule-2',
+    'proj-1',
+    'HTTP Error Rate Exceeds 1.0%',
+    'http.error_rate',
+    'greater_than',
+    1.0,
+    '3m',
+    'critical',
+    1,
+    JSON.stringify(['#alerts-critical (Slack)', 'Discord SRE Channel'])
+  );
+
+  insertRule.run(
+    'rule-3',
+    'proj-1',
+    'Node.js Event Loop Lag Exceeds 20ms',
+    'nodejs.event_loop_lag',
+    'greater_than',
+    20,
+    '2m',
+    'warning',
+    1,
+    JSON.stringify(['#infra-sre (Slack)'])
+  );
+
+  insertRule.run(
+    'rule-4',
+    'proj-1',
+    'Core Web Vital LCP Exceeds 2.5s',
+    'rum.vital.lcp',
+    'greater_than',
+    2.5,
+    '10m',
+    'warning',
+    1,
+    JSON.stringify(['#frontend-perf (Slack)'])
+  );
+}
+
+// Pre-seed default team members if empty
+const checkTeam = db.prepare('SELECT COUNT(*) as count FROM team_members').get() as { count: number };
+if (checkTeam.count === 0) {
+  const insertMember = db.prepare(`
+    INSERT INTO team_members (id, name, email, role, avatar_url, status, last_active)
+    VALUES (?, ?, ?, ?, ?, ?, ?)
+  `);
+
+  insertMember.run('usr-1', 'Alex Rivera', 'alex@acme.co', 'Admin', 'AR', 'active', 'Active now');
+  insertMember.run('usr-2', 'Priya Patel', 'priya@acme.co', 'SRE', 'PP', 'active', '12m ago');
+  insertMember.run('usr-3', 'Marcus Chen', 'marcus@acme.co', 'Developer', 'MC', 'active', '45m ago');
+  insertMember.run('usr-4', 'Sarah Jensen', 'sarah@acme.co', 'Viewer', 'SJ', 'active', '2h ago');
+}
+
+// Pre-seed default synthetic probes if empty
+const checkProbes = db.prepare('SELECT COUNT(*) as count FROM synthetic_probes').get() as { count: number };
+if (checkProbes.count === 0) {
+  const insertProbe = db.prepare(`
+    INSERT INTO synthetic_probes (id, project_id, name, url, interval_seconds, city, region, status, last_http_status, last_latency_ms, enabled)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `);
+
+  insertProbe.run('prb-1', 'proj-1', 'US East Edge', 'http://localhost:3000/', 30, 'North Virginia (us-east-1)', 'AWS Egress', 'up', 200, 24, 1);
+  insertProbe.run('prb-2', 'proj-1', 'EU Central Edge', 'http://localhost:3000/', 30, 'Frankfurt (eu-central-1)', 'GCP Egress', 'up', 200, 38, 1);
+  insertProbe.run('prb-3', 'proj-1', 'Asia Pacific Edge', 'http://localhost:3000/', 30, 'Tokyo (ap-northeast-1)', 'AWS Egress', 'up', 200, 62, 1);
+  insertProbe.run('prb-4', 'proj-1', 'Local User Backend', 'http://localhost:2900/', 30, 'Localhost Loopback', 'Local Node Agent', 'up', 200, 4, 1);
+}
+
+// Pre-seed default retention policies if empty
+const checkRetention = db.prepare('SELECT COUNT(*) as count FROM retention_policies').get() as { count: number };
+if (checkRetention.count === 0) {
+  const insertRet = db.prepare(`
+    INSERT INTO retention_policies (id, table_name, retention_days)
+    VALUES (?, ?, ?)
+  `);
+
+  insertRet.run('ret-1', 'telemetry_logs', 30);
+  insertRet.run('ret-2', 'telemetry_spans', 14);
+  insertRet.run('ret-3', 'telemetry_errors', 60);
+  insertRet.run('ret-4', 'telemetry_vitals', 30);
+}
+
+export { db };
 export default db;

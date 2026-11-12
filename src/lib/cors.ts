@@ -17,6 +17,8 @@ export function getCorsHeaders(req: NextRequest): Record<string, string> {
   return headers;
 }
 
+export const corsHeaders = getCorsHeaders;
+
 export function handleCorsPreflight(req: NextRequest) {
   return new NextResponse(null, {
     status: 204,

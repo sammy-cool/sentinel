@@ -214,4 +214,145 @@ describe('Sentinel Enterprise Platform Verification Suite', () => {
     assert.ok(listJson.data.some((p) => p.id === createJson.data.id), 'Project must persist in SQLite');
   });
 
+  test('9. Micro-Batch Ingestion Buffer API', async () => {
+    const res = await fetch(`${BASE_URL}/api/v1/ingest/batch`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${TEST_KEY}`,
+      },
+      body: JSON.stringify({
+        logs: [
+          { service: 'batch-worker', level: 'INFO', message: 'Batch item 1' },
+          { service: 'batch-worker', level: 'WARN', message: 'Batch item 2' },
+        ],
+        vitals: [
+          { name: 'LCP', value: 1200, rating: 'good', route: '/home' },
+        ],
+      }),
+    });
+    assert.equal(res.status, 200);
+    const json = await res.json();
+    assert.equal(json.status, 'success');
+    assert.equal(json.ingested, 3);
+  });
+
+  test('10. OTLP OpenTelemetry Traces HTTP Port Endpoint', async () => {
+    const otlpTraceId = Array.from({ length: 32 }, () => Math.floor(Math.random() * 16).toString(16)).join('');
+    const otlpSpanId = Array.from({ length: 16 }, () => Math.floor(Math.random() * 16).toString(16)).join('');
+
+    const res = await fetch(`${BASE_URL}/v1/traces`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        resourceSpans: [
+          {
+            resource: {
+              attributes: [
+                { key: 'service.name', value: { stringValue: 'checkout-service' } },
+              ],
+            },
+            scopeSpans: [
+              {
+                spans: [
+                  {
+                    traceId: otlpTraceId,
+                    spanId: otlpSpanId,
+                    name: 'POST /checkout/process',
+                    startTimeUnixNano: '1700000000000000000',
+                    endTimeUnixNano: '1700000000045000000',
+                    attributes: [
+                      { key: 'http.status_code', value: { intValue: 200 } },
+                    ],
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      }),
+    });
+    assert.equal(res.status, 200);
+    const json = await res.json();
+    assert.equal(json.ingestedSpans, 1);
+  });
+
+  test('11. OTLP OpenTelemetry Logs HTTP Port Endpoint', async () => {
+    const res = await fetch(`${BASE_URL}/v1/logs`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        resourceLogs: [
+          {
+            resource: {
+              attributes: [{ key: 'service.name', value: { stringValue: 'auth-service' } }],
+            },
+            scopeLogs: [
+              {
+                logRecords: [
+                  {
+                    severityText: 'INFO',
+                    body: { stringValue: 'User token validated successfully' },
+                    attributes: [{ key: 'auth.method', value: { stringValue: 'jwt' } }],
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      }),
+    });
+    assert.equal(res.status, 200);
+    const json = await res.json();
+    assert.equal(json.ingestedLogs, 1);
+  });
+
+  test('12. Headless Alert Daemon & Probe Evaluation', async () => {
+    const res = await fetch(`${BASE_URL}/api/v1/alerts/evaluate`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+    });
+    assert.equal(res.status, 200);
+    const json = await res.json();
+    assert.equal(json.status, 'success');
+    assert.ok(json.probesExecuted >= 0);
+    assert.ok(Array.isArray(json.evaluations));
+  });
+
+  test('13. Incident Lifecycle Resolution', async () => {
+    // 1. Fetch incidents
+    const listRes = await fetch(`${BASE_URL}/api/v1/incidents`);
+    const listJson = await listRes.json();
+    assert.ok(listJson.data.length > 0);
+    const target = listJson.data[0];
+
+    // 2. Acknowledge
+    const ackRes = await fetch(`${BASE_URL}/api/v1/incidents`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id: target.id, status: 'acknowledged' }),
+    });
+    assert.equal(ackRes.status, 200);
+
+    // 3. Resolve
+    const resRes = await fetch(`${BASE_URL}/api/v1/incidents`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id: target.id, status: 'resolved' }),
+    });
+    assert.equal(resRes.status, 200);
+  });
+
+  test('14. Automated Retention Pruning API', async () => {
+    const res = await fetch(`${BASE_URL}/api/v1/admin/prune`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ retentionDays: 30 }),
+    });
+    assert.equal(res.status, 200);
+    const json = await res.json();
+    assert.equal(json.success, true);
+    assert.ok(json.data.prunedLogs !== undefined);
+  });
+
 });

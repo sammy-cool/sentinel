@@ -1,5 +1,16 @@
 import db from './db';
-import { LogEntry, ErrorEvent, WebVitalMetric, Project, ServerFleetNode, TraceSpan } from '@/types';
+import {
+  LogEntry,
+  ErrorEvent,
+  WebVitalMetric,
+  Project,
+  ServerFleetNode,
+  TraceSpan,
+  Incident,
+  AlertRule,
+  TeamMember,
+  SyntheticProbe,
+} from '@/types';
 
 class TelemetryStore {
   private static instance: TelemetryStore;
@@ -599,6 +610,173 @@ class TelemetryStore {
     }));
   }
 
+  // Get Incidents from SQLite
+  public getIncidents(projectId?: string): Incident[] {
+    const rows =
+      projectId && projectId !== 'all'
+        ? (db.prepare('SELECT * FROM incidents WHERE project_id = ? ORDER BY created_at DESC').all(projectId) as any[])
+        : (db.prepare('SELECT * FROM incidents ORDER BY created_at DESC').all() as any[]);
+
+    return rows.map((r) => {
+      let responders: string[] = [];
+      try {
+        responders = JSON.parse(r.responders_json || '[]');
+      } catch (_) {}
+
+      return {
+        id: r.id,
+        incidentNumber: `INC-${r.id.replace(/^inc-/, '')}`,
+        title: r.title,
+        severity: (r.severity === 'critical' ? 'P1' : r.severity === 'major' ? 'P2' : 'P3') as any,
+        status: r.status as any,
+        project: r.project_id === 'proj-1' ? 'E-Commerce Storefront' : 'Core API Gateway',
+        service: r.affected_service,
+        startedAt: r.started_at,
+        duration: r.resolved_at ? '8m' : 'Active (34m)',
+        assignee: responders[0] || 'Unassigned',
+        summary: r.impact_summary || '',
+        rootCause: r.root_cause || '',
+        evidenceCount: 4,
+      };
+    });
+  }
+
+  // Update Incident Status (acknowledge, resolve)
+  public updateIncidentStatus(id: string, status: Incident['status']): boolean {
+    const resolvedAt = status === 'resolved' ? new Date().toISOString() : null;
+    const info = db.prepare(`
+      UPDATE incidents 
+      SET status = ?, resolved_at = COALESCE(?, resolved_at) 
+      WHERE id = ?
+    `).run(status, resolvedAt, id);
+    return info.changes > 0;
+  }
+
+  // Get Alert Rules from SQLite
+  public getAlertRules(projectId?: string): AlertRule[] {
+    const rows =
+      projectId && projectId !== 'all'
+        ? (db.prepare('SELECT * FROM alert_rules WHERE project_id = ? ORDER BY created_at ASC').all(projectId) as any[])
+        : (db.prepare('SELECT * FROM alert_rules ORDER BY created_at ASC').all() as any[]);
+
+    return rows.map((r) => {
+      let channels = ['slack', 'discord'];
+      try {
+        channels = JSON.parse(r.channels_json || '["slack"]');
+      } catch (_) {}
+
+      return {
+        id: r.id,
+        name: r.name,
+        signal: r.metric_target,
+        condition: r.condition === 'greater_than' ? '>' : '<',
+        threshold: `${r.threshold}`,
+        duration: r.duration_window,
+        severity: r.severity as any,
+        enabled: Boolean(r.enabled),
+        channels: channels as any,
+      };
+    });
+  }
+
+  // Toggle Alert Rule in SQLite
+  public toggleAlertRule(id: string): boolean {
+    const current = db.prepare('SELECT enabled FROM alert_rules WHERE id = ?').get(id) as any;
+    if (!current) return false;
+    const nextVal = current.enabled ? 0 : 1;
+    db.prepare('UPDATE alert_rules SET enabled = ? WHERE id = ?').run(nextVal, id);
+    return Boolean(nextVal);
+  }
+
+  // Get Team Members from SQLite
+  public getTeamMembers(): TeamMember[] {
+    const rows = db.prepare('SELECT * FROM team_members ORDER BY created_at ASC').all() as any[];
+    return rows.map((r) => ({
+      id: r.id,
+      name: r.name,
+      email: r.email,
+      role: r.role as any,
+      avatarBg: r.avatar_url || r.name.substring(0, 2).toUpperCase(),
+      status: r.status as any,
+      lastActive: r.last_active || 'Just now',
+    }));
+  }
+
+  // Add Team Member to SQLite
+  public addTeamMember(m: { name: string; email: string; role: TeamMember['role'] }) {
+    const id = `usr-${Date.now()}`;
+    db.prepare(`
+      INSERT INTO team_members (id, name, email, role, avatar_url, status, last_active)
+      VALUES (?, ?, ?, ?, ?, 'active', 'Just invited')
+    `).run(id, m.name, m.email, m.role, m.name.substring(0, 2).toUpperCase());
+    return {
+      id,
+      name: m.name,
+      email: m.email,
+      role: m.role,
+      avatarBg: m.name.substring(0, 2).toUpperCase(),
+      status: 'active' as const,
+      lastActive: 'Just invited',
+    };
+  }
+
+  // Get Synthetic Probes from SQLite
+  public getSyntheticProbes(projectId?: string): SyntheticProbe[] {
+    const rows =
+      projectId && projectId !== 'all'
+        ? (db.prepare('SELECT * FROM synthetic_probes WHERE project_id = ? ORDER BY id ASC').all(projectId) as any[])
+        : (db.prepare('SELECT * FROM synthetic_probes ORDER BY id ASC').all() as any[]);
+
+    return rows.map((r) => ({
+      id: r.id,
+      region: r.region,
+      city: r.city,
+      latencyMs: r.last_latency_ms || 24,
+      status: r.status as any,
+      sslDaysRemaining: 64,
+      lastChecked: r.last_checked ? 'Just now' : '30s ago',
+    }));
+  }
+
+  // Update Probe Execution Result
+  public updateProbeResult(id: string, httpStatus: number, latencyMs: number, status: string) {
+    db.prepare(`
+      UPDATE synthetic_probes
+      SET last_http_status = ?, last_latency_ms = ?, status = ?, last_checked = CURRENT_TIMESTAMP
+      WHERE id = ?
+    `).run(httpStatus, latencyMs, status, id);
+  }
+
+  // Automated 30-Day Data Retention Pruning
+  public pruneOldData(retentionDays = 30) {
+    const logsPruned = db.prepare(`
+      DELETE FROM telemetry_logs WHERE created_at < datetime('now', '-' || ? || ' days')
+    `).run(retentionDays).changes;
+
+    const spansPruned = db.prepare(`
+      DELETE FROM telemetry_spans WHERE created_at < datetime('now', '-' || ? || ' days')
+    `).run(Math.min(retentionDays, 14)).changes;
+
+    const vitalsPruned = db.prepare(`
+      DELETE FROM telemetry_vitals WHERE recorded_at < datetime('now', '-' || ? || ' days')
+    `).run(retentionDays).changes;
+
+    const errorsPruned = db.prepare(`
+      DELETE FROM telemetry_errors WHERE status = 'resolved' AND created_at < datetime('now', '-60 days')
+    `).run().changes;
+
+    try {
+      db.prepare(`UPDATE retention_policies SET last_pruned = CURRENT_TIMESTAMP`).run();
+    } catch (_) {}
+
+    return {
+      prunedLogs: logsPruned,
+      prunedSpans: spansPruned,
+      prunedVitals: vitalsPruned,
+      prunedErrors: errorsPruned,
+    };
+  }
+
   // Get Aggregated Stats
   public getStats() {
     const totalLogs = db.prepare('SELECT COUNT(*) as count FROM telemetry_logs').get() as { count: number };
@@ -607,6 +785,56 @@ class TelemetryStore {
       totalLogs: totalLogs.count,
       totalErrors: totalErrors.count,
     };
+  }
+
+  // Batch & OTLP Ingestion Helpers
+  public ingestLog(log: any) {
+    return this.addLog({
+      projectId: log.projectId || 'proj-1',
+      level: log.level || 'INFO',
+      service: log.service || 'unknown-service',
+      message: log.message || '',
+      traceId: log.traceId,
+      spanId: log.spanId,
+      attributes: log.attributes || {},
+    });
+  }
+
+  public ingestError(err: any) {
+    return this.addError({
+      projectId: err.projectId || 'proj-1',
+      type: err.type || 'Error',
+      message: err.message || '',
+      stack: err.stack,
+      file: err.file || 'unknown',
+      line: Number(err.line) || 1,
+      col: Number(err.col) || 1,
+      service: err.service || 'unknown-service',
+    });
+  }
+
+  public ingestVital(vital: any) {
+    return this.recordVital(
+      vital.projectId || 'proj-1',
+      vital.name || 'LCP',
+      Number(vital.value) || 0,
+      vital.service || 'browser-client'
+    );
+  }
+
+  public ingestSpan(span: any) {
+    return this.recordSpan({
+      id: span.id,
+      projectId: span.projectId || 'proj-1',
+      traceId: span.traceId,
+      parentId: span.parentId,
+      name: span.name || 'unnamed_span',
+      service: span.service || 'unknown-service',
+      durationMs: Number(span.durationMs) || 1,
+      startOffsetMs: Number(span.startOffsetMs) || 0,
+      status: span.status || 'ok',
+      tags: span.tags || {},
+    });
   }
 
   private sanitizePii(text: string): string {
