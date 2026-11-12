@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { useTelemetry } from '@/lib/telemetryContext';
 import {
   BookOpen,
@@ -19,6 +19,21 @@ import {
 export function ReportsView() {
   const { projects, incidents, metrics, errors, addToast } = useTelemetry();
   const [reportModalOpen, setReportModalOpen] = useState(false);
+
+  // Lock scroll and handle Escape key for report modal
+  useEffect(() => {
+    if (!reportModalOpen) return;
+    const orig = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setReportModalOpen(false);
+    };
+    window.addEventListener('keydown', handleKey);
+    return () => {
+      document.body.style.overflow = orig;
+      window.removeEventListener('keydown', handleKey);
+    };
+  }, [reportModalOpen]);
 
   // Calculate live compliance & SLA metrics
   const totalIncidents = incidents.length;
@@ -210,8 +225,13 @@ export function ReportsView() {
 
       {/* Executive SRE Report Modal */}
       {reportModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-ink-900/60 backdrop-blur-xs">
-          <div className="bg-white rounded-2xl max-w-3xl w-full max-h-[90vh] overflow-y-auto border border-border shadow-dropdown p-6 space-y-6 animate-fadeIn">
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-ink-900/60 backdrop-blur-xs animate-fadeIn"
+          role="dialog"
+          aria-modal="true"
+        >
+          <div className="fixed inset-0" onClick={() => setReportModalOpen(false)} aria-hidden="true" />
+          <div className="relative z-10 bg-white rounded-2xl max-w-3xl w-full max-h-[92vh] overflow-y-auto border border-border shadow-dropdown p-5 sm:p-6 space-y-6">
             <div className="flex items-center justify-between pb-4 border-b border-border">
               <div className="flex items-center gap-2.5">
                 <div className="w-8 h-8 rounded-lg bg-forest-800 text-white flex items-center justify-center">

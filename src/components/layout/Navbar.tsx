@@ -16,15 +16,15 @@ import {
   Check,
 } from 'lucide-react';
 import { TimeRange } from '@/types';
-import { AuthModal } from '@/components/modals/AuthModal';
 
 interface NavbarProps {
   onToggleMobileNav?: () => void;
   isLanding?: boolean;
   setIsLanding?: (landing: boolean) => void;
+  onOpenAuth?: (mode: 'register' | 'login') => void;
 }
 
-export function Navbar({ onToggleMobileNav, isLanding = false, setIsLanding }: NavbarProps) {
+export function Navbar({ onToggleMobileNav, isLanding = false, setIsLanding, onOpenAuth }: NavbarProps) {
   const {
     projects,
     selectedProjectId,
@@ -46,7 +46,6 @@ export function Navbar({ onToggleMobileNav, isLanding = false, setIsLanding }: N
   const [projectDropdownOpen, setProjectDropdownOpen] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [userDropdownOpen, setUserDropdownOpen] = useState(false);
-  const [authModalOpen, setAuthModalOpen] = useState(false);
 
   const selectedProject = projects.find((p) => p.id === selectedProjectId);
   const activeIncidents = incidents.filter((i) => i.status !== 'resolved');
@@ -73,10 +72,14 @@ export function Navbar({ onToggleMobileNav, isLanding = false, setIsLanding }: N
 
           <div
             onClick={() => {
-              if (setIsLanding) setIsLanding(false);
-              setActiveTab('overview');
+              if (!isLanding) {
+                setActiveTab('overview');
+              } else if (typeof window !== 'undefined') {
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }
             }}
             className="cursor-pointer"
+            title={isLanding ? 'Sentinel Observability' : 'Back to Overview'}
           >
             <BrandLogo size="sm" />
           </div>
@@ -241,13 +244,13 @@ export function Navbar({ onToggleMobileNav, isLanding = false, setIsLanding }: N
             isLanding ? (
               <div className="flex items-center gap-2">
                 <button
-                  onClick={() => setAuthModalOpen(true)}
-                  className="text-xs font-semibold px-3 py-1.5 rounded-lg border border-border bg-white hover:bg-paper-100 text-ink-800 transition-colors"
+                  onClick={() => onOpenAuth?.('login')}
+                  className="text-xs font-semibold px-3 py-1.5 rounded-lg border border-border bg-white hover:bg-paper-100 text-ink-800 transition-colors shadow-2xs"
                 >
                   Sign In
                 </button>
                 <button
-                  onClick={() => setAuthModalOpen(true)}
+                  onClick={() => onOpenAuth?.('register')}
                   className="text-xs font-semibold px-3.5 py-1.5 rounded-lg bg-forest-800 hover:bg-forest-900 text-white transition-colors shadow-2xs"
                 >
                   Start Free Project
@@ -452,15 +455,6 @@ export function Navbar({ onToggleMobileNav, isLanding = false, setIsLanding }: N
           </div>
         </div>
       </div>
-
-      <AuthModal
-        isOpen={authModalOpen}
-        onClose={() => setAuthModalOpen(false)}
-        onSuccess={() => {
-          if (setIsLanding) setIsLanding(false);
-          setOnboardingOpen(true);
-        }}
-      />
     </header>
   );
 }

@@ -23,16 +23,14 @@ import {
   Heart,
 } from 'lucide-react';
 
-import { AuthModal } from '@/components/modals/AuthModal';
-
 interface LandingPageProps {
   onOpenApp: () => void;
+  onOpenAuth?: (mode: 'register' | 'login') => void;
 }
 
-export function LandingPageView({ onOpenApp }: LandingPageProps) {
+export function LandingPageView({ onOpenApp, onOpenAuth }: LandingPageProps) {
   const { setOnboardingOpen, triggerSimulatedAnomaly } = useTelemetry();
   const [openFaq, setOpenFaq] = useState<number | null>(0);
-  const [authModalOpen, setAuthModalOpen] = useState(false);
 
   const faqs = [
     {
@@ -83,7 +81,7 @@ export function LandingPageView({ onOpenApp }: LandingPageProps) {
         {/* CTA Buttons */}
         <div className="pt-2 flex flex-col sm:flex-row items-center justify-center gap-3">
           <button
-            onClick={() => setAuthModalOpen(true)}
+            onClick={() => onOpenAuth ? onOpenAuth('register') : onOpenApp()}
             className="w-full sm:w-auto px-6 py-3 bg-forest-800 hover:bg-forest-900 text-white font-semibold text-sm rounded-xl transition-all shadow-md flex items-center justify-center gap-2 group"
           >
             <span>Start Free Project</span>
@@ -91,7 +89,7 @@ export function LandingPageView({ onOpenApp }: LandingPageProps) {
           </button>
 
           <button
-            onClick={() => setAuthModalOpen(true)}
+            onClick={() => onOpenAuth ? onOpenAuth('login') : onOpenApp()}
             className="w-full sm:w-auto px-6 py-3 bg-white hover:bg-paper-100 border border-border text-ink-800 font-semibold text-sm rounded-xl transition-all shadow-2xs flex items-center justify-center gap-2"
           >
             <Activity className="w-4 h-4 text-forest-700" />
@@ -347,13 +345,22 @@ export function LandingPageView({ onOpenApp }: LandingPageProps) {
           </div>
 
           <div className="flex items-center gap-6 text-xs text-ink-600">
-            <button onClick={onOpenApp} className="hover:text-forest-800 transition-colors">
+            <button
+              onClick={() => (onOpenAuth ? onOpenAuth('login') : onOpenApp())}
+              className="hover:text-forest-800 transition-colors"
+            >
               App Console
             </button>
-            <button onClick={() => { onOpenApp(); }} className="hover:text-forest-800 transition-colors">
+            <button
+              onClick={() => (onOpenAuth ? onOpenAuth('login') : onOpenApp())}
+              className="hover:text-forest-800 transition-colors"
+            >
               Documentation
             </button>
-            <button onClick={() => { onOpenApp(); }} className="hover:text-forest-800 transition-colors">
+            <button
+              onClick={() => (onOpenAuth ? onOpenAuth('login') : onOpenApp())}
+              className="hover:text-forest-800 transition-colors"
+            >
               Privacy Architecture
             </button>
           </div>
@@ -363,16 +370,6 @@ export function LandingPageView({ onOpenApp }: LandingPageProps) {
           </p>
         </div>
       </footer>
-
-      {/* Auth Modal (Register / Login) */}
-      <AuthModal
-        isOpen={authModalOpen}
-        onClose={() => setAuthModalOpen(false)}
-        onSuccess={() => {
-          onOpenApp();
-          setOnboardingOpen(true);
-        }}
-      />
     </div>
   );
 }

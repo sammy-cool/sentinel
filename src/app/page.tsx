@@ -7,6 +7,7 @@ import { Sidebar } from '@/components/layout/Sidebar';
 import { MobileNav, MobileBottomBar } from '@/components/layout/MobileNav';
 import { CommandPalette } from '@/components/ui/CommandPalette';
 import { OnboardingModal } from '@/components/modals/OnboardingModal';
+import { AuthModal } from '@/components/modals/AuthModal';
 import { ToastContainer } from '@/components/ui/ToastContainer';
 
 // All 20 Views
@@ -33,9 +34,16 @@ import { DesignSystemView } from '@/components/views/DesignSystemView';
 import { LandingPageView } from '@/components/views/LandingPageView';
 
 function AppContent() {
-  const { activeTab, setActiveTab } = useTelemetry();
+  const { activeTab, setActiveTab, setOnboardingOpen } = useTelemetry();
   const [isLanding, setIsLanding] = useState(true);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const [authModalOpen, setAuthModalOpen] = useState(false);
+  const [authModalMode, setAuthModalMode] = useState<'register' | 'login'>('register');
+
+  const handleOpenAuth = (mode: 'register' | 'login' = 'register') => {
+    setAuthModalMode(mode);
+    setAuthModalOpen(true);
+  };
 
   React.useEffect(() => {
     if (typeof window !== 'undefined') {
@@ -49,8 +57,26 @@ function AppContent() {
   if (isLanding) {
     return (
       <div className="min-h-screen bg-background">
-        <Navbar isLanding={true} setIsLanding={setIsLanding} />
-        <LandingPageView onOpenApp={() => setIsLanding(false)} />
+        <Navbar
+          isLanding={true}
+          setIsLanding={setIsLanding}
+          onOpenAuth={handleOpenAuth}
+        />
+        <LandingPageView
+          onOpenAuth={handleOpenAuth}
+          onOpenApp={() => setIsLanding(false)}
+        />
+        <AuthModal
+          isOpen={authModalOpen}
+          initialMode={authModalMode}
+          onClose={() => setAuthModalOpen(false)}
+          onSuccess={(mode) => {
+            setIsLanding(false);
+            if (mode === 'register') {
+              setOnboardingOpen(true);
+            }
+          }}
+        />
         <ToastContainer />
       </div>
     );

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useTelemetry } from '@/lib/telemetryContext';
 import {
   Radio,
@@ -26,6 +26,21 @@ export function AlertsView() {
   const [customMsg, setCustomMsg] = useState('High API Error Rate exceeded 2.0% threshold in payment-service.');
   const [dispatching, setDispatching] = useState(false);
   const [dispatchResult, setDispatchResult] = useState<{ success: boolean; status?: number; error?: string } | null>(null);
+
+  // Lock scroll and handle Escape key for webhook modal
+  useEffect(() => {
+    if (!webhookModalOpen) return;
+    const orig = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setWebhookModalOpen(false);
+    };
+    window.addEventListener('keydown', handleKey);
+    return () => {
+      document.body.style.overflow = orig;
+      window.removeEventListener('keydown', handleKey);
+    };
+  }, [webhookModalOpen]);
 
   const handleDispatchLiveWebhook = async () => {
     if (!webhookUrl.trim()) return;
@@ -209,9 +224,13 @@ export function AlertsView() {
 
       {/* Real Webhook Dispatch Modal */}
       {webhookModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-ink-900/40 backdrop-blur-sm animate-fadeIn">
-          <div className="fixed inset-0" onClick={() => setWebhookModalOpen(false)} />
-          <div className="relative w-full max-w-lg bg-white rounded-2xl shadow-2xl border border-border p-6 z-10 space-y-4">
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-ink-900/40 backdrop-blur-sm animate-fadeIn"
+          role="dialog"
+          aria-modal="true"
+        >
+          <div className="fixed inset-0" onClick={() => setWebhookModalOpen(false)} aria-hidden="true" />
+          <div className="relative w-full max-w-lg max-h-[92vh] overflow-y-auto bg-white rounded-2xl shadow-2xl border border-border p-5 sm:p-6 z-10 space-y-4">
             <div className="flex items-center justify-between pb-3 border-b border-border">
               <div className="flex items-center gap-2">
                 <Webhook className="w-5 h-5 text-forest-700" />
