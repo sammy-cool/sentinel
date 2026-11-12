@@ -692,4 +692,15 @@ describe('Sentinel Enterprise Platform Verification Suite', () => {
     const delJson = await delRes.json();
     assert.equal(delJson.success, true);
   });
+
+  test('26. OpenAPI 3.1 Documentation Schema Endpoint', async () => {
+    const res = await fetch(`${BASE_URL}/api/v1/schema`);
+    assert.equal(res.status, 200);
+    assert.equal(res.headers.get('content-type')?.includes('application/json'), true);
+    const json = await res.json();
+    assert.equal(json.openapi, '3.1.0');
+    assert.ok(json.info.title.includes('Sentinel'));
+    assert.ok(json.paths['/api/v1/health'] !== undefined);
+    assert.ok(json.paths['/api/v1/ingest/batch'] !== undefined);
+  });
 });

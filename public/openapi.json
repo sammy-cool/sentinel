@@ -1,0 +1,90 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Sentinel Observability & APM API",
+    "version": "1.0.0",
+    "description": "High-throughput telemetry ingestion, distributed tracing, synthetic probes, and TypeSafe AI incident triage API.",
+    "license": {
+      "name": "MIT",
+      "url": "https://opensource.org/licenses/MIT"
+    }
+  },
+  "servers": [
+    {
+      "url": "http://localhost:3000",
+      "description": "Local Sentinel Control Plane"
+    }
+  ],
+  "paths": {
+    "/api/v1/health": {
+      "get": {
+        "summary": "Platform Health & Diagnostics",
+        "description": "Retrieves SQLite database state, WAL journal mode, and active entity counts.",
+        "responses": {
+          "200": {
+            "description": "System operational"
+          }
+        }
+      }
+    },
+    "/api/v1/ingest/batch": {
+      "post": {
+        "summary": "Micro-Batch Ingestion Buffer",
+        "description": "Ingests polymorphic batches of logs, errors, spans, and web vitals with rate-limiting and PII redaction.",
+        "security": [{ "ApiKeyAuth": [] }],
+        "responses": {
+          "200": { "description": "Batch successfully ingested" },
+          "401": { "description": "Unauthorized ingestion key" },
+          "429": { "description": "Rate limit quota exceeded" }
+        }
+      }
+    },
+    "/api/v1/ai/triage": {
+      "post": {
+        "summary": "TypeSafe System One Incident Triage",
+        "description": "Evaluates telemetry degradation signals into typed judgments (category, severity, actionability).",
+        "responses": {
+          "200": { "description": "Triage evaluation completed" }
+        }
+      }
+    },
+    "/api/v1/alerts/evaluate": {
+      "post": {
+        "summary": "Headless Alert Daemon Evaluation",
+        "description": "Evaluates active alert rules against live SQLite telemetry metrics with 15-minute anti-flap suppression.",
+        "responses": {
+          "200": { "description": "Alert evaluation executed" }
+        }
+      }
+    },
+    "/api/v1/probes": {
+      "get": {
+        "summary": "List Synthetic Probes",
+        "responses": { "200": { "description": "Array of registered edge probes" } }
+      },
+      "post": {
+        "summary": "Register Synthetic Edge Probe",
+        "responses": { "200": { "description": "Probe registered" } }
+      },
+      "delete": {
+        "summary": "Delete Synthetic Edge Probe",
+        "responses": { "200": { "description": "Probe deleted" } }
+      }
+    },
+    "/api/v1/audit": {
+      "get": {
+        "summary": "Retrieve Administrative Audit Trail",
+        "responses": { "200": { "description": "Array of immutable audit entries" } }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "ApiKeyAuth": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "Authorization"
+      }
+    }
+  }
+}

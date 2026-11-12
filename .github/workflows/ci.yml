@@ -1,0 +1,40 @@
+name: Sentinel Enterprise CI/CD Quality Gate
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  verify:
+    name: 4-Pillars Protocol & Sonar Clean Code Gate
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: 'npm'
+
+      - name: Install Dependencies
+        run: npm ci
+
+      - name: 'Pillar 1: Prettier Code Style Verification'
+        run: npm run format:check
+
+      - name: 'Pillar 2: TypeScript Strict Diagnostics'
+        run: npm run typecheck
+
+      - name: 'Pillar 3: SonarQube Clean Code Linter'
+        run: npm run lint
+
+      - name: 'Pillar 4: Core Unit & Platform E2E Tests with Coverage'
+        run: npm test
+
+      - name: 'Pillar 5: Production Build Compilation Gate'
+        run: npm run build
