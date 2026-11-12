@@ -418,4 +418,152 @@ describe('Sentinel Core Architecture & Unit Test Suite', () => {
       results.every((r) => typeof r.ruleName === 'string' && typeof r.triggered === 'boolean')
     );
   });
+
+  test('22. AlertEngine Synthetic Probes Execution', async () => {
+    const engine = AlertEngine.getInstance();
+    const checked = await engine.executeSyntheticProbes();
+    assert.ok(typeof checked === 'number');
+    assert.ok(checked >= 1);
+  });
+
+  test('23. AlertEngine Daemon Lifecycle Start and Stop', () => {
+    const engine = AlertEngine.getInstance();
+    engine.startDaemon();
+    // Starting again should be idempotent
+    engine.startDaemon();
+    engine.stopDaemon();
+  });
+
+  test('24. Incident Lifecycle State Transitions', () => {
+    const incidents = serverStore.getIncidents();
+    assert.ok(incidents.length >= 1);
+    const target = incidents[0];
+    const initialStatus = target.status;
+
+    // Mutate incident status
+    const newStatus = initialStatus === 'open' ? 'acknowledged' : 'open';
+    const updated = serverStore.updateIncidentStatus(target.id, newStatus);
+    assert.equal(updated, true);
+
+    const after = serverStore.getIncidents().find((i) => i.id === target.id);
+    assert.equal(after?.status, newStatus);
+
+    // Revert back
+    serverStore.updateIncidentStatus(target.id, initialStatus);
+  });
+
+  test('25. Structured Log Ingestion and Filter Querying', () => {
+    const uniqueService = `svc-test-${Date.now()}`;
+    const uniqueLogMsg = `Log entry unit test ${Date.now()}`;
+    serverStore.ingestLog(
+      {
+        level: 'warn',
+        message: uniqueLogMsg,
+        service: uniqueService,
+        metadata: { path: '/v1/checkout', statusCode: 429 },
+      },
+      'proj-1'
+    );
+
+    const logs = serverStore.getLogs(50, 'proj-1', uniqueService);
+    assert.ok(logs.length >= 1);
+    assert.equal(logs[0].message, uniqueLogMsg);
+    assert.equal(logs[0].service, uniqueService);
+    assert.equal(logs[0].level.toLowerCase(), 'warn');
+  });
+
+  test('26. Server Node Heartbeat Registration and Retrieval', () => {
+    const nodeId = `node-test-${Date.now()}`;
+    serverStore.recordServerNode({
+      id: nodeId,
+      projectId: 'proj-1',
+      name: 'worker-node-unit.us-east.sentinel.dev',
+      role: 'worker',
+      cpuPercent: 34.2,
+      ramPercent: 58.1,
+      heapUsedMb: 120,
+      heapTotalMb: 256,
+      eventLoopLagMs: 1.2,
+      diskUsagePercent: 41.0,
+      networkThroughputMb: 85.4,
+      uptimeHours: 72,
+      status: 'healthy',
+    });
+
+    const nodes = serverStore.getServerNodes();
+    const found = nodes.find((n) => n.id === nodeId);
+    assert.ok(found !== undefined);
+    assert.equal(found?.name, 'worker-node-unit.us-east.sentinel.dev');
+    assert.equal(found?.status, 'healthy');
+  });
+
+  test('27. Web Vitals (RUM) Ingestion and Metric Verification', () => {
+    serverStore.ingestVital(
+      {
+        name: 'LCP',
+        value: 1850,
+        rating: 'good',
+        url: 'https://sentinel.dev/dashboard',
+        service: 'web-storefront',
+      },
+      'proj-1'
+    );
+
+    const vitals = serverStore.getWebVitals('proj-1');
+    assert.ok(vitals.length >= 1);
+    const lcp = vitals.find((v) => v.name === 'LCP');
+    assert.ok(lcp !== undefined);
+  });
+
+  test('28. Team Member Role Management & Verification', () => {
+    const initialCount = serverStore.getTeamMembers().length;
+    const newMember = serverStore.addTeamMember({
+      name: 'Rohan Sharma',
+      email: `rohan.${Date.now()}@sentinel.dev`,
+      role: 'Developer',
+    });
+
+    assert.ok(newMember.id.startsWith('usr-'));
+    assert.equal(newMember.role, 'Developer');
+
+    const members = serverStore.getTeamMembers();
+    assert.equal(members.length, initialCount + 1);
+    assert.ok(members.some((m) => m.id === newMember.id));
+  });
+
+  test('29. TypeSafe Intent Transformation Diversity', async () => {
+    // Sonar clean code only prompt
+    const intentSonar = await transformUserIntent(
+      'Improve sonarqube code quality and clean code standards'
+    );
+    assert.equal(intentSonar.domain, 'code_quality_and_sonar');
+    assert.equal(intentSonar.sonarCleanCodeEnforced, true);
+
+    // Full overhaul prompt
+    const intentOverhaul = await transformUserIntent(
+      'Complete all UI UX wireframe, 100% test coverage, and sonarqube code quality'
+    );
+    assert.equal(intentOverhaul.domain, 'full_spectrum_overhaul');
+    assert.equal(intentOverhaul.coverageTarget, 1.0);
+  });
+
+  test('30. Error Grouping & Status Mutation Lifecycle', () => {
+    serverStore.ingestError(
+      {
+        message: 'Database query timeout exceeded',
+        type: 'DatabaseTimeoutError',
+        service: 'checkout-service',
+        stack: 'Error: Database query timeout\n at Query.run (/app/db.js:42:15)',
+      },
+      'proj-1'
+    );
+
+    const errors = serverStore.getErrors('proj-1');
+    assert.ok(errors.length >= 1);
+    const targetError = errors.find((e) => e.message === 'Database query timeout exceeded');
+    assert.ok(targetError !== undefined);
+
+    const updated = serverStore.updateErrorStatus(targetError.id, 'resolved');
+    assert.equal(updated, true);
+  });
 });

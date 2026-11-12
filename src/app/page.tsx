@@ -9,6 +9,7 @@ import { CommandPalette } from '@/components/ui/CommandPalette';
 import { OnboardingModal } from '@/components/modals/OnboardingModal';
 import { AuthModal } from '@/components/modals/AuthModal';
 import { ToastContainer } from '@/components/ui/ToastContainer';
+import { ViewErrorBoundary } from '@/components/ui/ViewErrorBoundary';
 
 // All 20 Views
 import { OverviewView } from '@/components/views/OverviewView';
@@ -138,7 +139,9 @@ function AppContent() {
 
         {/* Dynamic Main Workspace Content */}
         <main className="flex-1 p-4 sm:p-6 lg:p-8 min-w-0 pb-20 lg:pb-8 overflow-x-hidden">
-          {renderActiveView()}
+          <ViewErrorBoundary viewName={activeTab} onResetView={() => setActiveTab('overview')}>
+            {renderActiveView()}
+          </ViewErrorBoundary>
         </main>
       </div>
 
