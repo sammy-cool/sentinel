@@ -222,8 +222,14 @@ export function TelemetryProvider({ children }: { children: ReactNode }) {
   };
 
   const deleteProject = async (id: string): Promise<boolean> => {
-    // Optimistic UI update
-    setProjects((prev) => prev.filter((p) => p.id !== id));
+    // Optimistic UI update with safe selectedProjectId fallback
+    setProjects((prev) => {
+      const remaining = prev.filter((p) => p.id !== id);
+      if (selectedProjectId === id) {
+        setSelectedProjectId(remaining[0]?.id || 'all');
+      }
+      return remaining;
+    });
     try {
       const res = await fetch(`/api/v1/projects?id=${id}`, { method: 'DELETE' });
       const json = await res.json();
@@ -377,38 +383,39 @@ export function TelemetryProvider({ children }: { children: ReactNode }) {
 
     // Fetch newly ingested server events from real API
     const syncServerEvents = async () => {
+      if (typeof document !== 'undefined' && document.hidden) return;
       try {
         const res = await fetch('/api/v1/telemetry/stream?limit=100');
         if (res.ok) {
           const json = await res.json();
-          if (json.data && json.data.logs) {
+          if (Array.isArray(json.data?.logs)) {
             setLogs(json.data.logs);
           }
-          if (json.data && json.data.errors) {
+          if (Array.isArray(json.data?.errors)) {
             setErrors(json.data.errors);
           }
-          if (json.data && json.data.servers && json.data.servers.length > 0) {
+          if (Array.isArray(json.data?.servers)) {
             setServers(json.data.servers);
           }
-          if (json.data && json.data.vitals && json.data.vitals.length > 0) {
+          if (Array.isArray(json.data?.vitals)) {
             setWebVitals(json.data.vitals);
           }
-          if (json.data && json.data.traces && json.data.traces.length > 0) {
+          if (Array.isArray(json.data?.traces)) {
             setTraces(json.data.traces);
           }
-          if (json.data && json.data.projects && json.data.projects.length > 0) {
+          if (Array.isArray(json.data?.projects)) {
             setProjects(json.data.projects);
           }
-          if (json.data && json.data.incidents && json.data.incidents.length > 0) {
+          if (Array.isArray(json.data?.incidents)) {
             setIncidents(json.data.incidents);
           }
-          if (json.data && json.data.alertRules && json.data.alertRules.length > 0) {
+          if (Array.isArray(json.data?.alertRules)) {
             setAlertRules(json.data.alertRules);
           }
-          if (json.data && json.data.team && json.data.team.length > 0) {
+          if (Array.isArray(json.data?.team)) {
             setTeam(json.data.team);
           }
-          if (json.data && json.data.probes && json.data.probes.length > 0) {
+          if (Array.isArray(json.data?.probes)) {
             setProbes(json.data.probes);
           }
         }

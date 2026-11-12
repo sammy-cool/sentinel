@@ -43,6 +43,17 @@ class TelemetryStore {
     return { id, status: nextStatus };
   }
 
+  // Check if project is paused
+  public isProjectPaused(id?: string): boolean {
+    if (!id) return false;
+    try {
+      const row = db.prepare('SELECT status FROM projects WHERE id = ?').get(id) as { status: string } | undefined;
+      return row?.status === 'paused';
+    } catch (_) {
+      return false;
+    }
+  }
+
   // Delete Project & associated telemetry permanently
   public deleteProject(id: string): boolean {
     const res = db.prepare('DELETE FROM projects WHERE id = ?').run(id);
@@ -107,6 +118,9 @@ class TelemetryStore {
     tags?: Record<string, string>;
   }): string {
     const spanId = span.id || `sp_${Math.random().toString(36).substring(2, 10)}`;
+    if (this.isProjectPaused(span.projectId)) {
+      return spanId;
+    }
     db.prepare(`
       INSERT INTO telemetry_spans (id, project_id, trace_id, parent_id, name, service, duration_ms, start_offset_ms, status, tags_json)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -352,6 +366,17 @@ class TelemetryStore {
     const timestamp = new Date().toISOString().substring(11, 23);
     const sanitizedMsg = this.sanitizePii(log.message);
 
+    if (this.isProjectPaused(log.projectId)) {
+      return {
+        id,
+        timestamp,
+        level: log.level as any,
+        service: log.service,
+        message: 'Ingestion suspended: Project is paused',
+        attributes: {},
+      };
+    }
+
     db.prepare(`
       INSERT INTO telemetry_logs (id, project_id, timestamp, level, service, message, trace_id, span_id, attributes_json)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -416,6 +441,25 @@ class TelemetryStore {
     service: string;
     environment?: string;
   }): ErrorEvent {
+    if (this.isProjectPaused(err.projectId)) {
+      return {
+        id: `err-paused`,
+        type: err.type,
+        message: err.message,
+        stackTrace: err.stack || '',
+        file: err.file || 'unknown',
+        line: Number(err.line) || 1,
+        col: Number(err.col) || 1,
+        service: err.service,
+        occurrences: 1,
+        affectedUsers: 0,
+        firstSeen: 'Just now',
+        lastSeen: 'Just now',
+        status: 'open',
+        environment: (err.environment || 'production') as any,
+      };
+    }
+
     const existing = db.prepare(`
       SELECT * FROM telemetry_errors WHERE project_id = ? AND type = ? AND service = ?
     `).get(err.projectId, err.type, err.service) as any;
@@ -511,6 +555,7 @@ class TelemetryStore {
 
   // Record / Update Web Vital
   public recordVital(projectId: string, name: string, value: number, service: string) {
+    if (this.isProjectPaused(projectId)) return;
     const status =
       name === 'LCP'
         ? value <= 2.5 ? 'good' : value <= 4.0 ? 'needs-improvement' : 'poor'

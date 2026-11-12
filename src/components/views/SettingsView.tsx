@@ -25,7 +25,7 @@ export function SettingsView() {
   const [retentionMetrics, setRetentionMetrics] = useState('30');
   const [retentionLogs, setRetentionLogs] = useState('14');
   const [retentionTraces, setRetentionTraces] = useState('7');
-  const [allowedDomains, setAllowedDomains] = useState('store.acme.co\napp.acme.co\nauth.acme.co');
+  const [allowedDomains, setAllowedDomains] = useState('store.sentinel.dev\napp.sentinel.dev\nauth.sentinel.dev');
   const [pruning, setPruning] = useState(false);
 
   const handlePruneNow = async () => {

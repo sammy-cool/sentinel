@@ -204,7 +204,7 @@ export function TeamView() {
                 </label>
                 <input
                   type="email"
-                  placeholder="engineer@acme.co"
+                  placeholder="engineer@sentinel.dev"
                   value={inviteEmail}
                   onChange={(e) => setInviteEmail(e.target.value)}
                   className="w-full px-3 py-2 rounded-lg border border-border text-xs text-ink-900 focus:outline-none focus:ring-2 focus:ring-forest-600"

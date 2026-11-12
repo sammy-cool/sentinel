@@ -193,7 +193,7 @@ if (checkProject.count === 0) {
     'healthy',
     99.98,
     'snt_live_ecom_7f8a9b2c3d4e',
-    'store.acme.co'
+    'store.sentinel.dev'
   );
 }
 
@@ -303,10 +303,10 @@ if (checkTeam.count === 0) {
     VALUES (?, ?, ?, ?, ?, ?, ?)
   `);
 
-  insertMember.run('usr-1', 'Alex Rivera', 'alex@acme.co', 'Admin', 'AR', 'active', 'Active now');
-  insertMember.run('usr-2', 'Priya Patel', 'priya@acme.co', 'SRE', 'PP', 'active', '12m ago');
-  insertMember.run('usr-3', 'Marcus Chen', 'marcus@acme.co', 'Developer', 'MC', 'active', '45m ago');
-  insertMember.run('usr-4', 'Sarah Jensen', 'sarah@acme.co', 'Viewer', 'SJ', 'active', '2h ago');
+  insertMember.run('usr-1', 'Alex Rivera', 'alex@sentinel.dev', 'Admin', 'AR', 'active', 'Active now');
+  insertMember.run('usr-2', 'Priya Patel', 'priya@sentinel.dev', 'SRE', 'PP', 'active', '12m ago');
+  insertMember.run('usr-3', 'Marcus Chen', 'marcus@sentinel.dev', 'Developer', 'MC', 'active', '45m ago');
+  insertMember.run('usr-4', 'Sarah Jensen', 'sarah@sentinel.dev', 'Viewer', 'SJ', 'active', '2h ago');
 }
 
 // Pre-seed default synthetic probes if empty

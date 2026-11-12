@@ -27,7 +27,7 @@ export const INITIAL_PROJECTS: Project[] = [
     p95Latency: 142,
     errorRate: 0.04,
     ingestionKey: 'snt_live_ecom_7f8a9b2c3d4e',
-    domain: 'store.acme.co',
+    domain: 'store.sentinel.dev',
     lastActive: 'Just now',
   },
 ];
@@ -364,9 +364,9 @@ export const INITIAL_SERVERS: ServerFleetNode[] = [
 ];
 
 export const INITIAL_TEAM: TeamMember[] = [
-  { id: 'tm-1', name: 'Alex Rivera', email: 'alex@acme.co', role: 'Owner', avatarBg: 'bg-forest-700', status: 'active', lastActive: 'Now' },
-  { id: 'tm-2', name: 'Sarah Lin', email: 'sarah.lin@acme.co', role: 'Admin', avatarBg: 'bg-forest-600', status: 'active', lastActive: '4m ago' },
-  { id: 'tm-3', name: 'Devon Patel', email: 'devon@acme.co', role: 'Developer', avatarBg: 'bg-sand-400', status: 'active', lastActive: '18m ago' },
-  { id: 'tm-4', name: 'Elena Rostova', email: 'elena@acme.co', role: 'Responder', avatarBg: 'bg-coral-500', status: 'active', lastActive: '1h ago' },
-  { id: 'tm-5', name: 'Marcus Sterling', email: 'marcus@acme.co', role: 'Viewer', avatarBg: 'bg-ink-500', status: 'active', lastActive: 'Yesterday' },
+  { id: 'tm-1', name: 'Alex Rivera', email: 'alex@sentinel.dev', role: 'Owner', avatarBg: 'bg-forest-700', status: 'active', lastActive: 'Now' },
+  { id: 'tm-2', name: 'Sarah Lin', email: 'sarah.lin@sentinel.dev', role: 'Admin', avatarBg: 'bg-forest-600', status: 'active', lastActive: '4m ago' },
+  { id: 'tm-3', name: 'Devon Patel', email: 'devon@sentinel.dev', role: 'Developer', avatarBg: 'bg-sand-400', status: 'active', lastActive: '18m ago' },
+  { id: 'tm-4', name: 'Elena Rostova', email: 'elena@sentinel.dev', role: 'Responder', avatarBg: 'bg-coral-500', status: 'active', lastActive: '1h ago' },
+  { id: 'tm-5', name: 'Marcus Sterling', email: 'marcus@sentinel.dev', role: 'Viewer', avatarBg: 'bg-ink-500', status: 'active', lastActive: 'Yesterday' },
 ];
