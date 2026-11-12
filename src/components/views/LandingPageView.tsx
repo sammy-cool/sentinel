@@ -162,7 +162,10 @@ export function LandingPageView({ onOpenApp, onOpenAuth }: LandingPageProps) {
       </section>
 
       {/* 6 Value Pillars ("Less noise. More understanding.") */}
-      <section className="py-16 px-4 sm:px-6 max-w-6xl mx-auto border-t border-border">
+      <section
+        id="features"
+        className="py-16 px-4 sm:px-6 max-w-6xl mx-auto border-t border-border"
+      >
         <div className="text-center max-w-2xl mx-auto mb-12 space-y-2">
           <span className="text-xs font-semibold uppercase tracking-wider text-forest-700 font-mono">
             Full-Stack Observability Architecture
@@ -262,7 +265,10 @@ export function LandingPageView({ onOpenApp, onOpenAuth }: LandingPageProps) {
       </section>
 
       {/* 3 Simple Steps */}
-      <section className="py-16 px-4 sm:px-6 max-w-5xl mx-auto border-t border-border">
+      <section
+        id="quickstart"
+        className="py-16 px-4 sm:px-6 max-w-5xl mx-auto border-t border-border"
+      >
         <div className="text-center mb-12 space-y-2">
           <span className="text-xs font-semibold uppercase tracking-wider text-forest-700 font-mono">
             Developer Experience First
@@ -321,7 +327,7 @@ export function LandingPageView({ onOpenApp, onOpenAuth }: LandingPageProps) {
       </section>
 
       {/* FAQ Accordion ("Good questions. Clear answers.") */}
-      <section className="py-16 px-4 sm:px-6 max-w-4xl mx-auto border-t border-border">
+      <section id="faq" className="py-16 px-4 sm:px-6 max-w-4xl mx-auto border-t border-border">
         <div className="text-center mb-10 space-y-2">
           <span className="text-xs font-semibold uppercase tracking-wider text-forest-700 font-mono">
             Transparency & Clarity

@@ -355,4 +355,81 @@ describe('Sentinel UI, UX, Design & Accessibility Test Suite', () => {
     assert.ok(screen.getByText('Alerts & On-Call Rotation') !== null);
     assert.ok(screen.getByText('Create Custom Rule') !== null);
   });
+
+  test('17. Navbar Strictly Isolates Logged-Out Public Marketing State (isLanding=true)', () => {
+    let authTriggered: string | null = null;
+    const { container } = render(
+      <TelemetryProvider>
+        <Navbar
+          isLanding={true}
+          onOpenAuth={(mode) => {
+            authTriggered = mode;
+          }}
+        />
+      </TelemetryProvider>
+    );
+
+    // 1. MUST SHOW: Brand Logo & Marketing Links
+    assert.ok(screen.getByText('sentinel') !== null);
+    assert.ok(screen.getByText('Features') !== null);
+    assert.ok(screen.getByText('SDK Quickstart') !== null);
+    assert.ok(screen.getByText('FAQ') !== null);
+    assert.ok(screen.getByText('Docs') !== null);
+    assert.ok(screen.getByText('GitHub') !== null);
+    assert.ok(screen.getByText('★ 14.2k') !== null);
+
+    // 2. MUST SHOW: Calm Public Status Badge & Auth CTA buttons
+    assert.ok(screen.getByText(/Sentinel 2.4 Live • 99.98% Enterprise SLO/i) !== null);
+    const signInBtn = screen.getByText('Sign In');
+    const startProjectBtn = screen.getByText('Start Free Project');
+    assert.ok(signInBtn !== null);
+    assert.ok(startProjectBtn !== null);
+
+    // Test auth trigger callbacks
+    fireEvent.click(signInBtn);
+    assert.equal(authTriggered, 'login');
+
+    fireEvent.click(startProjectBtn);
+    assert.equal(authTriggered, 'register');
+
+    // 3. STRICTLY MUST NOT SHOW: Internal Workspace & Admin Controls
+    assert.equal(screen.queryByText(/Search telemetry, routes/i), null);
+    assert.equal(screen.queryByTitle(/View SQLite Cluster & System Diagnostics/i), null);
+    assert.equal(screen.queryByLabelText('Notifications'), null);
+    assert.equal(screen.queryByText('Simulate Anomaly'), null);
+    assert.equal(screen.queryByText('Connect App'), null);
+    assert.equal(screen.queryByText('Workspace /'), null);
+    assert.equal(screen.queryByText(/Alex Rivera/i), null);
+  });
+
+  test('18. Navbar Responsive Mobile Drawer for Logged-Out Visitors', () => {
+    let authTriggered: string | null = null;
+    render(
+      <TelemetryProvider>
+        <Navbar
+          isLanding={true}
+          onOpenAuth={(mode) => {
+            authTriggered = mode;
+          }}
+        />
+      </TelemetryProvider>
+    );
+
+    // Find the mobile landing navigation toggle
+    const toggleBtn = screen.getByLabelText('Toggle landing navigation');
+    assert.ok(toggleBtn !== null);
+
+    // Open mobile drawer
+    fireEvent.click(toggleBtn);
+
+    // Verify mobile drawer items render
+    assert.ok(screen.getByText('OpenAPI 3.1 Documentation') !== null);
+    assert.ok(screen.getByText('GitHub Repository') !== null);
+
+    // Click Sign In in mobile drawer
+    const mobileSignInBtns = screen.getAllByText('Sign In');
+    assert.ok(mobileSignInBtns.length >= 2); // desktop + mobile drawer
+    fireEvent.click(mobileSignInBtns[1]);
+    assert.equal(authTriggered, 'login');
+  });
 });
