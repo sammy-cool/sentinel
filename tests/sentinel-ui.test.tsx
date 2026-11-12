@@ -17,6 +17,8 @@ import { TracesView } from '../src/components/views/TracesView';
 import { RumView } from '../src/components/views/RumView';
 import { UptimeView } from '../src/components/views/UptimeView';
 import { AlertsView } from '../src/components/views/AlertsView';
+import { SignInView } from '../src/components/views/SignInView';
+import { RegisterView } from '../src/components/views/RegisterView';
 import { TelemetryProvider, useTelemetry } from '../src/lib/telemetryContext';
 
 // Helper component that throws on demand
@@ -358,7 +360,7 @@ describe('Sentinel UI, UX, Design & Accessibility Test Suite', () => {
 
   test('17. Navbar Strictly Isolates Logged-Out Public Marketing State (isLanding=true)', () => {
     let authTriggered: string | null = null;
-    const { container } = render(
+    render(
       <TelemetryProvider>
         <Navbar
           isLanding={true}
@@ -369,27 +371,26 @@ describe('Sentinel UI, UX, Design & Accessibility Test Suite', () => {
       </TelemetryProvider>
     );
 
-    // 1. MUST SHOW: Brand Logo & Marketing Links
+    // 1. MUST SHOW: Brand Logo & Centered Figma Marketing Links
     assert.ok(screen.getByText('sentinel') !== null);
-    assert.ok(screen.getByText('Features') !== null);
-    assert.ok(screen.getByText('SDK Quickstart') !== null);
-    assert.ok(screen.getByText('FAQ') !== null);
+    assert.ok(screen.getByText('Product') !== null);
+    assert.ok(screen.getByText('Signals') !== null);
+    assert.ok(screen.getByText('Security') !== null);
     assert.ok(screen.getByText('Docs') !== null);
     assert.ok(screen.getByText('GitHub') !== null);
     assert.ok(screen.getByText('★ 14.2k') !== null);
 
-    // 2. MUST SHOW: Calm Public Status Badge & Auth CTA buttons
-    assert.ok(screen.getByText(/Sentinel 2.4 Live • 99.98% Enterprise SLO/i) !== null);
-    const signInBtn = screen.getByText('Sign In');
-    const startProjectBtn = screen.getByText('Start Free Project');
+    // 2. MUST SHOW: Clean Auth Action Buttons
+    const signInBtn = screen.getByText('Sign in');
+    const getStartedBtn = screen.getByText('Get started');
     assert.ok(signInBtn !== null);
-    assert.ok(startProjectBtn !== null);
+    assert.ok(getStartedBtn !== null);
 
     // Test auth trigger callbacks
     fireEvent.click(signInBtn);
     assert.equal(authTriggered, 'login');
 
-    fireEvent.click(startProjectBtn);
+    fireEvent.click(getStartedBtn);
     assert.equal(authTriggered, 'register');
 
     // 3. STRICTLY MUST NOT SHOW: Internal Workspace & Admin Controls
@@ -426,10 +427,85 @@ describe('Sentinel UI, UX, Design & Accessibility Test Suite', () => {
     assert.ok(screen.getByText('OpenAPI 3.1 Documentation') !== null);
     assert.ok(screen.getByText('GitHub Repository') !== null);
 
-    // Click Sign In in mobile drawer
-    const mobileSignInBtns = screen.getAllByText('Sign In');
+    // Click Sign in in mobile drawer
+    const mobileSignInBtns = screen.getAllByText('Sign in');
     assert.ok(mobileSignInBtns.length >= 2); // desktop + mobile drawer
     fireEvent.click(mobileSignInBtns[1]);
     assert.equal(authTriggered, 'login');
+  });
+
+  test('19. SignInView Renders Serene Editorial Split Layout (Figma Artboard 3)', () => {
+    let switched = false;
+    let returned = false;
+    render(
+      <TelemetryProvider>
+        <SignInView
+          onSwitchToRegister={() => {
+            switched = true;
+          }}
+          onBackToLanding={() => {
+            returned = true;
+          }}
+          onSuccess={() => {}}
+        />
+      </TelemetryProvider>
+    );
+
+    // Left Column Brand & Value Propositions
+    assert.ok(screen.getByText(/Welcome back to/i) !== null);
+    assert.ok(screen.getByText(/the bigger picture/i) !== null);
+    assert.ok(screen.getByText(/SOC2 Type II Certified/i) !== null);
+
+    // Right Column Form Controls
+    assert.ok(screen.getByText('Sign in to Sentinel') !== null);
+    assert.ok(screen.getByText('Explore with Demo Console (Lead SRE)') !== null);
+    assert.ok(screen.getByPlaceholderText('alex@acmecorp.com') !== null);
+
+    // Switch callback
+    const switchBtn = screen.getByText('Create your account →');
+    fireEvent.click(switchBtn);
+    assert.equal(switched, true);
+
+    // Back to landing callback
+    const backBtn = screen.getByText('Return to overview');
+    fireEvent.click(backBtn);
+    assert.equal(returned, true);
+  });
+
+  test('20. RegisterView Renders Split Layout Account Creation (Figma Artboard 4)', () => {
+    let switched = false;
+    let returned = false;
+    render(
+      <TelemetryProvider>
+        <RegisterView
+          onSwitchToLogin={() => {
+            switched = true;
+          }}
+          onBackToLanding={() => {
+            returned = true;
+          }}
+          onSuccess={() => {}}
+        />
+      </TelemetryProvider>
+    );
+
+    // Left Column Editorial Frame
+    assert.ok(screen.getByText(/A little setup/i) !== null);
+    assert.ok(screen.getByText(/A lot more clarity/i) !== null);
+
+    // Right Column Registration Form
+    assert.ok(screen.getByText('Create your account') !== null);
+    assert.ok(screen.getByPlaceholderText('e.g. Alex Rivera') !== null);
+    assert.ok(screen.getByPlaceholderText('e.g. E-Commerce Core') !== null);
+
+    // Switch callback
+    const switchBtn = screen.getByText('Sign in →');
+    fireEvent.click(switchBtn);
+    assert.equal(switched, true);
+
+    // Back to landing callback
+    const backBtn = screen.getByText('Return to overview');
+    fireEvent.click(backBtn);
+    assert.equal(returned, true);
   });
 });

@@ -162,10 +162,7 @@ export function LandingPageView({ onOpenApp, onOpenAuth }: LandingPageProps) {
       </section>
 
       {/* 6 Value Pillars ("Less noise. More understanding.") */}
-      <section
-        id="features"
-        className="py-16 px-4 sm:px-6 max-w-6xl mx-auto border-t border-border"
-      >
+      <section id="product" className="py-16 px-4 sm:px-6 max-w-6xl mx-auto border-t border-border">
         <div className="text-center max-w-2xl mx-auto mb-12 space-y-2">
           <span className="text-xs font-semibold uppercase tracking-wider text-forest-700 font-mono">
             Full-Stack Observability Architecture
@@ -179,7 +176,7 @@ export function LandingPageView({ onOpenApp, onOpenAuth }: LandingPageProps) {
           </p>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+        <div id="signals" className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
           {/* Pillar 1 */}
           <div className="p-6 bg-white rounded-xl border border-border shadow-soft space-y-3">
             <div className="w-10 h-10 rounded-lg bg-forest-50 border border-forest-200 flex items-center justify-center text-forest-800">
@@ -326,6 +323,66 @@ export function LandingPageView({ onOpenApp, onOpenAuth }: LandingPageProps) {
         </div>
       </section>
 
+      {/* Security & Boundary Isolation Section */}
+      <section
+        id="security"
+        className="py-16 px-4 sm:px-6 max-w-5xl mx-auto border-t border-border"
+      >
+        <div className="text-center mb-10 space-y-2">
+          <span className="text-xs font-semibold uppercase tracking-wider text-forest-700 font-mono">
+            Enterprise Security & Zero PII
+          </span>
+          <h2 className="font-display text-3xl font-bold text-ink-900">
+            Engineered for strict privacy boundaries
+          </h2>
+          <p className="text-sm text-ink-600 max-w-xl mx-auto">
+            Sensitive user credentials, authorization tokens, cookies, and payment cards are masked
+            at the SDK client boundary before any byte is transmitted.
+          </p>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+          <div className="p-5 bg-white rounded-xl border border-border shadow-2xs space-y-2.5">
+            <div className="w-8 h-8 rounded-lg bg-forest-50 border border-forest-200 flex items-center justify-center text-forest-800">
+              <Lock className="w-4 h-4" />
+            </div>
+            <h4 className="font-display text-base font-bold text-ink-900">
+              Client-Side PII Redaction
+            </h4>
+            <p className="text-xs text-ink-600 leading-relaxed">
+              Zero-ReDoS linear regex matching scrubs passwords, session cookies, and credit cards
+              prior to transport.
+            </p>
+          </div>
+
+          <div className="p-5 bg-white rounded-xl border border-border shadow-2xs space-y-2.5">
+            <div className="w-8 h-8 rounded-lg bg-forest-50 border border-forest-200 flex items-center justify-center text-forest-800">
+              <Shield className="w-4 h-4" />
+            </div>
+            <h4 className="font-display text-base font-bold text-ink-900">
+              Scoped Cryptographic Keys
+            </h4>
+            <p className="text-xs text-ink-600 leading-relaxed">
+              Ingestion keys (`snt_live_*`) are cryptographically scoped to individual applications.
+              Zero cross-tenant bleed.
+            </p>
+          </div>
+
+          <div className="p-5 bg-white rounded-xl border border-border shadow-2xs space-y-2.5">
+            <div className="w-8 h-8 rounded-lg bg-forest-50 border border-forest-200 flex items-center justify-center text-forest-800">
+              <FileText className="w-4 h-4" />
+            </div>
+            <h4 className="font-display text-base font-bold text-ink-900">
+              Immutable Audit Trails
+            </h4>
+            <p className="text-xs text-ink-600 leading-relaxed">
+              All administrative mutations, role promotions, and incident resolutions are
+              cryptographically journaled.
+            </p>
+          </div>
+        </div>
+      </section>
+
       {/* FAQ Accordion ("Good questions. Clear answers.") */}
       <section id="faq" className="py-16 px-4 sm:px-6 max-w-4xl mx-auto border-t border-border">
         <div className="text-center mb-10 space-y-2">
@@ -347,7 +404,7 @@ export function LandingPageView({ onOpenApp, onOpenAuth }: LandingPageProps) {
               >
                 <button
                   onClick={() => setOpenFaq(isOpen ? null : idx)}
-                  className="w-full p-4 text-left flex items-center justify-between text-sm font-semibold text-ink-900 hover:bg-paper-50 transition-colors"
+                  className="w-full p-4 text-left flex items-center justify-between text-sm font-semibold text-ink-900 hover:bg-paper-50 transition-colors cursor-pointer"
                 >
                   <span>{faq.q}</span>
                   <ChevronDown
@@ -367,6 +424,27 @@ export function LandingPageView({ onOpenApp, onOpenAuth }: LandingPageProps) {
         </div>
       </section>
 
+      {/* Figma Banner: "A calmer workday starts with a clearer view." */}
+      <section className="py-12 px-4 sm:px-6 max-w-5xl mx-auto">
+        <div className="p-8 sm:p-12 rounded-2xl bg-[#E0EEE4] border border-[#CEE4D5] flex flex-col sm:flex-row items-center justify-between gap-6 shadow-sm">
+          <div>
+            <h3 className="font-serif text-2xl sm:text-3xl font-bold text-[#103623]">
+              A calmer workday starts with a clearer view.
+            </h3>
+            <p className="text-xs sm:text-sm text-[#2E4F3B] mt-1.5">
+              Instrument your fleet in 2 minutes. Gain total peace of mind with zero noise.
+            </p>
+          </div>
+          <button
+            onClick={() => (onOpenAuth ? onOpenAuth('register') : onOpenApp())}
+            className="w-full sm:w-auto px-6 py-3 bg-forest-800 hover:bg-forest-900 text-white font-semibold text-xs rounded-xl transition-all shadow-sm flex items-center justify-center gap-2 cursor-pointer flex-shrink-0"
+          >
+            <span>Get started</span>
+            <ArrowRight className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      </section>
+
       {/* Footer */}
       <footer className="border-t border-border py-12 px-4 sm:px-6 bg-paper-100">
         <div className="max-w-6xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-6">
@@ -375,23 +453,28 @@ export function LandingPageView({ onOpenApp, onOpenAuth }: LandingPageProps) {
           </div>
 
           <div className="flex items-center gap-6 text-xs text-ink-600">
-            <button
-              onClick={() => (onOpenAuth ? onOpenAuth('login') : onOpenApp())}
+            <a href="#product" className="hover:text-forest-800 transition-colors">
+              Product
+            </a>
+            <a href="#signals" className="hover:text-forest-800 transition-colors">
+              Signals
+            </a>
+            <a href="#security" className="hover:text-forest-800 transition-colors">
+              Security
+            </a>
+            <a
+              href="/api/v1/schema"
+              target="_blank"
+              rel="noreferrer"
               className="hover:text-forest-800 transition-colors"
             >
-              App Console
-            </button>
+              Docs
+            </a>
             <button
               onClick={() => (onOpenAuth ? onOpenAuth('login') : onOpenApp())}
-              className="hover:text-forest-800 transition-colors"
+              className="hover:text-forest-800 transition-colors cursor-pointer"
             >
-              Documentation
-            </button>
-            <button
-              onClick={() => (onOpenAuth ? onOpenAuth('login') : onOpenApp())}
-              className="hover:text-forest-800 transition-colors"
-            >
-              Privacy Architecture
+              Sign in
             </button>
           </div>
 

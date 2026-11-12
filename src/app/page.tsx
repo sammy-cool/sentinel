@@ -33,17 +33,19 @@ import { SettingsView } from '@/components/views/SettingsView';
 import { BillingView } from '@/components/views/BillingView';
 import { DesignSystemView } from '@/components/views/DesignSystemView';
 import { LandingPageView } from '@/components/views/LandingPageView';
+import { SignInView } from '@/components/views/SignInView';
+import { RegisterView } from '@/components/views/RegisterView';
 
 function AppContent() {
   const { activeTab, setActiveTab, setOnboardingOpen } = useTelemetry();
   const [isLanding, setIsLanding] = useState(true);
+  const [authView, setAuthView] = useState<'none' | 'login' | 'register'>('none');
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [authModalMode, setAuthModalMode] = useState<'register' | 'login'>('register');
 
   const handleOpenAuth = (mode: 'register' | 'login' = 'register') => {
-    setAuthModalMode(mode);
-    setAuthModalOpen(true);
+    setAuthView(mode);
   };
 
   React.useEffect(() => {
@@ -56,6 +58,39 @@ function AppContent() {
   }, []);
 
   if (isLanding) {
+    if (authView === 'login') {
+      return (
+        <div className="min-h-screen bg-background">
+          <SignInView
+            onSwitchToRegister={() => setAuthView('register')}
+            onBackToLanding={() => setAuthView('none')}
+            onSuccess={() => {
+              setIsLanding(false);
+              setAuthView('none');
+            }}
+          />
+          <ToastContainer />
+        </div>
+      );
+    }
+
+    if (authView === 'register') {
+      return (
+        <div className="min-h-screen bg-background">
+          <RegisterView
+            onSwitchToLogin={() => setAuthView('login')}
+            onBackToLanding={() => setAuthView('none')}
+            onSuccess={() => {
+              setIsLanding(false);
+              setAuthView('none');
+              setOnboardingOpen(true);
+            }}
+          />
+          <ToastContainer />
+        </div>
+      );
+    }
+
     return (
       <div className="min-h-screen bg-background">
         <Navbar isLanding={true} setIsLanding={setIsLanding} onOpenAuth={handleOpenAuth} />
