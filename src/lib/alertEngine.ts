@@ -116,17 +116,26 @@ export class AlertEngine {
   }
 
   /**
+   * Check and record anti-flap cooldown window for an alert rule
+   */
+  public checkAlertCooldown(ruleKey: string, cooldownMs: number = 900000): { suppressed: boolean } {
+    const now = Date.now();
+    const lastTrigger = this.triggerCooldowns.get(ruleKey);
+    if (lastTrigger && (now - lastTrigger) < cooldownMs) {
+      return { suppressed: true };
+    }
+    this.triggerCooldowns.set(ruleKey, now);
+    return { suppressed: false };
+  }
+
+  /**
    * Auto-create or escalate incident and log alert trigger in SQLite with flap suppression
    */
   private handleAlertTrigger(rule: any, actualValue: number) {
     const ruleKey = rule.id || rule.name;
-    const now = Date.now();
-    const cooldownMs = 15 * 60 * 1000; // 15-minute anti-flap suppression window
-    const lastTrigger = this.triggerCooldowns.get(ruleKey);
-
-    if (lastTrigger && (now - lastTrigger) < cooldownMs) {
-      // Suppress alert flap storm: rule recently fired within cooldown window
-      return;
+    const cooldown = this.checkAlertCooldown(ruleKey, 15 * 60 * 1000);
+    if (cooldown.suppressed) {
+      return; // Suppress alert flap storm: rule recently fired within cooldown window
     }
 
     const existing = db.prepare(`
@@ -135,7 +144,6 @@ export class AlertEngine {
     `).get(`%${rule.name}%`) as { id: string } | undefined;
 
     if (!existing) {
-      this.triggerCooldowns.set(ruleKey, now);
       const incidentId = `inc-${Date.now()}`;
       const targetProjectId = rule.projectId || rule.project_id || serverStore.getFirstProjectId();
 
@@ -236,8 +244,9 @@ declare global {
 }
 
 const isBuild = process.env.NEXT_PHASE === 'phase-production-build' || process.env.npm_lifecycle_event === 'build';
+const isTest = process.env.NODE_ENV === 'test' || process.env.npm_lifecycle_event === 'test' || process.argv.some((a) => a.includes('test'));
 
-if (!globalThis.__sentinel_daemon_started && typeof window === 'undefined' && !isBuild) {
+if (!globalThis.__sentinel_daemon_started && typeof window === 'undefined' && !isBuild && !isTest) {
   globalThis.__sentinel_daemon_started = true;
   alertEngine.startDaemon();
 }

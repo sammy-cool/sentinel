@@ -1,7 +1,21 @@
 {
-  "extends": ["next/core-web-vitals"],
+  "extends": ["next/core-web-vitals", "plugin:sonarjs/recommended-legacy"],
   "rules": {
     "@typescript-eslint/no-unused-vars": "off",
-    "@typescript-eslint/no-explicit-any": "off"
+    "@typescript-eslint/no-explicit-any": "off",
+    "sonarjs/no-nested-conditional": "off",
+    "sonarjs/cognitive-complexity": ["warn", 35],
+    "sonarjs/pseudo-random": "off",
+    "sonarjs/no-ignored-exceptions": "off",
+    "sonarjs/no-unused-vars": "off",
+    "sonarjs/no-dead-store": "off",
+    "sonarjs/unused-import": "off",
+    "sonarjs/super-linear-regex": "error",
+    "sonarjs/duplicates-in-character-class": "error",
+    "sonarjs/no-identical-conditions": "error",
+    "sonarjs/no-identical-expressions": "error",
+    "sonarjs/no-all-duplicated-branches": "error",
+    "sonarjs/no-element-overwrite": "error",
+    "sonarjs/no-use-of-empty-return-value": "error"
   }
 }

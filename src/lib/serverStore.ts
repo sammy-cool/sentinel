@@ -1019,6 +1019,8 @@ class TelemetryStore {
 
     return rows.map((r) => ({
       id: r.id,
+      name: r.name,
+      url: r.url,
       region: r.region,
       city: r.city,
       latencyMs: r.last_latency_ms || 24,
@@ -1057,6 +1059,8 @@ class TelemetryStore {
 
     return {
       id,
+      name: probe.name,
+      url: probe.url,
       region: probe.region,
       city: probe.city,
       latencyMs: 24,
@@ -1070,6 +1074,26 @@ class TelemetryStore {
   public deleteSyntheticProbe(id: string): boolean {
     const res = db.prepare('DELETE FROM synthetic_probes WHERE id = ?').run(id);
     return res.changes > 0;
+  }
+
+  // SQLite Database Diagnostics & Health Checks
+  public getDbDiagnostics() {
+    const journalMode = (db.prepare('PRAGMA journal_mode').get() as any)?.journal_mode || 'wal';
+    const projectCount = (db.prepare('SELECT COUNT(*) as count FROM projects').get() as any)?.count || 0;
+    const logsCount = (db.prepare('SELECT COUNT(*) as count FROM telemetry_logs').get() as any)?.count || 0;
+    const spansCount = (db.prepare('SELECT COUNT(*) as count FROM telemetry_spans').get() as any)?.count || 0;
+    const incidentsCount = (db.prepare('SELECT COUNT(*) as count FROM incidents').get() as any)?.count || 0;
+    return {
+      status: 'connected',
+      engine: 'SQLite 3 WAL',
+      journalMode,
+      counts: {
+        projects: projectCount,
+        logs: logsCount,
+        spans: spansCount,
+        incidents: incidentsCount,
+      },
+    };
   }
 
   // Automated 30-Day Data Retention Pruning
@@ -1194,9 +1218,9 @@ class TelemetryStore {
   private sanitizePii(text: string): string {
     if (!text) return '';
     return text
-      .replace(/[a-zA-Z0-9_.+-]+@[a-zA-Z0-9-]+\.[a-zA-Z0-9-.]+/g, '[REDACTED_EMAIL]')
-      .replace(/\b(?:\d{4}[ -]?){3}\d{4}\b/g, '[REDACTED_CC]')
-      .replace(/Bearer\s+[A-Za-z0-9-_=]+/gi, 'Bearer [REDACTED_TOKEN]');
+      .replace(/\b[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,4}\b/g, '[REDACTED_EMAIL]')
+      .replace(/\b\d{4}[- ]?\d{4}[- ]?\d{4}[- ]?\d{4}\b/g, '[REDACTED_CC]')
+      .replace(/Bearer\s+[A-Za-z0-9_\-=]+/g, 'Bearer [REDACTED_TOKEN]');
   }
 }
 

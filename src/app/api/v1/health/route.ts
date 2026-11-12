@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { db } from '@/lib/db';
+import { serverStore } from '@/lib/serverStore';
 import { getCorsHeaders, handleCorsPreflight } from '@/lib/cors';
 
 export const dynamic = 'force-dynamic';
@@ -12,12 +12,7 @@ export async function GET(req: NextRequest) {
   const cors = getCorsHeaders(req);
 
   try {
-    const projectCount = (db.prepare('SELECT COUNT(*) as count FROM projects').get() as any)?.count || 0;
-    const logsCount = (db.prepare('SELECT COUNT(*) as count FROM telemetry_logs').get() as any)?.count || 0;
-    const spansCount = (db.prepare('SELECT COUNT(*) as count FROM telemetry_spans').get() as any)?.count || 0;
-    const incidentsCount = (db.prepare('SELECT COUNT(*) as count FROM incidents').get() as any)?.count || 0;
-    const journalMode = (db.prepare('PRAGMA journal_mode').get() as any)?.journal_mode || 'wal';
-
+    const database = serverStore.getDbDiagnostics();
     const mem = process.memoryUsage();
 
     return NextResponse.json(
@@ -32,17 +27,7 @@ export async function GET(req: NextRequest) {
           heapUsedMb: Math.round(mem.heapUsed / (1024 * 1024)),
           heapTotalMb: Math.round(mem.heapTotal / (1024 * 1024)),
         },
-        database: {
-          status: 'connected',
-          engine: 'SQLite 3 WAL',
-          journalMode,
-          counts: {
-            projects: projectCount,
-            logs: logsCount,
-            spans: spansCount,
-            incidents: incidentsCount,
-          },
-        },
+        database,
       },
       { headers: cors }
     );

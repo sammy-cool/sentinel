@@ -8,6 +8,74 @@ export async function OPTIONS(request: NextRequest) {
   return handleCorsPreflight(request);
 }
 
+function resolveAuthentication(authHeader: string | null, bodyProjectId?: string) {
+  if (bodyProjectId) {
+    if (!serverStore.validateKey(bodyProjectId, authHeader)) {
+      return { authorized: false, error: 'Unauthorized: Invalid or missing project ingestion key' };
+    }
+    return { authorized: true, projectId: bodyProjectId };
+  }
+
+  const resolved = serverStore.resolveProjectByKey(authHeader);
+  if (!resolved) {
+    return { authorized: false, error: 'Unauthorized: Missing or invalid ingestion authorization' };
+  }
+  return { authorized: true, projectId: resolved.id };
+}
+
+function processArrayBatch(items: any[], projectId: string): number {
+  let count = 0;
+  for (const item of items) {
+    if (item.type === 'error' || item.stack) {
+      serverStore.ingestError(item, projectId);
+    } else if (item.metric || item.name === 'CLS' || item.name === 'LCP' || item.name === 'FID') {
+      serverStore.ingestVital(item, projectId);
+    } else if (item.traceId && (item.spanId || item.durationMs)) {
+      serverStore.ingestSpan(item, projectId);
+    } else {
+      serverStore.ingestLog(item, projectId);
+    }
+    count++;
+  }
+  return count;
+}
+
+function processObjectBatch(body: any, projectId: string): number {
+  let count = 0;
+  if (Array.isArray(body.logs)) {
+    for (const log of body.logs) {
+      serverStore.ingestLog(log, projectId);
+      count++;
+    }
+  }
+  if (Array.isArray(body.errors)) {
+    for (const err of body.errors) {
+      serverStore.ingestError(err, projectId);
+      count++;
+    }
+  }
+  if (Array.isArray(body.vitals)) {
+    for (const v of body.vitals) {
+      serverStore.ingestVital(v, projectId);
+      serverStore.addLog({
+        projectId: v.projectId || projectId,
+        level: 'INFO',
+        service: v.service || 'browser-client',
+        message: `Web Vital measured: ${v.name} = ${v.value} (${v.rating || 'recorded'}) on ${v.route || '/'}`,
+        attributes: { metric: v.name, value: v.value, route: v.route },
+      });
+      count++;
+    }
+  }
+  if (Array.isArray(body.spans)) {
+    for (const sp of body.spans) {
+      serverStore.ingestSpan(sp, projectId);
+      count++;
+    }
+  }
+  return count;
+}
+
 export async function POST(request: NextRequest) {
   const cors = getCorsHeaders(request);
   try {
@@ -20,25 +88,14 @@ export async function POST(request: NextRequest) {
       body = text ? JSON.parse(text) : {};
     }
 
-    // Resolve project and authenticate
-    let projectId = body.projectId;
-    if (projectId) {
-      if (!serverStore.validateKey(projectId, authHeader)) {
-        return NextResponse.json(
-          { success: false, error: 'Unauthorized: Invalid or missing project ingestion key' },
-          { status: 401, headers: cors }
-        );
-      }
-    } else {
-      const resolved = serverStore.resolveProjectByKey(authHeader);
-      if (!resolved) {
-        return NextResponse.json(
-          { success: false, error: 'Unauthorized: Missing or invalid ingestion authorization' },
-          { status: 401, headers: cors }
-        );
-      }
-      projectId = resolved.id;
+    const auth = resolveAuthentication(authHeader, body.projectId);
+    if (!auth.authorized || !auth.projectId) {
+      return NextResponse.json(
+        { success: false, error: auth.error },
+        { status: 401, headers: cors }
+      );
     }
+    const projectId = auth.projectId;
 
     // Rate Limiting check
     const rateLimit = serverStore.checkRateLimit(authHeader || projectId, 1000, 60000);
@@ -66,55 +123,9 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    let ingestedCount = 0;
-
-    // Support array of events or typed collections
-    if (Array.isArray(body)) {
-      for (const item of body) {
-        if (item.type === 'error' || item.stack) {
-          serverStore.ingestError(item, projectId);
-        } else if (item.metric || item.name === 'CLS' || item.name === 'LCP' || item.name === 'FID') {
-          serverStore.ingestVital(item, projectId);
-        } else if (item.traceId && (item.spanId || item.durationMs)) {
-          serverStore.ingestSpan(item, projectId);
-        } else {
-          serverStore.ingestLog(item, projectId);
-        }
-        ingestedCount++;
-      }
-    } else {
-      if (Array.isArray(body.logs)) {
-        for (const log of body.logs) {
-          serverStore.ingestLog(log, projectId);
-          ingestedCount++;
-        }
-      }
-      if (Array.isArray(body.errors)) {
-        for (const err of body.errors) {
-          serverStore.ingestError(err, projectId);
-          ingestedCount++;
-        }
-      }
-      if (Array.isArray(body.vitals)) {
-        for (const v of body.vitals) {
-          serverStore.ingestVital(v, projectId);
-          serverStore.addLog({
-            projectId: v.projectId || projectId,
-            level: 'INFO',
-            service: v.service || 'browser-client',
-            message: `Web Vital measured: ${v.name} = ${v.value} (${v.rating || 'recorded'}) on ${v.route || '/'}`,
-            attributes: { metric: v.name, value: v.value, route: v.route },
-          });
-          ingestedCount++;
-        }
-      }
-      if (Array.isArray(body.spans)) {
-        for (const sp of body.spans) {
-          serverStore.ingestSpan(sp, projectId);
-          ingestedCount++;
-        }
-      }
-    }
+    const ingestedCount = Array.isArray(body)
+      ? processArrayBatch(body, projectId)
+      : processObjectBatch(body, projectId);
 
     return NextResponse.json(
       {

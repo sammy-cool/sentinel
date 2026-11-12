@@ -59,5 +59,8 @@ Before marking any task, refactor, or bugfix complete, execute the 4-layer quali
 ---
 
 ## 6. TypeSafe-AI First & Global Senior Staff Standards
-- **TypeSafe-AI First Priority**: In every problem analysis, root-cause investigation, triage, classification, and code design, prioritize TypeSafe System One thinking (`choice`, `score`, `noul`) above all other approaches. Always structure decisions into typed judgments.
-- **Holistic Skills & Tools Utilization**: Actively invoke and cross-coordinate all specialized tools, skills, and plugins (`software-engineering-efficiency`, `typesafe-ai`, `ui-ux-responsive-design`, `figma-design-sync`, `indic-i18n-localization`, `reverse-engineer-anything`, and REA MCP tools) according to task requirements with zero assumptions and empirical multi-layer verification.
+- **AI-Friendly Transformation First**: Every incoming user instruction must first be processed and transformed into an AI-friendly, typed representation using TypeSafe System One judgments (`choice`, `score`, `noul`) before any action is taken.
+- **Zero Misinterpretation & Exhaustive Scope**: Decompose all user requirements into unambiguous, typed constraints to ensure no instructions get missed or misinterpreted.
+- **Upfront Tool & Skill Orchestration**: At the transformation stage, systematically determine the exact tools, plugins, and skills to deploy (`software-engineering-efficiency`, `typesafe-ai`, `sonarqube-code-quality`, `ui-ux-responsive-design`, `figma-design-sync`, `indic-i18n-localization`, `reverse-engineer-anything`).
+- **SonarQube & Clean Code Standard**: Enforce 0 code smells, 0 security hotspots, cognitive complexity <= 15, and 100% test coverage verification across all core logic and endpoints.
+- **Empirical Zero-Assumption Verification**: Every claim and completion must be cross-checked with real command outputs, actual data, and zero hallucinations.

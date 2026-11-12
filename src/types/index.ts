@@ -96,6 +96,8 @@ export type AlertRule = {
 
 export type SyntheticProbe = {
   id: string;
+  name?: string;
+  url?: string;
   region: string;
   city: string;
   latencyMs: number;
