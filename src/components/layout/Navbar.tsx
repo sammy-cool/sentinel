@@ -84,10 +84,10 @@ export function Navbar({
 
   return (
     <header className="sticky top-0 z-40 w-full bg-paper-100/95 backdrop-blur-md border-b border-border transition-colors">
-      <div className="max-w-[1720px] mx-auto px-4 sm:px-6 h-15 flex items-center justify-between gap-3 py-2.5">
+      <div className="max-w-[1720px] mx-auto px-4 sm:px-6 h-15 flex items-center justify-between gap-3 py-2.5 relative">
         {/* Left: Brand & Project Selector */}
         <div className="flex items-center gap-3 sm:gap-5">
-          {/* Mobile hamburger button */}
+          {/* Mobile hamburger button for authenticated workspace */}
           {!isLanding && onToggleMobileNav && (
             <button
               onClick={onToggleMobileNav}
@@ -100,23 +100,6 @@ export function Navbar({
                   strokeLinejoin="round"
                   strokeWidth={2}
                   d="M4 6h16M4 12h16M4 18h16"
-                />
-              </svg>
-            </button>
-          )}
-
-          {isLanding && (
-            <button
-              onClick={() => setLandingMobileMenuOpen(!landingMobileMenuOpen)}
-              className="md:hidden p-1.5 text-ink-600 hover:text-ink-900 rounded-md hover:bg-paper-200 transition-colors"
-              aria-label="Toggle landing navigation"
-            >
-              <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth={2}
-                  d={landingMobileMenuOpen ? 'M6 18L18 6M6 6l12 12' : 'M4 6h16M4 12h16M4 18h16'}
                 />
               </svg>
             </button>
@@ -236,186 +219,173 @@ export function Navbar({
         </div>
 
         {/* Center: Centered Marketing Links (Logged Out) or Command Palette & Status (Logged In) */}
-        <div className="flex items-center gap-3">
-          {isLanding ? (
-            <nav className="hidden md:flex items-center gap-6 lg:gap-8 text-xs font-medium text-ink-700">
-              <a href="#product" className="hover:text-forest-900 transition-colors py-1">
-                Product
-              </a>
-              <a href="#signals" className="hover:text-forest-900 transition-colors py-1">
-                Signals
-              </a>
-              <a href="#security" className="hover:text-forest-900 transition-colors py-1">
-                Security
-              </a>
-              <a
-                href="/api/v1/schema"
-                target="_blank"
-                rel="noreferrer"
-                className="hover:text-forest-900 transition-colors py-1 flex items-center gap-1"
-              >
-                <span>Docs</span>
-                <ExternalLink className="w-3 h-3 text-ink-400" />
-              </a>
-              <a
-                href="https://github.com/sentinel/sentinel"
-                target="_blank"
-                rel="noreferrer"
-                className="hover:text-forest-900 transition-colors py-1 flex items-center gap-1.5"
-              >
-                <span>GitHub</span>
-                <span className="px-1.5 py-0.5 rounded bg-paper-200 text-[10px] font-mono text-ink-600 border border-border">
-                  ★ 14.2k
-                </span>
-              </a>
-            </nav>
-          ) : (
-            <>
-              {/* Command Palette Trigger */}
-              <button
-                onClick={() => setCommandPaletteOpen(true)}
-                className="hidden md:flex items-center gap-2 px-3 py-1.5 text-xs text-ink-400 bg-white border border-border rounded-lg hover:border-ink-400 hover:text-ink-600 transition-all shadow-2xs group w-52 lg:w-64"
-              >
-                <Search className="w-3.5 h-3.5 text-ink-400 group-hover:text-forest-700 transition-colors" />
-                <span className="truncate">Search telemetry, routes...</span>
-                <kbd className="ml-auto text-[10px] bg-paper-200 border border-border px-1.5 py-0.5 rounded text-ink-600 font-mono">
-                  ⌘K
-                </kbd>
-              </button>
+        {isLanding ? (
+          <nav className="hidden md:flex items-center gap-8 text-xs font-medium text-ink-700 absolute left-1/2 -translate-x-1/2">
+            <a href="#product" className="hover:text-forest-900 transition-colors py-1">
+              Product
+            </a>
+            <a href="#signals" className="hover:text-forest-900 transition-colors py-1">
+              Signals
+            </a>
+            <a href="#security" className="hover:text-forest-900 transition-colors py-1">
+              Security
+            </a>
+            <a
+              href="/api/v1/schema"
+              target="_blank"
+              rel="noreferrer"
+              className="hover:text-forest-900 transition-colors py-1 flex items-center gap-1"
+            >
+              <span>Docs</span>
+              <ExternalLink className="w-3 h-3 text-ink-400" />
+            </a>
+          </nav>
+        ) : (
+          <div className="flex items-center gap-3">
+            {/* Command Palette Trigger */}
+            <button
+              onClick={() => setCommandPaletteOpen(true)}
+              className="hidden md:flex items-center gap-2 px-3 py-1.5 text-xs text-ink-400 bg-white border border-border rounded-lg hover:border-ink-400 hover:text-ink-600 transition-all shadow-2xs group w-52 lg:w-64"
+            >
+              <Search className="w-3.5 h-3.5 text-ink-400 group-hover:text-forest-700 transition-colors" />
+              <span className="truncate">Search telemetry, routes...</span>
+              <kbd className="ml-auto text-[10px] bg-paper-200 border border-border px-1.5 py-0.5 rounded text-ink-600 font-mono">
+                ⌘K
+              </kbd>
+            </button>
 
-              {/* Live Ingestion Indicator & Toggle */}
-              <button
-                onClick={() => setIsLive(!isLive)}
-                className={`flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium border transition-all ${
-                  isLive
-                    ? 'bg-forest-50 border-forest-200 text-forest-800'
-                    : 'bg-paper-200 border-border text-ink-500'
+            {/* Live Ingestion Indicator & Toggle */}
+            <button
+              onClick={() => setIsLive(!isLive)}
+              className={`flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium border transition-all ${
+                isLive
+                  ? 'bg-forest-50 border-forest-200 text-forest-800'
+                  : 'bg-paper-200 border-border text-ink-500'
+              }`}
+              title={
+                isLive
+                  ? 'Live 24/7 streaming active. Click to pause.'
+                  : 'Live streaming paused. Click to resume.'
+              }
+            >
+              <span
+                className={`w-2 h-2 rounded-full ${
+                  isLive ? 'bg-forest-600 animate-pulse' : 'bg-ink-400'
                 }`}
-                title={
-                  isLive
-                    ? 'Live 24/7 streaming active. Click to pause.'
-                    : 'Live streaming paused. Click to resume.'
-                }
+              />
+              <span className="hidden sm:inline font-sans">
+                {isLive ? 'Live Ingestion' : 'Paused'}
+              </span>
+            </button>
+
+            {/* Platform Health Status Pill & Popover */}
+            <div className="relative">
+              <button
+                onClick={() => {
+                  setHealthOpen(!healthOpen);
+                  if (!healthOpen) fetchHealth();
+                }}
+                className="flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium border bg-white border-border text-ink-700 hover:border-forest-600 transition-all shadow-2xs"
+                title="View SQLite Cluster & System Diagnostics"
               >
-                <span
-                  className={`w-2 h-2 rounded-full ${
-                    isLive ? 'bg-forest-600 animate-pulse' : 'bg-ink-400'
-                  }`}
-                />
-                <span className="hidden sm:inline font-sans">
-                  {isLive ? 'Live Ingestion' : 'Paused'}
+                <Activity className="w-3.5 h-3.5 text-forest-700" />
+                <span className="hidden md:inline font-sans font-medium text-ink-800">
+                  Cluster: Healthy
                 </span>
+                <span className="w-1.5 h-1.5 rounded-full bg-forest-600 animate-pulse" />
               </button>
 
-              {/* Platform Health Status Pill & Popover */}
-              <div className="relative">
-                <button
-                  onClick={() => {
-                    setHealthOpen(!healthOpen);
-                    if (!healthOpen) fetchHealth();
-                  }}
-                  className="flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium border bg-white border-border text-ink-700 hover:border-forest-600 transition-all shadow-2xs"
-                  title="View SQLite Cluster & System Diagnostics"
-                >
-                  <Activity className="w-3.5 h-3.5 text-forest-700" />
-                  <span className="hidden md:inline font-sans font-medium text-ink-800">
-                    Cluster: Healthy
-                  </span>
-                  <span className="w-1.5 h-1.5 rounded-full bg-forest-600 animate-pulse" />
-                </button>
-
-                {healthOpen && (
-                  <>
-                    <div className="fixed inset-0 z-40" onClick={() => setHealthOpen(false)} />
-                    <div className="absolute left-0 mt-2 w-72 bg-white rounded-xl shadow-dropdown border border-border p-3.5 z-50 animate-fadeIn text-xs">
-                      <div className="flex items-center justify-between pb-2 border-b border-border-subtle mb-2.5">
-                        <div className="flex items-center gap-2">
-                          <Database className="w-4 h-4 text-forest-700" />
-                          <span className="font-semibold text-ink-900 font-serif">
-                            Cluster Diagnostics
-                          </span>
-                        </div>
-                        <span className="px-1.5 py-0.5 rounded text-[10px] bg-forest-50 text-forest-700 font-mono font-bold">
-                          {healthData?.database?.journalMode ? `WAL MODE` : 'OPERATIONAL'}
+              {healthOpen && (
+                <>
+                  <div className="fixed inset-0 z-40" onClick={() => setHealthOpen(false)} />
+                  <div className="absolute left-0 mt-2 w-72 bg-white rounded-xl shadow-dropdown border border-border p-3.5 z-50 animate-fadeIn text-xs">
+                    <div className="flex items-center justify-between pb-2 border-b border-border-subtle mb-2.5">
+                      <div className="flex items-center gap-2">
+                        <Database className="w-4 h-4 text-forest-700" />
+                        <span className="font-semibold text-ink-900 font-serif">
+                          Cluster Diagnostics
                         </span>
                       </div>
+                      <span className="px-1.5 py-0.5 rounded text-[10px] bg-forest-50 text-forest-700 font-mono font-bold">
+                        {healthData?.database?.journalMode ? `WAL MODE` : 'OPERATIONAL'}
+                      </span>
+                    </div>
 
-                      <div className="space-y-1.5 text-ink-600 mb-3">
-                        <div className="flex justify-between">
-                          <span className="text-ink-400">Database Engine:</span>
-                          <span className="font-mono text-ink-800 font-medium">
-                            {healthData?.database?.engine || 'SQLite 3 WAL'}
-                          </span>
-                        </div>
-                        <div className="flex justify-between">
-                          <span className="text-ink-400">Tracked Projects:</span>
-                          <span className="font-mono text-ink-800 font-medium">
-                            {healthData?.database?.counts?.projects ?? projects.length}
-                          </span>
-                        </div>
-                        <div className="flex justify-between">
-                          <span className="text-ink-400">Indexed Logs:</span>
-                          <span className="font-mono text-ink-800 font-medium">
-                            {healthData?.database?.counts?.logs?.toLocaleString() || '1,800+'}
-                          </span>
-                        </div>
-                        <div className="flex justify-between">
-                          <span className="text-ink-400">Distributed Spans:</span>
-                          <span className="font-mono text-ink-800 font-medium">
-                            {healthData?.database?.counts?.spans?.toLocaleString() || '130+'}
-                          </span>
-                        </div>
-                        <div className="flex justify-between">
-                          <span className="text-ink-400">V8 Heap RSS:</span>
-                          <span className="font-mono text-ink-800 font-medium">
-                            {healthData?.memory?.rssMb ? `${healthData.memory.rssMb} MB` : '120 MB'}
-                          </span>
-                        </div>
+                    <div className="space-y-1.5 text-ink-600 mb-3">
+                      <div className="flex justify-between">
+                        <span className="text-ink-400">Database Engine:</span>
+                        <span className="font-mono text-ink-800 font-medium">
+                          {healthData?.database?.engine || 'SQLite 3 WAL'}
+                        </span>
                       </div>
-
-                      <div className="pt-2 border-t border-border-subtle flex gap-2">
-                        <a
-                          href="/api/v1/schema"
-                          target="_blank"
-                          rel="noreferrer"
-                          className="flex-1 inline-flex items-center justify-center gap-1.5 py-1.5 px-2 rounded-lg bg-paper-100 hover:bg-paper-200 text-ink-700 text-[11px] font-medium transition-colors border border-border"
-                        >
-                          <FileCode className="w-3 h-3 text-forest-700" />
-                          OpenAPI 3.1
-                        </a>
-                        <a
-                          href="/api/v1/health"
-                          target="_blank"
-                          rel="noreferrer"
-                          className="flex-1 inline-flex items-center justify-center gap-1.5 py-1.5 px-2 rounded-lg bg-forest-800 hover:bg-forest-900 text-white text-[11px] font-medium transition-colors"
-                        >
-                          Health JSON
-                        </a>
+                      <div className="flex justify-between">
+                        <span className="text-ink-400">Tracked Projects:</span>
+                        <span className="font-mono text-ink-800 font-medium">
+                          {healthData?.database?.counts?.projects ?? projects.length}
+                        </span>
+                      </div>
+                      <div className="flex justify-between">
+                        <span className="text-ink-400">Indexed Logs:</span>
+                        <span className="font-mono text-ink-800 font-medium">
+                          {healthData?.database?.counts?.logs?.toLocaleString() || '1,800+'}
+                        </span>
+                      </div>
+                      <div className="flex justify-between">
+                        <span className="text-ink-400">Distributed Spans:</span>
+                        <span className="font-mono text-ink-800 font-medium">
+                          {healthData?.database?.counts?.spans?.toLocaleString() || '130+'}
+                        </span>
+                      </div>
+                      <div className="flex justify-between">
+                        <span className="text-ink-400">V8 Heap RSS:</span>
+                        <span className="font-mono text-ink-800 font-medium">
+                          {healthData?.memory?.rssMb ? `${healthData.memory.rssMb} MB` : '120 MB'}
+                        </span>
                       </div>
                     </div>
-                  </>
-                )}
-              </div>
 
-              {/* Time Range Selector */}
-              <div className="hidden lg:flex items-center bg-white border border-border rounded-lg p-0.5 shadow-2xs">
-                {timeRanges.map((range) => (
-                  <button
-                    key={range}
-                    onClick={() => setTimeRange(range)}
-                    className={`px-2 py-0.5 text-xs rounded-md font-medium transition-colors ${
-                      timeRange === range
-                        ? 'bg-forest-800 text-white font-semibold'
-                        : 'text-ink-600 hover:text-ink-900 hover:bg-paper-100'
-                    }`}
-                  >
-                    {range}
-                  </button>
-                ))}
-              </div>
-            </>
-          )}
-        </div>
+                    <div className="pt-2 border-t border-border-subtle flex gap-2">
+                      <a
+                        href="/api/v1/schema"
+                        target="_blank"
+                        rel="noreferrer"
+                        className="flex-1 inline-flex items-center justify-center gap-1.5 py-1.5 px-2 rounded-lg bg-paper-100 hover:bg-paper-200 text-ink-700 text-[11px] font-medium transition-colors border border-border"
+                      >
+                        <FileCode className="w-3 h-3 text-forest-700" />
+                        OpenAPI 3.1
+                      </a>
+                      <a
+                        href="/api/v1/health"
+                        target="_blank"
+                        rel="noreferrer"
+                        className="flex-1 inline-flex items-center justify-center gap-1.5 py-1.5 px-2 rounded-lg bg-forest-800 hover:bg-forest-900 text-white text-[11px] font-medium transition-colors"
+                      >
+                        Health JSON
+                      </a>
+                    </div>
+                  </div>
+                </>
+              )}
+            </div>
+
+            {/* Time Range Selector */}
+            <div className="hidden lg:flex items-center bg-white border border-border rounded-lg p-0.5 shadow-2xs">
+              {timeRanges.map((range) => (
+                <button
+                  key={range}
+                  onClick={() => setTimeRange(range)}
+                  className={`px-2 py-0.5 text-xs rounded-md font-medium transition-colors ${
+                    timeRange === range
+                      ? 'bg-forest-800 text-white font-semibold'
+                      : 'text-ink-600 hover:text-ink-900 hover:bg-paper-100'
+                  }`}
+                >
+                  {range}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
 
         {/* Right: Actions, Notifications, & Profile */}
         <div className="flex items-center gap-2 sm:gap-3">
@@ -423,7 +393,7 @@ export function Navbar({
             <div className="flex items-center gap-2 sm:gap-3">
               <button
                 onClick={() => onOpenAuth?.('login')}
-                className="text-xs font-medium px-3 py-1.5 rounded-lg text-ink-700 hover:text-forest-900 hover:bg-paper-200 transition-colors cursor-pointer"
+                className="hidden sm:inline-flex text-xs font-medium px-3 py-1.5 rounded-lg text-ink-700 hover:text-forest-900 hover:bg-paper-200 transition-colors cursor-pointer"
               >
                 Sign in
               </button>
@@ -433,6 +403,22 @@ export function Navbar({
               >
                 <span>Get started</span>
                 <ArrowRight className="w-3.5 h-3.5" />
+              </button>
+
+              {/* Mobile hamburger menu button on far right matching Figma */}
+              <button
+                onClick={() => setLandingMobileMenuOpen(!landingMobileMenuOpen)}
+                className="md:hidden p-2 text-ink-700 hover:text-ink-900 rounded-lg hover:bg-paper-200 transition-colors cursor-pointer"
+                aria-label="Toggle landing navigation"
+              >
+                <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    strokeWidth={2}
+                    d={landingMobileMenuOpen ? 'M6 18L18 6M6 6l12 12' : 'M4 6h16M4 12h16M4 18h16'}
+                  />
+                </svg>
               </button>
             </div>
           ) : (

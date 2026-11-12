@@ -4,9 +4,15 @@ interface BrandLogoProps {
   className?: string;
   size?: 'sm' | 'md' | 'lg';
   showTagline?: boolean;
+  showVersion?: boolean;
 }
 
-export function BrandLogo({ className = '', size = 'md', showTagline = false }: BrandLogoProps) {
+export function BrandLogo({
+  className = '',
+  size = 'md',
+  showTagline = false,
+  showVersion = false,
+}: BrandLogoProps) {
   const iconSizes = {
     sm: 'w-6 h-6',
     md: 'w-8 h-8',
@@ -48,9 +54,11 @@ export function BrandLogo({ className = '', size = 'md', showTagline = false }: 
           <span className={`tracking-tight text-ink-900 font-sans ${textSizes[size]}`}>
             sentinel
           </span>
-          <span className="text-[10px] uppercase tracking-wider font-semibold px-1.5 py-0.5 rounded bg-forest-100 text-forest-700">
-            v2.4
-          </span>
+          {showVersion && (
+            <span className="text-[10px] uppercase tracking-wider font-semibold px-1.5 py-0.5 rounded bg-forest-100 text-forest-700">
+              v2.4
+            </span>
+          )}
         </div>
         {showTagline && (
           <p className="text-xs text-ink-500 font-normal">A clearer view. A calmer workday.</p>

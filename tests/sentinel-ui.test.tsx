@@ -377,8 +377,6 @@ describe('Sentinel UI, UX, Design & Accessibility Test Suite', () => {
     assert.ok(screen.getByText('Signals') !== null);
     assert.ok(screen.getByText('Security') !== null);
     assert.ok(screen.getByText('Docs') !== null);
-    assert.ok(screen.getByText('GitHub') !== null);
-    assert.ok(screen.getByText('★ 14.2k') !== null);
 
     // 2. MUST SHOW: Clean Auth Action Buttons
     const signInBtn = screen.getByText('Sign in');
