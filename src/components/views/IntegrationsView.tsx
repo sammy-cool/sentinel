@@ -15,7 +15,15 @@ import {
 } from 'lucide-react';
 
 export function IntegrationsView() {
-  const { projects, ingestCustomTelemetry, addToast, setActiveTab } = useTelemetry();
+  const {
+    projects,
+    selectedProjectId,
+    setSelectedProjectId,
+    setOnboardingOpen,
+    ingestCustomTelemetry,
+    addToast,
+    setActiveTab,
+  } = useTelemetry();
   const [activeTabSdk, setActiveTabSdk] = useState<'browser' | 'node' | 'otel' | 'rest'>('browser');
   const [copied, setCopied] = useState<string | null>(null);
 
@@ -24,7 +32,10 @@ export function IntegrationsView() {
   const [testLevel, setTestLevel] = useState<'INFO' | 'WARN' | 'ERROR'>('INFO');
   const [testMessage, setTestMessage] = useState('Payment authorization webhook processed successfully');
 
-  const activeProject = projects[0];
+  const activeProject = projects.find((p) => p.id === selectedProjectId) || projects[0] || null;
+  const origin = typeof window !== 'undefined' ? window.location.origin : 'http://localhost:3000';
+  const projId = activeProject?.id || 'proj-sample';
+  const projKey = activeProject?.ingestionKey || 'key-sample';
 
   const handleCopy = (text: string, id: string) => {
     navigator.clipboard.writeText(text);
@@ -46,15 +57,22 @@ export function IntegrationsView() {
     });
   };
 
-  const browserCode = `// 1. Install SDK
-npm install @sentinel-observability/browser
+  const browserCode = `// 1. Script Tag (HTML / CDN)
+<script
+  src="${origin}/sdk/sentinel.js"
+  data-project-id="${projId}"
+  data-key="${projKey}"
+  data-service="${activeProject?.slug || 'web-app'}"
+  async
+></script>
 
-// 2. Initialize in your application entrypoint (e.g. app/layout.tsx or main.tsx)
+// 2. Or via Browser Module (Next.js, Vite, React)
 import { initMonitoring } from '@sentinel-observability/browser';
 
 const sentinel = initMonitoring({
-  projectId: "${activeProject.id}",
-  ingestionKey: "${activeProject.ingestionKey}",
+  projectId: "${projId}",
+  ingestionKey: "${projKey}",
+  endpoint: "${origin}",
   environment: "production",
   captureErrors: true,
   captureWebVitals: true,
@@ -74,10 +92,11 @@ npm install @sentinel-observability/node
 import { initMonitoring } from '@sentinel-observability/node';
 
 initMonitoring({
-  projectId: "${activeProject.id}",
-  ingestionKey: "${activeProject.ingestionKey}",
+  projectId: "${projId}",
+  ingestionKey: "${projKey}",
+  endpoint: "${origin}",
   environment: process.env.NODE_ENV,
-  serviceName: "payment-api",
+  serviceName: "${activeProject?.slug || 'api-service'}",
   tracing: true,
   metrics: true,
   errors: true
@@ -97,9 +116,10 @@ processors:
 
 exporters:
   otlphttp/sentinel:
-    endpoint: https://api.sentinel-observability.com/v1/otlp
+    endpoint: "${origin}"
     headers:
-      authorization: "Bearer ${activeProject.ingestionKey}"
+      x-sentinel-project-id: "${projId}"
+      authorization: "Bearer ${projKey}"
 
 service:
   pipelines:
@@ -107,18 +127,19 @@ service:
       receivers: [otlp]
       processors: [batch]
       exporters: [otlphttp/sentinel]
-    metrics:
+    logs:
       receivers: [otlp]
       processors: [batch]
       exporters: [otlphttp/sentinel]`;
 
   const restCode = `# Submit custom telemetry via REST API
-curl -X POST https://api.sentinel-observability.com/v1/ingest/events \\
-  -H "Authorization: Bearer ${activeProject.ingestionKey}" \\
+curl -X POST ${origin}/api/v1/ingest/events \\
+  -H "Authorization: Bearer ${projKey}" \\
+  -H "x-sentinel-project-id: "${projId}" \\
   -H "Content-Type: application/json" \\
   -d '{
-    "projectId": "${activeProject.id}",
-    "service": "checkout-worker",
+    "projectId": "${projId}",
+    "service": "${activeProject?.slug || 'worker-service'}",
     "event": "order_completed",
     "level": "INFO",
     "attributes": {
@@ -155,68 +176,89 @@ curl -X POST https://api.sentinel-observability.com/v1/ingest/events \\
 
       {/* Code Snippets Box */}
       <div className="p-6 bg-white rounded-xl border border-border shadow-soft space-y-4">
-        {/* SDK Selector Tabs */}
-        <div className="flex items-center justify-between border-b border-border pb-3 flex-wrap gap-2">
-          <div className="flex items-center gap-1 bg-paper-100 p-1 rounded-lg border border-border-subtle text-xs">
-            <button
-              onClick={() => setActiveTabSdk('browser')}
-              className={`px-3 py-1.5 rounded-md font-medium transition-colors ${
-                activeTabSdk === 'browser'
-                  ? 'bg-forest-800 text-white font-semibold'
-                  : 'text-ink-600 hover:text-ink-900'
-              }`}
-            >
-              Browser & React SDK
-            </button>
-            <button
-              onClick={() => setActiveTabSdk('node')}
-              className={`px-3 py-1.5 rounded-md font-medium transition-colors ${
-                activeTabSdk === 'node'
-                  ? 'bg-forest-800 text-white font-semibold'
-                  : 'text-ink-600 hover:text-ink-900'
-              }`}
-            >
-              Node.js & Express
-            </button>
-            <button
-              onClick={() => setActiveTabSdk('otel')}
-              className={`px-3 py-1.5 rounded-md font-medium transition-colors ${
-                activeTabSdk === 'otel'
-                  ? 'bg-forest-800 text-white font-semibold'
-                  : 'text-ink-600 hover:text-ink-900'
-              }`}
-            >
-              OpenTelemetry OTLP
-            </button>
-            <button
-              onClick={() => setActiveTabSdk('rest')}
-              className={`px-3 py-1.5 rounded-md font-medium transition-colors ${
-                activeTabSdk === 'rest'
-                  ? 'bg-forest-800 text-white font-semibold'
-                  : 'text-ink-600 hover:text-ink-900'
-              }`}
-            >
-              REST API (cURL)
-            </button>
+        {/* Project Target Selector & SDK Tabs */}
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 border-b border-border pb-3">
+          <div className="flex items-center gap-2">
+            <span className="text-xs text-ink-500 font-medium whitespace-nowrap">Target Application:</span>
+            {projects.length > 0 ? (
+              <select
+                value={activeProject?.id || ''}
+                onChange={(e) => setSelectedProjectId(e.target.value)}
+                className="px-2.5 py-1.5 rounded-lg border border-border bg-paper-50 text-xs font-semibold text-ink-800 focus:outline-none focus:ring-1 focus:ring-forest-600"
+              >
+                {projects.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name} ({p.environment})
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <span className="text-xs font-mono text-ink-400">Sample Application</span>
+            )}
           </div>
 
-          <button
-            onClick={() => {
-              const code =
-                activeTabSdk === 'browser'
-                  ? browserCode
-                  : activeTabSdk === 'node'
-                  ? nodeCode
-                  : activeTabSdk === 'otel'
-                  ? otelCode
-                  : restCode;
-              handleCopy(code, 'tab-code');
-            }}
-            className="flex items-center gap-1.5 px-3 py-1.5 bg-paper-100 hover:bg-paper-200 border border-border rounded-lg text-xs font-medium text-ink-700 transition-colors"
-          >
-            {copied === 'tab-code' ? <Check className="w-3.5 h-3.5 text-forest-700" /> : <Copy className="w-3.5 h-3.5" />}
-            <span>{copied === 'tab-code' ? 'Copied' : 'Copy Code'}</span>
-          </button>
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <div className="flex items-center gap-1 bg-paper-100 p-1 rounded-lg border border-border-subtle text-xs">
+              <button
+                onClick={() => setActiveTabSdk('browser')}
+                className={`px-3 py-1.5 rounded-md font-medium transition-colors ${
+                  activeTabSdk === 'browser'
+                    ? 'bg-forest-800 text-white font-semibold'
+                    : 'text-ink-600 hover:text-ink-900'
+                }`}
+              >
+                Browser & React SDK
+              </button>
+              <button
+                onClick={() => setActiveTabSdk('node')}
+                className={`px-3 py-1.5 rounded-md font-medium transition-colors ${
+                  activeTabSdk === 'node'
+                    ? 'bg-forest-800 text-white font-semibold'
+                    : 'text-ink-600 hover:text-ink-900'
+                }`}
+              >
+                Node.js & Express
+              </button>
+              <button
+                onClick={() => setActiveTabSdk('otel')}
+                className={`px-3 py-1.5 rounded-md font-medium transition-colors ${
+                  activeTabSdk === 'otel'
+                    ? 'bg-forest-800 text-white font-semibold'
+                    : 'text-ink-600 hover:text-ink-900'
+                }`}
+              >
+                OpenTelemetry OTLP
+              </button>
+              <button
+                onClick={() => setActiveTabSdk('rest')}
+                className={`px-3 py-1.5 rounded-md font-medium transition-colors ${
+                  activeTabSdk === 'rest'
+                    ? 'bg-forest-800 text-white font-semibold'
+                    : 'text-ink-600 hover:text-ink-900'
+                }`}
+              >
+                REST API (cURL)
+              </button>
+            </div>
+
+            <button
+              onClick={() => {
+                const code =
+                  activeTabSdk === 'browser'
+                    ? browserCode
+                    : activeTabSdk === 'node'
+                    ? nodeCode
+                    : activeTabSdk === 'otel'
+                    ? otelCode
+                    : restCode;
+                handleCopy(code, 'tab-code');
+              }}
+              className="flex items-center gap-1.5 px-3 py-1.5 bg-paper-100 hover:bg-paper-200 border border-border rounded-lg text-xs font-medium text-ink-700 transition-colors"
+            >
+              {copied === 'tab-code' ? <Check className="w-3.5 h-3.5 text-forest-700" /> : <Copy className="w-3.5 h-3.5" />}
+              <span>{copied === 'tab-code' ? 'Copied' : 'Copy Code'}</span>
+            </button>
+          </div>
         </div>
 
         {/* Code display */}

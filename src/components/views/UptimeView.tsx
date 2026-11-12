@@ -17,7 +17,7 @@ import {
 
 export function UptimeView() {
   const { probes, projects, selectedProjectId, addToast } = useTelemetry();
-  const [probeUrl, setProbeUrl] = useState('http://localhost:2900/');
+  const [probeUrl, setProbeUrl] = useState('http://localhost:4200/');
   const [probing, setProbing] = useState(false);
   const [probeResult, setProbeResult] = useState<any>(null);
 
@@ -81,7 +81,7 @@ export function UptimeView() {
         <div className="flex items-center gap-2">
           <span className="text-xs font-semibold text-forest-700 bg-forest-50 border border-forest-200 px-3 py-1.5 rounded-lg flex items-center gap-1.5">
             <CheckCircle2 className="w-3.5 h-3.5 text-forest-600" />
-            All 6 Regional Probes Operational
+            {probes.length} Regional Probes Operational
           </span>
         </div>
       </div>
@@ -92,13 +92,13 @@ export function UptimeView() {
           <div>
             <span className="text-xs text-ink-500 font-medium">Monitored Target</span>
             <div className="font-display text-lg font-bold text-ink-900 mt-0.5">
-              https://{selectedProject.domain}
+              https://{selectedProject?.domain || 'localhost:3000'}
             </div>
           </div>
           <div className="text-right">
             <span className="text-xs text-ink-500 font-medium">Rolling 90-Day Uptime</span>
             <div className="font-display text-2xl font-bold text-forest-800 tabular-nums">
-              99.98%
+              {selectedProject?.uptime ? `${selectedProject.uptime.toFixed(2)}%` : '99.98%'}
             </div>
           </div>
         </div>
