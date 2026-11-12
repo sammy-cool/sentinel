@@ -1425,7 +1425,7 @@ class TelemetryStore {
   private sanitizePii(text: string): string {
     if (!text) return '';
     return text
-      .replace(/\b[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,4}\b/g, '[REDACTED_EMAIL]')
+      .replace(/\b[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,24}\b/g, '[REDACTED_EMAIL]')
       .replace(/\b\d{4}[- ]?\d{4}[- ]?\d{4}[- ]?\d{4}\b/g, '[REDACTED_CC]')
       .replace(/Bearer\s+[A-Za-z0-9_\-=]+/g, 'Bearer [REDACTED_TOKEN]');
   }

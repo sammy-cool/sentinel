@@ -33,8 +33,8 @@
     batchSize: 8,
   };
 
-  // --- Deep In-Body PII Masker ---
-  var EMAIL_REGEX = /[a-zA-Z0-9_.+-]+@[a-zA-Z0-9-]+\.[a-zA-Z0-9-.]+/g;
+  // --- Deep In-Body PII Masker (Zero-ReDoS Bounded Regex) ---
+  var EMAIL_REGEX = /\b[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,24}\b/g;
   var CC_REGEX = /\b(?:\d{4}[ -]?){3}\d{4}\b/g;
   var TOKEN_REGEX = /(Bearer\s+|api[_-]?key[:=]\s*)[A-Za-z0-9\-_=]+/gi;
   var PASSWD_REGEX = /("password"\s*:\s*)"[^"]+"/gi;

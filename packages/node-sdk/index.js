@@ -220,7 +220,7 @@ class SentinelNodeSDK {
   redactPii(value) {
     if (typeof value === 'string') {
       return value
-        .replace(/[a-zA-Z0-9_.+-]+@[a-zA-Z0-9-]+\.[a-zA-Z0-9-.]+/g, '[REDACTED_EMAIL]')
+        .replace(/\b[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,24}\b/g, '[REDACTED_EMAIL]')
         .replace(/\b(?:\d{4}[ -]?){3}\d{4}\b/g, '[REDACTED_CC]')
         .replace(/(Bearer\s+|api[_-]?key[:=]\s*)[A-Za-z0-9\-_=]+/gi, '$1[REDACTED_TOKEN]')
         .replace(/("password"\s*:\s*)"[^"]+"/gi, '$1"[REDACTED_PASS]"');

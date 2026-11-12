@@ -566,4 +566,64 @@ describe('Sentinel Core Architecture & Unit Test Suite', () => {
     const updated = serverStore.updateErrorStatus(targetError.id, 'resolved');
     assert.equal(updated, true);
   });
+
+  test('31. Node SDK Zero-ReDoS Deep PII Redaction Engine', () => {
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    const nodeSdk = require('../packages/node-sdk/index.js');
+    const sensitivePayload = {
+      userEmail: 'dev.ops+alert@sentinel-cluster.internal',
+      creditCard: '4532-1488-9231-8842',
+      auth: 'Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.e30.t-ae98',
+      plainSecret: {
+        password: 'superSecretMasterPassword123!',
+      },
+    };
+
+    const sanitized = nodeSdk.instance.redactPii(sensitivePayload);
+    assert.equal(sanitized.userEmail, '[REDACTED_EMAIL]');
+    assert.equal(sanitized.creditCard, '[REDACTED_CC]');
+    assert.ok(sanitized.auth.includes('[REDACTED_TOKEN]'));
+    assert.equal(sanitized.plainSecret, '[REDACTED_SENSITIVE]');
+
+    // Verify ReDoS safety against adversarial repetitive string
+    const adversarial = 'a'.repeat(50) + '@' + 'b'.repeat(50) + '.';
+    const start = Date.now();
+    nodeSdk.instance.redactPii(adversarial);
+    const elapsed = Date.now() - start;
+    assert.ok(elapsed < 20, `Execution took ${elapsed}ms; potential ReDoS detected`);
+  });
+
+  test('32. Node SDK W3C Traceparent Header Parsing & Extraction', () => {
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    const nodeSdk = require('../packages/node-sdk/index.js');
+    const middleware = nodeSdk.middleware();
+
+    const mockReq: any = {
+      method: 'GET',
+      url: '/api/v1/orders/detail?id=99',
+      headers: {
+        traceparent: '00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01',
+      },
+      socket: { remoteAddress: '192.168.1.1' },
+    };
+
+    const mockRes: any = {
+      statusCode: 200,
+      headers: {},
+      setHeader(name: string, val: string) {
+        this.headers[name] = val;
+      },
+      on() {},
+    };
+
+    let nextCalled = false;
+    middleware(mockReq, mockRes, () => {
+      nextCalled = true;
+    });
+
+    assert.equal(nextCalled, true);
+    assert.equal(mockReq.traceId, '4bf92f3577b34da6a3ce929d0e0e4736');
+    assert.ok(mockReq.spanId.startsWith('sp_'));
+    assert.equal(mockRes.headers['X-Trace-Id'], '4bf92f3577b34da6a3ce929d0e0e4736');
+  });
 });
