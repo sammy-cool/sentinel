@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { useTelemetry } from '@/lib/telemetryContext';
+import { hasPermission } from '@/lib/rbac';
 import {
   Radio,
   Bell,
@@ -19,7 +20,8 @@ import {
 } from 'lucide-react';
 
 export function AlertsView() {
-  const { alertRules, toggleAlertRule, addToast } = useTelemetry();
+  const { alertRules, currentUser, toggleAlertRule, addToast } = useTelemetry();
+  const canManageAlerts = hasPermission(currentUser.role, 'alert:manage');
   const [webhookModalOpen, setWebhookModalOpen] = useState(false);
   const [webhookUrl, setWebhookUrl] = useState('');
   const [webhookSeverity, setWebhookSeverity] = useState<'critical' | 'warning' | 'info'>('critical');
@@ -107,13 +109,19 @@ export function AlertsView() {
         </div>
 
         <div className="flex items-center gap-2">
-          <button
-            onClick={() => setWebhookModalOpen(true)}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-border bg-white text-ink-700 text-xs font-medium hover:bg-paper-100 transition-colors shadow-2xs"
-          >
-            <Webhook className="w-3.5 h-3.5 text-forest-700" />
-            <span>Configure Real Webhook (Discord / Slack)</span>
-          </button>
+          {canManageAlerts ? (
+            <button
+              onClick={() => setWebhookModalOpen(true)}
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-border bg-white text-ink-700 text-xs font-medium hover:bg-paper-100 transition-colors shadow-2xs"
+            >
+              <Webhook className="w-3.5 h-3.5 text-forest-700" />
+              <span>Configure Real Webhook (Discord / Slack)</span>
+            </button>
+          ) : (
+            <span className="text-xs px-2.5 py-1 rounded-lg bg-paper-100 border border-border text-ink-500 font-medium">
+              Role: {currentUser.role} (Read-only alerts)
+            </span>
+          )}
         </div>
       </div>
 
@@ -205,12 +213,16 @@ export function AlertsView() {
                   </td>
                   <td className="py-3 px-3 text-right">
                     <button
-                      onClick={() => toggleAlertRule(rule.id)}
+                      onClick={() => canManageAlerts && toggleAlertRule(rule.id)}
+                      disabled={!canManageAlerts}
                       className={`px-3 py-1 rounded-full text-xs font-semibold transition-colors ${
-                        rule.enabled
+                        !canManageAlerts
+                          ? 'opacity-60 cursor-not-allowed bg-paper-100 text-ink-400'
+                          : rule.enabled
                           ? 'bg-forest-100 text-forest-800 hover:bg-forest-200'
                           : 'bg-paper-200 text-ink-500 hover:bg-paper-300'
                       }`}
+                      title={!canManageAlerts ? `Requires Responder, Admin, or Owner role` : undefined}
                     >
                       {rule.enabled ? 'Enabled' : 'Paused'}
                     </button>

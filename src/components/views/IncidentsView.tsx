@@ -3,6 +3,7 @@
 import React, { useState } from 'react';
 import { useTelemetry } from '@/lib/telemetryContext';
 import { Incident } from '@/types';
+import { hasPermission } from '@/lib/rbac';
 import {
   AlertTriangle,
   Clock,
@@ -18,8 +19,11 @@ import {
 } from 'lucide-react';
 
 export function IncidentsView() {
-  const { incidents, acknowledgeIncident, resolveIncident, setActiveTab } = useTelemetry();
+  const { incidents, currentUser, acknowledgeIncident, resolveIncident, setActiveTab } = useTelemetry();
   const [selectedIncident, setSelectedIncident] = useState<Incident>(incidents[0]);
+
+  const canAcknowledge = hasPermission(currentUser.role, 'incident:acknowledge');
+  const canResolve = hasPermission(currentUser.role, 'incident:resolve');
 
   const timelineEvents = [
     {
@@ -136,7 +140,7 @@ export function IncidentsView() {
             </div>
 
             <div className="flex items-center gap-2">
-              {selectedIncident.status === 'open' && (
+              {selectedIncident.status === 'open' && canAcknowledge && (
                 <button
                   onClick={() => acknowledgeIncident(selectedIncident.id)}
                   className="px-3.5 py-1.5 bg-paper-200 hover:bg-paper-300 text-ink-800 text-xs font-semibold rounded-lg transition-colors"
@@ -144,7 +148,7 @@ export function IncidentsView() {
                   Acknowledge
                 </button>
               )}
-              {selectedIncident.status !== 'resolved' && (
+              {selectedIncident.status !== 'resolved' && canResolve && (
                 <button
                   onClick={() => resolveIncident(selectedIncident.id)}
                   className="px-4 py-1.5 bg-forest-800 hover:bg-forest-900 text-white text-xs font-semibold rounded-lg transition-colors flex items-center gap-1.5 shadow-2xs"
@@ -152,6 +156,11 @@ export function IncidentsView() {
                   <Check className="w-3.5 h-3.5" />
                   <span>Mark Resolved</span>
                 </button>
+              )}
+              {!canResolve && (
+                <span className="text-[11px] text-ink-400 font-mono px-2 py-1 bg-paper-100 rounded border border-border">
+                  Role: {currentUser.role} (Read-only on incidents)
+                </span>
               )}
             </div>
           </div>

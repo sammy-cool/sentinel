@@ -3,6 +3,7 @@
 import React, { useState } from 'react';
 import { useTelemetry } from '@/lib/telemetryContext';
 import { Project } from '@/types';
+import { hasPermission } from '@/lib/rbac';
 import {
   Layers,
   Plus,
@@ -25,6 +26,7 @@ import {
 export function ProjectsView() {
   const {
     projects,
+    currentUser,
     setSelectedProjectId,
     setActiveTab,
     setOnboardingOpen,
@@ -32,6 +34,10 @@ export function ProjectsView() {
     deleteProject,
     addToast,
   } = useTelemetry();
+
+  const canCreate = hasPermission(currentUser.role, 'project:create');
+  const canDelete = hasPermission(currentUser.role, 'project:delete');
+  const canPause = hasPermission(currentUser.role, 'project:pause');
 
   const [envFilter, setEnvFilter] = useState<string>('all');
   const [copiedKeyId, setCopiedKeyId] = useState<string | null>(null);
@@ -99,13 +105,19 @@ export function ProjectsView() {
           </p>
         </div>
 
-        <button
-          onClick={() => setOnboardingOpen(true)}
-          className="flex items-center gap-1.5 px-4 py-2 rounded-lg bg-forest-800 text-paper-100 hover:bg-forest-900 text-xs font-semibold shadow-sm transition-colors self-start md:self-auto"
-        >
-          <Plus className="w-4 h-4" />
-          <span>Connect New Application</span>
-        </button>
+        {canCreate ? (
+          <button
+            onClick={() => setOnboardingOpen(true)}
+            className="flex items-center gap-1.5 px-4 py-2 rounded-lg bg-forest-800 text-paper-100 hover:bg-forest-900 text-xs font-semibold shadow-sm transition-colors self-start md:self-auto"
+          >
+            <Plus className="w-4 h-4" />
+            <span>Connect New Application</span>
+          </button>
+        ) : (
+          <div className="text-xs px-3 py-1.5 rounded-lg bg-paper-100 border border-border text-ink-500 font-medium">
+            Role: {currentUser.role} (Read-only fleet)
+          </div>
+        )}
       </div>
 
       {/* Filter Tabs */}
@@ -252,26 +264,30 @@ export function ProjectsView() {
               {/* Bottom Actions */}
               <div className="mt-5 pt-3 border-t border-border-subtle flex items-center justify-between gap-2">
                 <div className="flex items-center gap-1.5">
-                  <button
-                    onClick={() => handleTogglePause(proj.id)}
-                    className={`flex items-center gap-1 text-[11px] font-medium px-2 py-1 rounded-md border transition-colors ${
-                      isPaused
-                        ? 'border-forest-600 bg-forest-50 text-forest-800 hover:bg-forest-100'
-                        : 'border-border bg-paper-100 text-ink-700 hover:bg-paper-200'
-                    }`}
-                    title={isPaused ? 'Resume live telemetry ingestion' : 'Temporarily drop incoming telemetry'}
-                  >
-                    {isPaused ? <Play className="w-3 h-3 text-forest-700" /> : <Pause className="w-3 h-3 text-ink-500" />}
-                    <span>{isPaused ? 'Resume' : 'Pause'}</span>
-                  </button>
+                  {canPause && (
+                    <button
+                      onClick={() => handleTogglePause(proj.id)}
+                      className={`flex items-center gap-1 text-[11px] font-medium px-2 py-1 rounded-md border transition-colors ${
+                        isPaused
+                          ? 'border-forest-600 bg-forest-50 text-forest-800 hover:bg-forest-100'
+                          : 'border-border bg-paper-100 text-ink-700 hover:bg-paper-200'
+                      }`}
+                      title={isPaused ? 'Resume live telemetry ingestion' : 'Temporarily drop incoming telemetry'}
+                    >
+                      {isPaused ? <Play className="w-3 h-3 text-forest-700" /> : <Pause className="w-3 h-3 text-ink-500" />}
+                      <span>{isPaused ? 'Resume' : 'Pause'}</span>
+                    </button>
+                  )}
 
-                  <button
-                    onClick={() => handleDeleteProject(proj.id, proj.name)}
-                    className="p-1 rounded text-ink-400 hover:text-coral-600 hover:bg-coral-50 transition-colors"
-                    title="Delete project permanently"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
+                  {canDelete && (
+                    <button
+                      onClick={() => handleDeleteProject(proj.id, proj.name)}
+                      className="p-1 rounded text-ink-400 hover:text-coral-600 hover:bg-coral-50 transition-colors"
+                      title="Delete project permanently"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  )}
                 </div>
 
                 <button

@@ -16,6 +16,7 @@ import {
   Check,
 } from 'lucide-react';
 import { TimeRange } from '@/types';
+import { hasPermission } from '@/lib/rbac';
 
 interface NavbarProps {
   onToggleMobileNav?: () => void;
@@ -41,6 +42,7 @@ export function Navbar({ onToggleMobileNav, isLanding = false, setIsLanding, onO
     currentUser,
     setCurrentUser,
     team,
+    addToast,
   } = useTelemetry();
 
   const [projectDropdownOpen, setProjectDropdownOpen] = useState(false);
@@ -280,8 +282,8 @@ export function Navbar({ onToggleMobileNav, isLanding = false, setIsLanding, onO
             </button>
           )}
 
-          {/* Add Project Button */}
-          {!isLanding && (
+          {/* Add Project Button - Governed by RBAC */}
+          {!isLanding && hasPermission(currentUser.role, 'project:create') && (
             <button
               onClick={() => setOnboardingOpen(true)}
               className="flex items-center gap-1 text-xs px-3 py-1.5 rounded-lg bg-forest-800 text-paper-100 hover:bg-forest-900 transition-colors font-medium shadow-sm"
@@ -398,6 +400,11 @@ export function Navbar({ onToggleMobileNav, isLanding = false, setIsLanding, onO
                           onClick={() => {
                             setCurrentUser(member);
                             setUserDropdownOpen(false);
+                            addToast({
+                              type: 'info',
+                              title: 'Switched RBAC Role',
+                              message: `Active persona is now ${member.name} (${member.role}). UI actions updated.`,
+                            });
                           }}
                           className={`w-full flex items-center justify-between px-2 py-1.5 rounded-lg text-xs transition-colors text-left ${
                             currentUser.id === member.id

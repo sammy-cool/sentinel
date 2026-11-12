@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import { useTelemetry } from '@/lib/telemetryContext';
 import { TeamMember } from '@/types';
+import { hasPermission } from '@/lib/rbac';
 import {
   Users,
   Plus,
@@ -15,7 +16,8 @@ import {
 } from 'lucide-react';
 
 export function TeamView() {
-  const { team, addToast } = useTelemetry();
+  const { team, currentUser, addToast } = useTelemetry();
+  const canInvite = hasPermission(currentUser.role, 'team:invite');
   const [inviteModalOpen, setInviteModalOpen] = useState(false);
   const [inviteName, setInviteName] = useState('');
   const [inviteEmail, setInviteEmail] = useState('');
@@ -84,13 +86,19 @@ export function TeamView() {
           </p>
         </div>
 
-        <button
-          onClick={() => setInviteModalOpen(true)}
-          className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-forest-800 text-white text-xs font-semibold hover:bg-forest-900 transition-colors shadow-2xs self-start md:self-auto"
-        >
-          <Plus className="w-4 h-4" />
-          <span>Invite Member</span>
-        </button>
+        {canInvite ? (
+          <button
+            onClick={() => setInviteModalOpen(true)}
+            className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-forest-800 text-white text-xs font-semibold hover:bg-forest-900 transition-colors shadow-2xs self-start md:self-auto"
+          >
+            <Plus className="w-4 h-4" />
+            <span>Invite Member</span>
+          </button>
+        ) : (
+          <div className="text-xs px-3 py-1.5 rounded-lg bg-paper-100 border border-border text-ink-500 font-medium">
+            Role: {currentUser.role} (Cannot invite members)
+          </div>
+        )}
       </div>
 
       {/* Team Table */}
@@ -99,7 +107,7 @@ export function TeamView() {
           <h3 className="font-display text-base font-semibold text-ink-900">
             Active Organization Members ({team.length})
           </h3>
-          <span className="text-xs text-ink-400 font-mono">Organization: Acme Technologies</span>
+          <span className="text-xs text-ink-500 font-mono">Workspace Role-Based Access Control</span>
         </div>
 
         <div className="overflow-x-auto">

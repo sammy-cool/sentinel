@@ -2,6 +2,7 @@
 
 import React, { useState } from 'react';
 import { useTelemetry } from '@/lib/telemetryContext';
+import { hasPermission } from '@/lib/rbac';
 import {
   Settings,
   ShieldCheck,
@@ -14,7 +15,9 @@ import {
 } from 'lucide-react';
 
 export function SettingsView() {
-  const { addToast } = useTelemetry();
+  const { currentUser, addToast } = useTelemetry();
+  const canSave = hasPermission(currentUser.role, 'settings:save');
+  const canPrune = hasPermission(currentUser.role, 'settings:prune');
 
   const [maskInputs, setMaskInputs] = useState(true);
   const [redactHeaders, setRedactHeaders] = useState(true);
@@ -70,13 +73,19 @@ export function SettingsView() {
           </p>
         </div>
 
-        <button
-          onClick={handleSave}
-          className="flex items-center gap-1.5 px-4 py-2 rounded-lg bg-forest-800 text-white text-xs font-semibold hover:bg-forest-900 transition-colors shadow-2xs self-start md:self-auto"
-        >
-          <Save className="w-3.5 h-3.5" />
-          <span>Save Settings</span>
-        </button>
+        {canSave ? (
+          <button
+            onClick={handleSave}
+            className="flex items-center gap-1.5 px-4 py-2 rounded-lg bg-forest-800 text-white text-xs font-semibold hover:bg-forest-900 transition-colors shadow-2xs self-start md:self-auto"
+          >
+            <Save className="w-3.5 h-3.5" />
+            <span>Save Settings</span>
+          </button>
+        ) : (
+          <div className="text-xs px-3 py-1.5 rounded-lg bg-paper-100 border border-border text-ink-500 font-medium">
+            Role: {currentUser.role} (Read-only configuration)
+          </div>
+        )}
       </div>
 
       {/* PII Scrubbing Controls */}
@@ -157,9 +166,14 @@ export function SettingsView() {
           </div>
 
           <button
-            onClick={handlePruneNow}
-            disabled={pruning}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-border bg-white text-ink-800 text-xs font-semibold hover:border-forest-600 transition-colors shadow-2xs"
+            onClick={canPrune ? handlePruneNow : undefined}
+            disabled={pruning || !canPrune}
+            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-semibold transition-colors shadow-2xs ${
+              !canPrune
+                ? 'opacity-50 cursor-not-allowed bg-paper-100 text-ink-400 border-border'
+                : 'border-border bg-white text-ink-800 hover:border-forest-600'
+            }`}
+            title={!canPrune ? 'Requires Owner or Admin role' : undefined}
           >
             <Clock className="w-3.5 h-3.5 text-forest-700" />
             <span>{pruning ? 'Pruning...' : 'Prune Database Now'}</span>
