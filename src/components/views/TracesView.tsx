@@ -135,16 +135,18 @@ export function TracesView() {
     effectiveCatalog[0] ||
     TRACE_CATALOG[0];
 
-  const rootSpan: TraceSpan = activeTraceItem?.rootSpan || {
-    id: 'sp_default',
-    name: 'HTTP Request',
-    service: 'api-gateway',
-    durationMs: 1,
-    startOffsetMs: 0,
-    status: 'ok',
-    tags: {},
-    children: [],
-  };
+  const rootSpan: TraceSpan = React.useMemo(() => {
+    return activeTraceItem?.rootSpan || {
+      id: 'sp_default',
+      name: 'HTTP Request',
+      service: 'api-gateway',
+      durationMs: 1,
+      startOffsetMs: 0,
+      status: 'ok',
+      tags: {},
+      children: [],
+    };
+  }, [activeTraceItem]);
 
   const [selectedSpan, setSelectedSpan] = useState<TraceSpan>(rootSpan);
 
@@ -155,10 +157,21 @@ export function TracesView() {
     }
   }, [activeTraceId, activeTraceItem]);
 
-  // Flatten trace spans with offsets for the waterfall
-  const allSpans: TraceSpan[] = rootSpan
-    ? [rootSpan, ...(rootSpan.children || [])]
-    : [];
+  // Recursively flatten trace tree with depth hierarchy for the waterfall
+  const allSpans = React.useMemo(() => {
+    function flatten(span: TraceSpan, depth = 0): Array<TraceSpan & { depth: number }> {
+      if (!span) return [];
+      const list: Array<TraceSpan & { depth: number }> = [{ ...span, depth }];
+      if (Array.isArray(span.children)) {
+        for (const child of span.children) {
+          list.push(...flatten(child, depth + 1));
+        }
+      }
+      return list;
+    }
+    return rootSpan ? flatten(rootSpan, 0) : [];
+  }, [rootSpan]);
+
   const totalDuration = rootSpan?.durationMs || 1;
 
   return (
@@ -259,6 +272,7 @@ export function TracesView() {
                 <div
                   key={sp.id}
                   onClick={() => setSelectedSpan(sp)}
+                  style={{ marginLeft: `${Math.min(sp.depth * 14, 56)}px` }}
                   className={`p-3 rounded-lg border transition-all cursor-pointer ${
                     isSelected
                       ? 'border-forest-700 bg-forest-50/50 shadow-2xs'
@@ -266,9 +280,12 @@ export function TracesView() {
                   }`}
                 >
                   <div className="flex items-center justify-between text-xs mb-1.5">
-                    <div className="flex items-center gap-2 truncate">
+                    <div className="flex items-center gap-1.5 truncate">
+                      {sp.depth > 0 && (
+                        <span className="text-ink-400 font-mono text-[10px] select-none">└─</span>
+                      )}
                       <span
-                        className={`w-2 h-2 rounded-full ${
+                        className={`w-2 h-2 rounded-full flex-shrink-0 ${
                           isError ? 'bg-coral-500 animate-pulse' : 'bg-forest-600'
                         }`}
                       />

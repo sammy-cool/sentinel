@@ -186,7 +186,7 @@ export function MobileBottomBar() {
           <button
             key={tab.id}
             onClick={() => setActiveTab(tab.id)}
-            className={`flex flex-col items-center justify-center py-1 px-3 rounded-lg text-[10px] font-medium transition-all relative ${
+            className={`flex flex-col items-center justify-center min-h-[44px] min-w-[44px] py-1 px-3 rounded-lg text-[10px] font-medium transition-all relative ${
               isActive ? 'text-forest-800 font-semibold' : 'text-ink-500 hover:text-ink-800'
             }`}
           >
