@@ -69,7 +69,12 @@ export function RumView() {
 
       {/* Core Web Vitals Detailed Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3.5">
-        {webVitals.map((vital) => (
+        {(!webVitals || webVitals.length === 0) ? (
+          <div className="col-span-full p-8 text-center bg-white rounded-xl border border-border text-xs text-ink-500">
+            No Core Web Vitals reported yet. Integrate Sentinel browser snippet to stream LCP, INP, and CLS.
+          </div>
+        ) : (
+          webVitals.map((vital) => (
           <div
             key={vital.name}
             className="p-4 rounded-xl bg-white border border-border shadow-soft flex flex-col justify-between"
@@ -93,7 +98,8 @@ export function RumView() {
               Target: {vital.target}
             </div>
           </div>
-        ))}
+        ))
+        )}
       </div>
 
       {/* 2-Column: Slow Routes Table & Device/Browser Share */}

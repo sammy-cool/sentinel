@@ -16,7 +16,9 @@ import {
 
 export function ApiView() {
   const { apiEndpoints, ingestCustomTelemetry, addToast } = useTelemetry();
-  const [selectedEndpoint, setSelectedEndpoint] = useState<ApiEndpointMetric>(apiEndpoints[0]);
+  const [selectedEndpoint, setSelectedEndpoint] = useState<ApiEndpointMetric | null>(
+    apiEndpoints && apiEndpoints.length > 0 ? apiEndpoints[0] : null
+  );
   const [testMethod, setTestMethod] = useState<string>('GET');
   const [testPath, setTestPath] = useState<string>('/api/v1/products');
   const [testLatency, setTestLatency] = useState<number | null>(null);
@@ -129,16 +131,24 @@ export function ApiView() {
               </tr>
             </thead>
             <tbody className="divide-y divide-border-subtle">
-              {apiEndpoints.map((ep, idx) => {
-                const isSelected = selectedEndpoint.path === ep.path;
-                return (
-                  <tr
-                    key={idx}
-                    onClick={() => setSelectedEndpoint(ep)}
-                    className={`cursor-pointer transition-colors ${
-                      isSelected ? 'bg-forest-50/70' : 'hover:bg-paper-50/70'
-                    }`}
-                  >
+              {(!apiEndpoints || apiEndpoints.length === 0) ? (
+                <tr>
+                  <td colSpan={7} className="py-8 text-center text-ink-500 font-sans">
+                    <CheckCircle2 className="w-5 h-5 text-forest-600 mx-auto mb-1" />
+                    <span>No active HTTP routes recorded. Ingest spans or traces to view latency distributions.</span>
+                  </td>
+                </tr>
+              ) : (
+                apiEndpoints.map((ep, idx) => {
+                  const isSelected = selectedEndpoint?.path === ep.path;
+                  return (
+                    <tr
+                      key={idx}
+                      onClick={() => setSelectedEndpoint(ep)}
+                      className={`cursor-pointer transition-colors ${
+                        isSelected ? 'bg-forest-50/70' : 'hover:bg-paper-50/70'
+                      }`}
+                    >
                     <td className="py-2.5 px-3 flex items-center gap-2">
                       <span
                         className={`text-[10px] font-mono font-bold px-1.5 py-0.5 rounded border ${
@@ -177,7 +187,7 @@ export function ApiView() {
                     </td>
                   </tr>
                 );
-              })}
+              }))}
             </tbody>
           </table>
         </div>

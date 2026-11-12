@@ -20,7 +20,17 @@ import {
 
 export function IncidentsView() {
   const { incidents, currentUser, acknowledgeIncident, resolveIncident, setActiveTab } = useTelemetry();
-  const [selectedIncident, setSelectedIncident] = useState<Incident>(incidents[0]);
+  const [selectedIncident, setSelectedIncident] = useState<Incident | null>(
+    incidents && incidents.length > 0 ? incidents[0] : null
+  );
+
+  React.useEffect(() => {
+    if (!selectedIncident && incidents.length > 0) {
+      setSelectedIncident(incidents[0]);
+    } else if (selectedIncident && !incidents.find((i) => i.id === selectedIncident.id)) {
+      setSelectedIncident(incidents[0] || null);
+    }
+  }, [incidents, selectedIncident]);
 
   const canAcknowledge = hasPermission(currentUser.role, 'incident:acknowledge');
   const canResolve = hasPermission(currentUser.role, 'incident:resolve');
@@ -86,37 +96,45 @@ export function IncidentsView() {
 
       {/* Incident Selection Tabs */}
       <div className="flex items-center gap-3 overflow-x-auto pb-1">
-        {incidents.map((inc) => {
-          const isSelected = selectedIncident.id === inc.id;
-          const isResolved = inc.status === 'resolved';
+        {(!incidents || incidents.length === 0) ? (
+          <div className="w-full p-8 text-center bg-white rounded-xl border border-border shadow-soft text-ink-500">
+            <CheckCircle2 className="w-6 h-6 text-forest-600 mx-auto mb-1" />
+            <p className="text-xs font-medium text-ink-700">Zero active incidents recorded</p>
+            <p className="text-[11px] text-ink-400 mt-0.5">All monitored endpoints and services operating within nominal SLA.</p>
+          </div>
+        ) : (
+          incidents.map((inc) => {
+            const isSelected = selectedIncident?.id === inc.id;
+            const isResolved = inc.status === 'resolved';
 
-          return (
-            <button
-              key={inc.id}
-              onClick={() => setSelectedIncident(inc)}
-              className={`p-3.5 rounded-xl border text-left min-w-[280px] transition-all ${
-                isSelected
-                  ? 'border-coral-700 bg-coral-50/60 shadow-soft ring-1 ring-coral-700'
-                  : 'border-border bg-white hover:border-ink-300'
-              }`}
-            >
-              <div className="flex items-center justify-between text-xs">
-                <span className="font-mono font-bold text-coral-800">{inc.incidentNumber}</span>
-                <span
-                  className={`text-[10px] font-bold px-1.5 py-0.2 rounded uppercase ${
-                    isResolved ? 'bg-forest-100 text-forest-800' : 'bg-coral-100 text-coral-800'
-                  }`}
-                >
-                  {inc.status}
-                </span>
-              </div>
-              <h4 className="text-xs font-semibold text-ink-900 mt-1 truncate">{inc.title}</h4>
-              <div className="mt-2 text-[11px] text-ink-500 font-mono">
-                {inc.project} • {inc.duration} duration
-              </div>
-            </button>
-          );
-        })}
+            return (
+              <button
+                key={inc.id}
+                onClick={() => setSelectedIncident(inc)}
+                className={`p-3.5 rounded-xl border text-left min-w-[280px] transition-all ${
+                  isSelected
+                    ? 'border-coral-700 bg-coral-50/60 shadow-soft ring-1 ring-coral-700'
+                    : 'border-border bg-white hover:border-ink-300'
+                }`}
+              >
+                <div className="flex items-center justify-between text-xs">
+                  <span className="font-mono font-bold text-coral-800">{inc.incidentNumber}</span>
+                  <span
+                    className={`text-[10px] font-bold px-1.5 py-0.2 rounded uppercase ${
+                      isResolved ? 'bg-forest-100 text-forest-800' : 'bg-coral-100 text-coral-800'
+                    }`}
+                  >
+                    {inc.status}
+                  </span>
+                </div>
+                <h4 className="text-xs font-semibold text-ink-900 mt-1 truncate">{inc.title}</h4>
+                <div className="mt-2 text-[11px] text-ink-500 font-mono">
+                  {inc.project} • {inc.duration} duration
+                </div>
+              </button>
+            );
+          })
+        )}
       </div>
 
       {/* Selected Incident Deep Investigation Workspace */}
