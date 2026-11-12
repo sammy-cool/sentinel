@@ -55,3 +55,9 @@ Before marking any task, refactor, or bugfix complete, execute the 4-layer quali
 - All git commits must be made exclusively to the Sentinel repository (`/home/smarty/projects/sentinel`).
 - Use atomic conventional commit messages (`feat:`, `fix:`, `refactor:`, `test:`, `chore:`).
 - Postpone Option 4 (standalone NPM packages) until the user explicitly requests it.
+
+---
+
+## 6. TypeSafe-AI First & Global Senior Staff Standards
+- **TypeSafe-AI First Priority**: In every problem analysis, root-cause investigation, triage, classification, and code design, prioritize TypeSafe System One thinking (`choice`, `score`, `noul`) above all other approaches. Always structure decisions into typed judgments.
+- **Holistic Skills & Tools Utilization**: Actively invoke and cross-coordinate all specialized tools, skills, and plugins (`software-engineering-efficiency`, `typesafe-ai`, `ui-ux-responsive-design`, `figma-design-sync`, `indic-i18n-localization`, `reverse-engineer-anything`, and REA MCP tools) according to task requirements with zero assumptions and empirical multi-layer verification.
