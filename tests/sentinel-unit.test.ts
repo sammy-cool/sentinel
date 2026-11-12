@@ -626,4 +626,63 @@ describe('Sentinel Core Architecture & Unit Test Suite', () => {
     assert.ok(mockReq.spanId.startsWith('sp_'));
     assert.equal(mockRes.headers['X-Trace-Id'], '4bf92f3577b34da6a3ce929d0e0e4736');
   });
+
+  test('33. Project Lifecycle: Creation, Pause Toggling, and Deletion', () => {
+    const proj = serverStore.addProject({
+      name: `Lifecycle Test App ${Date.now()}`,
+      platform: 'nextjs',
+      environment: 'staging',
+    });
+
+    assert.ok(proj.id.startsWith('proj-'));
+    assert.equal(proj.status, 'healthy');
+    assert.equal(serverStore.isProjectPaused(proj.id), false);
+
+    // Toggle pause
+    const paused = serverStore.toggleProjectPause(proj.id);
+    assert.equal(paused?.status, 'paused');
+    assert.equal(serverStore.isProjectPaused(proj.id), true);
+
+    // Unpause returns to healthy
+    const unpaused = serverStore.toggleProjectPause(proj.id);
+    assert.equal(unpaused?.status, 'healthy');
+    assert.equal(serverStore.isProjectPaused(proj.id), false);
+
+    // Delete project
+    const deleted = serverStore.deleteProject(proj.id);
+    assert.equal(deleted, true);
+    assert.equal(serverStore.isProjectPaused(proj.id), false);
+  });
+
+  test('34. Global Telemetry Aggregation Stats & Dynamic Fallback Resolution', () => {
+    const stats = serverStore.getStats();
+    assert.ok(typeof stats.totalLogs === 'number');
+    assert.ok(typeof stats.totalErrors === 'number');
+    assert.ok(stats.totalLogs >= 0);
+
+    const firstId = serverStore.getFirstProjectId();
+    assert.ok(typeof firstId === 'string');
+    assert.ok(firstId.length > 0);
+  });
+
+  test('35. Rate Limiter Memory Pruning Under High Key Cardinality', () => {
+    // Fill beyond 5000 entries with expired timestamps to trigger auto-prune
+    const storeAny = serverStore as any;
+    const now = Date.now();
+    for (let i = 0; i < 5005; i++) {
+      storeAny.rateLimitWindows.set(`test-key-cardinality-${i}`, {
+        count: 1,
+        resetAt: now - 1000, // Expired
+      });
+    }
+
+    assert.ok(storeAny.rateLimitWindows.size > 5000);
+
+    // Calling checkRateLimit must prune expired keys
+    serverStore.checkRateLimit('new-trigger-key', 100, 60000);
+    assert.ok(
+      storeAny.rateLimitWindows.size < 5000,
+      'Expired rate limit windows should be automatically pruned'
+    );
+  });
 });
