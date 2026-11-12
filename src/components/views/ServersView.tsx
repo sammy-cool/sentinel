@@ -30,6 +30,9 @@ export function ServersView() {
   const [selectedNodeId, setSelectedNodeId] = useState<string>(uniqueServers[0]?.id || '');
   const activeNode = uniqueServers.find((s) => s.id === selectedNodeId) || uniqueServers[0] || servers[0];
 
+  const healthyCount = uniqueServers.filter((s) => s.status === 'healthy').length;
+  const degradedCount = uniqueServers.length - healthyCount;
+
   return (
     <div className="space-y-6 animate-fadeIn pb-12">
       {/* Header */}
@@ -50,14 +53,21 @@ export function ServersView() {
         <div className="flex items-center gap-2">
           <span className="text-xs font-semibold text-forest-700 bg-forest-50 border border-forest-200 px-3 py-1.5 rounded-lg flex items-center gap-1.5">
             <span className="w-2 h-2 rounded-full bg-forest-600 animate-pulse" />
-            4 Nodes Healthy • 1 Degraded
+            {healthyCount} {healthyCount === 1 ? 'Node' : 'Nodes'} Healthy {degradedCount > 0 ? `• ${degradedCount} Degraded` : ''}
           </span>
         </div>
       </div>
 
       {/* Node Selection Grid */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        {uniqueServers.map((node) => {
+        {uniqueServers.length === 0 ? (
+          <div className="col-span-full p-12 text-center text-ink-500 bg-white rounded-xl border border-border shadow-soft">
+            <Server className="w-8 h-8 text-ink-300 mx-auto mb-2" />
+            <p className="text-sm font-medium text-ink-700">No active server nodes reporting</p>
+            <p className="text-xs text-ink-400 mt-1">Nodes streaming heartbeats via /api/v1/ingest/heartbeat will appear here automatically.</p>
+          </div>
+        ) : (
+          uniqueServers.map((node) => {
           const isSelected = node.id === activeNode?.id;
           const isDegraded = node.status === 'degraded';
           return (
@@ -94,7 +104,8 @@ export function ServersView() {
               </div>
             </div>
           );
-        })}
+        })
+      )}
       </div>
 
       {/* Selected Node Deep-Dive Inspector */}

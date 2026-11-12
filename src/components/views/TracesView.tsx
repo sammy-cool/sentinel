@@ -134,21 +134,32 @@ export function TracesView() {
     effectiveCatalog.find((t: any) => t.id === activeTraceId || t.traceId === activeTraceId) ||
     effectiveCatalog[0] ||
     TRACE_CATALOG[0];
-  const [selectedSpan, setSelectedSpan] = useState<TraceSpan>(activeTraceItem.rootSpan);
+
+  const rootSpan: TraceSpan = activeTraceItem?.rootSpan || {
+    id: 'sp_default',
+    name: 'HTTP Request',
+    service: 'api-gateway',
+    durationMs: 1,
+    startOffsetMs: 0,
+    status: 'ok',
+    tags: {},
+    children: [],
+  };
+
+  const [selectedSpan, setSelectedSpan] = useState<TraceSpan>(rootSpan);
 
   // Sync selected span when trace changes
   React.useEffect(() => {
-    if (activeTraceItem && activeTraceItem.rootSpan) {
+    if (activeTraceItem?.rootSpan) {
       setSelectedSpan(activeTraceItem.rootSpan);
     }
   }, [activeTraceId, activeTraceItem]);
 
   // Flatten trace spans with offsets for the waterfall
-  const allSpans: TraceSpan[] = [
-    activeTraceItem.rootSpan,
-    ...(activeTraceItem.rootSpan.children || []),
-  ];
-  const totalDuration = activeTraceItem.rootSpan.durationMs;
+  const allSpans: TraceSpan[] = rootSpan
+    ? [rootSpan, ...(rootSpan.children || [])]
+    : [];
+  const totalDuration = rootSpan?.durationMs || 1;
 
   return (
     <div className="space-y-6 animate-fadeIn pb-12">

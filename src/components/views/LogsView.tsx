@@ -175,48 +175,56 @@ export function LogsView() {
           </div>
 
           <div className="divide-y divide-border-subtle font-mono text-xs max-h-[640px] overflow-y-auto">
-            {filteredLogs.map((log) => {
-              const isSelected = selectedLog?.id === log.id;
-              return (
-                <div
-                  key={log.id}
-                  onClick={() => setSelectedLog(log)}
-                  className={`p-3 cursor-pointer flex items-start gap-3 transition-colors ${
-                    isSelected
-                      ? 'bg-forest-50/70'
-                      : log.level === 'ERROR'
-                      ? 'bg-coral-50/30 hover:bg-coral-50/60'
-                      : 'hover:bg-paper-50'
-                  }`}
-                >
-                  <span className="text-[11px] text-ink-400 whitespace-nowrap pt-0.5">
-                    {log.timestamp}
-                  </span>
-
-                  <span
-                    className={`text-[10px] px-1.5 py-0.5 rounded font-bold uppercase whitespace-nowrap ${
-                      levelStyles[log.level]
+            {filteredLogs.length === 0 ? (
+              <div className="p-12 text-center text-ink-500 font-sans">
+                <FileText className="w-8 h-8 text-ink-300 mx-auto mb-2" />
+                <p className="text-sm font-medium text-ink-700">No logs matching query</p>
+                <p className="text-xs text-ink-400 mt-1">Try adjusting your filters or click Emit Test Log</p>
+              </div>
+            ) : (
+              filteredLogs.map((log) => {
+                const isSelected = selectedLog?.id === log.id;
+                return (
+                  <div
+                    key={log.id}
+                    onClick={() => setSelectedLog(log)}
+                    className={`p-3 cursor-pointer flex items-start gap-3 transition-colors ${
+                      isSelected
+                        ? 'bg-forest-50/70'
+                        : log.level === 'ERROR'
+                        ? 'bg-coral-50/30 hover:bg-coral-50/60'
+                        : 'hover:bg-paper-50'
                     }`}
                   >
-                    {log.level}
-                  </span>
-
-                  <span className="text-forest-800 font-semibold text-[11px] whitespace-nowrap bg-forest-50 px-1 rounded">
-                    {log.service}
-                  </span>
-
-                  <span className="text-ink-900 flex-1 break-words font-sans text-xs">
-                    {log.message}
-                  </span>
-
-                  {log.traceId && (
-                    <span className="text-[10px] text-ink-400 font-mono hidden sm:inline whitespace-nowrap">
-                      {log.traceId.substring(0, 8)}...
+                    <span className="text-[11px] text-ink-400 whitespace-nowrap pt-0.5">
+                      {log.timestamp}
                     </span>
-                  )}
-                </div>
-              );
-            })}
+
+                    <span
+                      className={`text-[10px] px-1.5 py-0.5 rounded font-bold uppercase whitespace-nowrap ${
+                        levelStyles[log.level]
+                      }`}
+                    >
+                      {log.level}
+                    </span>
+
+                    <span className="text-forest-800 font-semibold text-[11px] whitespace-nowrap bg-forest-50 px-1 rounded">
+                      {log.service}
+                    </span>
+
+                    <span className="text-ink-900 flex-1 break-words font-sans text-xs">
+                      {log.message}
+                    </span>
+
+                    {log.traceId && (
+                      <span className="text-[10px] text-ink-400 font-mono hidden sm:inline whitespace-nowrap">
+                        {log.traceId.substring(0, 8)}...
+                      </span>
+                    )}
+                  </div>
+                );
+              })
+            )}
           </div>
         </div>
 

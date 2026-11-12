@@ -17,9 +17,9 @@ import {
 export function DatabaseView() {
   const { database, setActiveTab } = useTelemetry();
 
-  const poolPercentage = Math.round(
-    (database.activeConnections / database.maxConnections) * 100
-  );
+  const activeConns = database?.activeConnections ?? 0;
+  const maxConns = database?.maxConnections ?? 1;
+  const poolPercentage = Math.round((activeConns / Math.max(maxConns, 1)) * 100);
 
   return (
     <div className="space-y-6 animate-fadeIn pb-12">
@@ -148,24 +148,33 @@ export function DatabaseView() {
               </tr>
             </thead>
             <tbody className="divide-y divide-border-subtle">
-              {database.slowQueries.map((sq, idx) => (
-                <tr key={idx} className="hover:bg-paper-50 transition-colors">
-                  <td className="py-3 px-3 font-mono text-[11px] text-ink-900 max-w-md truncate">
-                    <code>{sq.query}</code>
-                  </td>
-                  <td className="py-3 px-3 font-mono font-bold text-coral-700">
-                    {sq.durationMs}ms
-                  </td>
-                  <td className="py-3 px-3 font-mono text-ink-600">
-                    {sq.calls.toLocaleString()}
-                  </td>
-                  <td className="py-3 px-3 text-right">
-                    <span className="text-[10px] font-semibold px-2 py-0.5 rounded bg-sand-200 text-sand-500">
-                      Add composite index
-                    </span>
+              {(!database?.slowQueries || database.slowQueries.length === 0) ? (
+                <tr>
+                  <td colSpan={4} className="py-8 text-center text-ink-500 font-sans">
+                    <CheckCircle2 className="w-5 h-5 text-forest-600 mx-auto mb-1" />
+                    <span>No slow queries detected. Database execution times within nominal threshold (&lt;50ms).</span>
                   </td>
                 </tr>
-              ))}
+              ) : (
+                database.slowQueries.map((sq, idx) => (
+                  <tr key={idx} className="hover:bg-paper-50 transition-colors">
+                    <td className="py-3 px-3 font-mono text-[11px] text-ink-900 max-w-md truncate">
+                      <code>{sq.query}</code>
+                    </td>
+                    <td className="py-3 px-3 font-mono font-bold text-coral-700">
+                      {sq.durationMs}ms
+                    </td>
+                    <td className="py-3 px-3 font-mono text-ink-600">
+                      {sq.calls.toLocaleString()}
+                    </td>
+                    <td className="py-3 px-3 text-right">
+                      <span className="text-[10px] font-semibold px-2 py-0.5 rounded bg-sand-200 text-sand-500">
+                        Add composite index
+                      </span>
+                    </td>
+                  </tr>
+                ))
+              )}
             </tbody>
           </table>
         </div>
