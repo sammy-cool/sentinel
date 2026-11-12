@@ -9,6 +9,9 @@ import { Sidebar } from '../src/components/layout/Sidebar';
 import { Navbar } from '../src/components/layout/Navbar';
 import { MobileBottomBar } from '../src/components/layout/MobileNav';
 import { ToastContainer } from '../src/components/ui/ToastContainer';
+import { CommandPalette } from '../src/components/ui/CommandPalette';
+import { AuthModal } from '../src/components/modals/AuthModal';
+import { ErrorsView } from '../src/components/views/ErrorsView';
 import { OverviewView } from '../src/components/views/OverviewView';
 import { TelemetryProvider, useTelemetry } from '../src/lib/telemetryContext';
 
@@ -232,5 +235,72 @@ describe('Sentinel UI, UX, Design & Accessibility Test Suite', () => {
         assert.equal(d.includes('Infinity'), false, 'SVG path should never contain Infinity');
       }
     });
+  });
+
+  test('10. CommandPalette Modal Opens, Filters Navigation, and Responds to Query', () => {
+    function PaletteHarness() {
+      const { setCommandPaletteOpen } = useTelemetry();
+      return (
+        <div>
+          <button onClick={() => setCommandPaletteOpen(true)}>Open Command Palette</button>
+          <CommandPalette />
+        </div>
+      );
+    }
+
+    render(
+      <TelemetryProvider>
+        <PaletteHarness />
+      </TelemetryProvider>
+    );
+
+    // Open palette
+    fireEvent.click(screen.getByText('Open Command Palette'));
+
+    // Command palette search input must be rendered
+    const input = screen.getByPlaceholderText(/Type a command, view, or project/i);
+    assert.ok(input !== null);
+
+    // Filter query
+    fireEvent.change(input, { target: { value: 'Errors' } });
+    assert.ok(screen.getByText('Errors & Exceptions Grouping') !== null);
+  });
+
+  test('11. AuthModal Renders Sign-In Mode and Executes Close Callback', () => {
+    let closed = false;
+
+    render(
+      <TelemetryProvider>
+        <AuthModal
+          isOpen={true}
+          initialMode="login"
+          onClose={() => {
+            closed = true;
+          }}
+          onSuccess={() => {}}
+        />
+      </TelemetryProvider>
+    );
+
+    // Check login mode text
+    assert.ok(screen.getByText('Sign in to your Sentinel telemetry console') !== null);
+
+    // Click close button
+    const closeBtn = screen.getByLabelText('Close dialog');
+    assert.ok(closeBtn !== null);
+    fireEvent.click(closeBtn);
+    assert.equal(closed, true);
+  });
+
+  test('12. ErrorsView Renders Exception Table & Zero-Crash Defensive Structure', () => {
+    render(
+      <TelemetryProvider>
+        <ErrorsView />
+      </TelemetryProvider>
+    );
+
+    // Assert main header and action button
+    assert.ok(screen.getByText('Errors & Releases') !== null);
+    assert.ok(screen.getByText('Diagnose with Sentinel AI') !== null);
   });
 });

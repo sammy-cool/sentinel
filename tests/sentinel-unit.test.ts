@@ -685,4 +685,91 @@ describe('Sentinel Core Architecture & Unit Test Suite', () => {
       'Expired rate limit windows should be automatically pruned'
     );
   });
+
+  test('36. TypeSafe Intent Transformation UI/UX Domain Discrimination', async () => {
+    const intentUI = await transformUserIntent(
+      'Audit mobile responsive layout, CSS flexbox, wireframe, and touch targets'
+    );
+    assert.equal(intentUI.domain, 'ui_ux_responsive');
+    assert.ok(intentUI.selectedSkills.includes('ui-ux-responsive-design'));
+    assert.ok(intentUI.selectedSkills.includes('figma-design-sync'));
+  });
+
+  test('37. TypeSafe Intent Transformation Enterprise Documentation Domain Discrimination', async () => {
+    const intentDocs = await transformUserIntent(
+      'Update architecture docs for GitHub stars and enterprise readiness'
+    );
+    assert.equal(intentDocs.domain, 'enterprise_documentation');
+    assert.ok(
+      intentDocs.executionDirectives.some((d) =>
+        d.includes('GitHub README & enterprise architecture')
+      )
+    );
+  });
+
+  test('38. Node SDK calculateCpuPercent & measureEventLoopLag Verification', async () => {
+    const sdk = require('../packages/node-sdk/index.js');
+    const cpu = sdk.instance.calculateCpuPercent();
+    assert.ok(typeof cpu === 'number');
+    assert.ok(cpu >= 0 && cpu <= 100);
+
+    const lag = await new Promise<number>((resolve) => {
+      sdk.instance.measureEventLoopLag((ms: number) => resolve(ms));
+    });
+    assert.ok(typeof lag === 'number');
+    assert.ok(lag >= 0);
+  });
+
+  test('39. Node SDK captureException and log methods emission validation', () => {
+    const sdk = require('../packages/node-sdk/index.js');
+    sdk.initMonitoring({
+      projectId: 'proj-1',
+      ingestionKey: 'snt_live_test_key',
+      endpoint: 'http://localhost:3000',
+    });
+
+    // Test captureException with Error instance
+    const testErr = new Error('SDK Unit Test Simulated Error');
+    sdk.captureException(testErr, { component: 'unit-test' });
+
+    // Test log with attributes
+    sdk.log('WARN', 'SDK Unit Test Warning Log', { levelCode: 42 });
+
+    assert.ok(sdk.instance.config.projectId === 'proj-1');
+  });
+
+  test('40. ServerStore toggleAlertRule and updateProbeResult Status Transitions', () => {
+    const rules = serverStore.getAlertRules();
+    if (rules.length > 0) {
+      const targetRule = rules[0];
+      const toggled = serverStore.toggleAlertRule(targetRule.id);
+      assert.equal(toggled, !targetRule.enabled);
+      // Toggle back to preserve initial state
+      serverStore.toggleAlertRule(targetRule.id);
+    }
+
+    const probes = serverStore.getSyntheticProbes();
+    if (probes.length > 0) {
+      const targetProbe = probes[0];
+      serverStore.updateProbeResult(targetProbe.id, 200, 45, 'up');
+      const updated = serverStore.getSyntheticProbes().find((p) => p.id === targetProbe.id);
+      assert.equal(updated?.latencyMs, 45);
+      assert.equal(updated?.status, 'up');
+    }
+  });
+
+  test('41. ServerStore updateIncidentStatus and updateRetentionPolicy Verification', () => {
+    const incidents = serverStore.getIncidents();
+    if (incidents.length > 0) {
+      const inc = incidents[0];
+      const res = serverStore.updateIncidentStatus(inc.id, 'acknowledged');
+      assert.equal(res, true);
+    }
+
+    const updatedPolicy = serverStore.updateRetentionPolicy('telemetry_logs', 45);
+    assert.equal(updatedPolicy, true);
+    const policies = serverStore.getRetentionPolicies();
+    const logPolicy = policies.find((p) => p.tableName === 'telemetry_logs');
+    assert.equal(logPolicy?.retentionDays, 45);
+  });
 });

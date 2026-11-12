@@ -109,6 +109,10 @@ export async function transformUserIntent(prompt: string): Promise<TransformedIn
     domain = 'full_spectrum_overhaul';
   } else if (requiresSonar) {
     domain = 'code_quality_and_sonar';
+  } else if (requiresUIUX) {
+    domain = 'ui_ux_responsive';
+  } else if (requiresDocs) {
+    domain = 'enterprise_documentation';
   }
 
   const selectedSkills: string[] = ['software-engineering-efficiency', 'typesafe-ai'];
