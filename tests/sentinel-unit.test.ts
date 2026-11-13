@@ -3168,4 +3168,163 @@ describe('Sentinel Core Architecture & Unit Test Suite', () => {
     assert.equal(jsonPauseRevert.success, true);
     assert.notEqual(jsonPauseRevert.data.status, jsonPauseToggle.data.status);
   });
+
+  test('82. Advanced API Edge-Cases, Preflights, Rate-Limit Throttling & Multi-Channel Webcasts', async () => {
+    const { OPTIONS: optionsAudit } = await import('../src/app/api/v1/audit/route');
+    const {
+      OPTIONS: optionsProjects,
+      PATCH: patchProjects,
+      DELETE: deleteProjects,
+    } = await import('../src/app/api/v1/projects/route');
+    const { PATCH: patchRules, DELETE: deleteRules } =
+      await import('../src/app/api/v1/alerts/rules/route');
+    const { POST: postRetention } = await import('../src/app/api/v1/settings/retention/route');
+    const { POST: postBatch } = await import('../src/app/api/v1/ingest/batch/route');
+    const { alertEngine } = await import('../src/lib/alertEngine');
+
+    // 1. Audit & Projects CORS Preflight (OPTIONS)
+    const resOptAudit = await optionsAudit(
+      new NextRequest('http://localhost:3000/api/v1/audit', { method: 'OPTIONS' })
+    );
+    assert.equal(resOptAudit.status, 204);
+
+    const resOptProj = await optionsProjects(
+      new NextRequest('http://localhost:3000/api/v1/projects', { method: 'OPTIONS' })
+    );
+    assert.equal(resOptProj.status, 204);
+
+    // 2. Project PATCH Non-Existent ID (HTTP 404) & DELETE Missing ID (HTTP 400)
+    const resProjNotFound = await patchProjects(
+      new NextRequest('http://localhost:3000/api/v1/projects', {
+        method: 'PATCH',
+        body: JSON.stringify({ id: 'proj_non_existent_99999' }),
+      })
+    );
+    assert.equal(resProjNotFound.status, 404);
+    const jsonProjNotFound = await resProjNotFound.json();
+    assert.equal(jsonProjNotFound.error, 'Project not found');
+
+    const resProjDeleteNoId = await deleteProjects(
+      new NextRequest('http://localhost:3000/api/v1/projects', { method: 'DELETE' })
+    );
+    assert.equal(resProjDeleteNoId.status, 400);
+    const jsonProjDeleteNoId = await resProjDeleteNoId.json();
+    assert.equal(jsonProjDeleteNoId.error, 'Project ID is required');
+
+    // 3. Alert Rules PATCH & DELETE Missing ID (HTTP 400)
+    const resRulePatchNoId = await patchRules(
+      new NextRequest('http://localhost:3000/api/v1/alerts/rules', {
+        method: 'PATCH',
+        body: JSON.stringify({}),
+      })
+    );
+    assert.equal(resRulePatchNoId.status, 400);
+    const jsonRulePatchNoId = await resRulePatchNoId.json();
+    assert.equal(jsonRulePatchNoId.error, 'Missing alert rule id');
+
+    const resRuleDeleteNoId = await deleteRules(
+      new NextRequest('http://localhost:3000/api/v1/alerts/rules', { method: 'DELETE' })
+    );
+    assert.equal(resRuleDeleteNoId.status, 400);
+    const jsonRuleDeleteNoId = await resRuleDeleteNoId.json();
+    assert.equal(jsonRuleDeleteNoId.error, 'Missing alert rule id for deletion');
+
+    // 4. Retention Policy Metrics Update
+    const resRetMetrics = await postRetention(
+      new NextRequest('http://localhost:3000/api/v1/settings/retention', {
+        method: 'POST',
+        body: JSON.stringify({ retentionMetrics: 21 }),
+      })
+    );
+    assert.equal(resRetMetrics.status, 200);
+    const jsonRetMetrics = await resRetMetrics.json();
+    assert.equal(jsonRetMetrics.success, true);
+
+    // 5. Array Batch Ingestion with Heterogeneous Items (processArrayBatch)
+    const validProj = serverStore.getProjects()[0];
+    const arrayBatchPayload = [
+      { error: 'TypeError: array batch test error', stack: 'at test:1:1' },
+      { name: 'CLS', metric: 'cumulative-layout-shift', value: 0.04 },
+      {
+        traceId: 'tr_arr_batch_01',
+        spanId: 'sp_arr_batch_01',
+        name: 'batchSpan',
+        durationMs: 40,
+      },
+      { message: 'Array batch log message', level: 'INFO' },
+    ];
+    const resArrayBatch = await postBatch(
+      new NextRequest('http://localhost:3000/api/v1/ingest/batch', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${validProj.ingestionKey}` },
+        body: JSON.stringify(arrayBatchPayload),
+      })
+    );
+    assert.equal(resArrayBatch.status, 200);
+    const jsonArrayBatch = await resArrayBatch.json();
+    assert.equal(jsonArrayBatch.status, 'success');
+    assert.equal(jsonArrayBatch.ingested, 4);
+
+    // 6. Batch Ingestion Rate Limiting Throttling (HTTP 429)
+    const authHeaderKey = `Bearer ${validProj.ingestionKey}`;
+    for (let i = 0; i < 1000; i++) {
+      serverStore.checkRateLimit(authHeaderKey, 1000, 60000);
+    }
+    const resBatchThrottled = await postBatch(
+      new NextRequest('http://localhost:3000/api/v1/ingest/batch', {
+        method: 'POST',
+        headers: { Authorization: authHeaderKey },
+        body: JSON.stringify([{ message: 'Throttled message', level: 'INFO' }]),
+      })
+    );
+    assert.equal(resBatchThrottled.status, 429);
+    const jsonBatchThrottled = await resBatchThrottled.json();
+    assert.equal(jsonBatchThrottled.success, false);
+    assert.equal(resBatchThrottled.headers.get('retry-after'), '60');
+    // Clear throttle bucket for clean state
+    (serverStore as any).rateLimitWindows.delete(authHeaderKey.replace(/^bearer\s+/i, ''));
+
+    // 7. AlertEngine Multi-Channel Webcast Dispatch (Discord & Generic) with Warning Severity
+    process.env.DISCORD_WEBHOOK_URL = 'http://127.0.0.1:49997/discord-test';
+    process.env.GENERIC_WEBHOOK_URL = 'http://127.0.0.1:49996/generic-test';
+    const uniqueP2Name = `Warning HTTP 5xx Ratio ${Date.now()}`;
+    const mockP2Rule = {
+      id: `rule-p2-${Date.now()}`,
+      name: uniqueP2Name,
+      signal: 'http.5xx.rate',
+      threshold: 5,
+      severity: 'p2',
+      projectId: 'proj-1',
+    };
+    try {
+      (alertEngine as any).handleAlertTrigger(mockP2Rule, 7.8);
+      const incidents = serverStore.getIncidents('proj-1');
+      const p2Incident = incidents.find((inc) => inc.title.includes(uniqueP2Name));
+      assert.ok(p2Incident);
+      assert.equal(p2Incident.severity, 'P2');
+    } finally {
+      delete process.env.DISCORD_WEBHOOK_URL;
+      delete process.env.GENERIC_WEBHOOK_URL;
+    }
+
+    // 8. Synthetic Probe Execution Against Unreachable Port (HTTP 504 & status: 'down')
+    const unreachableProbe = serverStore.createSyntheticProbe({
+      name: `Unreachable Node ${Date.now()}`,
+      url: 'http://127.0.0.1:49994/unreachable-endpoint',
+      city: 'Fault Simulator',
+      region: 'Isolated Zone',
+      intervalSeconds: 30,
+      projectId: 'proj-1',
+    });
+    await alertEngine.executeSyntheticProbes();
+    const updatedProbes = serverStore.getSyntheticProbes('proj-1');
+    const matchedProbe = updatedProbes.find((p) => p.id === unreachableProbe.id);
+    assert.ok(matchedProbe);
+    assert.equal(matchedProbe.status, 'down');
+    const { db } = await import('../src/lib/db');
+    const row = db
+      .prepare('SELECT last_http_status FROM synthetic_probes WHERE id = ?')
+      .get(unreachableProbe.id) as { last_http_status: number };
+    assert.equal(row.last_http_status, 504);
+  });
 });
