@@ -3386,4 +3386,71 @@ describe('Sentinel Core Architecture & Unit Test Suite', () => {
     assert.ok(lib.dispatchWebhookAlert, 'dispatchWebhookAlert must be exported from @/lib barrel');
     assert.ok(lib.transformUserIntent, 'transformUserIntent must be exported from @/lib barrel');
   });
+
+  test('84. Enterprise Observability Preflight Grid, OpenAPI Spec & Defensive Parameter Barriers', async () => {
+    const { OPTIONS: optHealth, GET: getHealth } = await import('../src/app/api/v1/health/route');
+    const { OPTIONS: optSchema, GET: getSchema } = await import('../src/app/api/v1/schema/route');
+    const { OPTIONS: optTeam, POST: postTeam } = await import('../src/app/api/v1/team/route');
+    const { OPTIONS: optIncidents, PATCH: patchIncidents } =
+      await import('../src/app/api/v1/incidents/route');
+
+    // 1. Uniform Preflight Grid Verification across Health, Schema, Team & Incidents
+    const resOptHealth = await optHealth(
+      new NextRequest('http://localhost:3000/api/v1/health', { method: 'OPTIONS' })
+    );
+    assert.equal(resOptHealth.status, 204);
+
+    const resOptSchema = await optSchema(
+      new NextRequest('http://localhost:3000/api/v1/schema', { method: 'OPTIONS' })
+    );
+    assert.equal(resOptSchema.status, 204);
+
+    const resOptTeam = await optTeam(
+      new NextRequest('http://localhost:3000/api/v1/team', { method: 'OPTIONS' })
+    );
+    assert.equal(resOptTeam.status, 204);
+
+    const resOptInc = await optIncidents(
+      new NextRequest('http://localhost:3000/api/v1/incidents', { method: 'OPTIONS' })
+    );
+    assert.equal(resOptInc.status, 204);
+
+    // 2. Health Endpoint GET Diagnostics & Runtime Memory Introspection
+    const resGetHealth = await getHealth(new NextRequest('http://localhost:3000/api/v1/health'));
+    assert.equal(resGetHealth.status, 200);
+    const jsonHealth = await resGetHealth.json();
+    assert.equal(jsonHealth.status, 'operational');
+    assert.equal(jsonHealth.platform, 'Sentinel Enterprise Observability');
+    assert.ok(jsonHealth.memory.heapUsedMb > 0);
+    assert.equal(jsonHealth.database.status, 'connected');
+
+    // 3. OpenAPI Schema Verification & Content-Type Headers
+    const resGetSchema = await getSchema(new NextRequest('http://localhost:3000/api/v1/schema'));
+    assert.equal(resGetSchema.status, 200);
+    assert.equal(resGetSchema.headers.get('content-type'), 'application/json');
+    const jsonSchema = await resGetSchema.json();
+    assert.ok(jsonSchema.openapi || jsonSchema.info, 'OpenAPI specification document parsed');
+
+    // 4. Team Endpoint Defensive Parameter Validation (Missing Name/Email -> HTTP 400)
+    const resTeamBad = await postTeam(
+      new NextRequest('http://localhost:3000/api/v1/team', {
+        method: 'POST',
+        body: JSON.stringify({ role: 'Developer' }),
+      })
+    );
+    assert.equal(resTeamBad.status, 400);
+    const jsonTeamBad = await resTeamBad.json();
+    assert.equal(jsonTeamBad.error, 'Name and email are required');
+
+    // 5. Incident Endpoint Defensive Parameter Validation (Missing ID/Status -> HTTP 400)
+    const resIncBad = await patchIncidents(
+      new NextRequest('http://localhost:3000/api/v1/incidents', {
+        method: 'PATCH',
+        body: JSON.stringify({}),
+      })
+    );
+    assert.equal(resIncBad.status, 400);
+    const jsonIncBad = await resIncBad.json();
+    assert.equal(jsonIncBad.error, 'Missing incident id or status');
+  });
 });
