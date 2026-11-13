@@ -13,6 +13,7 @@ import {
   AuditLogEntry,
   RateLimitStatus,
 } from '@/types';
+import { RATE_LIMIT_DEFAULTS } from '@/constants';
 
 class TelemetryStore {
   private static instance: TelemetryStore;
@@ -56,12 +57,16 @@ class TelemetryStore {
   /**
    * Sliding-window rate limiter per ingestion key / client identifier
    */
-  public checkRateLimit(key: string, limit = 1000, windowMs = 60000): RateLimitStatus {
+  public checkRateLimit(
+    key: string,
+    limit: number = RATE_LIMIT_DEFAULTS.maxRequests,
+    windowMs: number = RATE_LIMIT_DEFAULTS.windowMs
+  ): RateLimitStatus {
     const now = Date.now();
     const cleanKey = (key || 'anonymous').replace(/^Bearer\s+/i, '').trim();
 
     // Prune expired entries periodically to prevent memory bloating
-    if (this.rateLimitWindows.size > 5000) {
+    if (this.rateLimitWindows.size > RATE_LIMIT_DEFAULTS.maxTrackedKeys) {
       this.rateLimitWindows.forEach((v, k) => {
         if (now > v.resetAt) {
           this.rateLimitWindows.delete(k);

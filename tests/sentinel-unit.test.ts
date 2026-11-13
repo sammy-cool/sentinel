@@ -3327,4 +3327,73 @@ describe('Sentinel Core Architecture & Unit Test Suite', () => {
       .get(unreachableProbe.id) as { last_http_status: number };
     assert.equal(row.last_http_status, 504);
   });
+
+  test('83. Centralized Enterprise Config, System Constants & Barrel Architecture', async () => {
+    // 1. Constants verification
+    const {
+      SERENE_GREEN_PALETTE,
+      MIN_TOUCH_TARGET_PX,
+      PLATFORM_INFO,
+      RATE_LIMIT_DEFAULTS,
+      ALERT_DEFAULTS,
+      RETENTION_DEFAULTS,
+      API_ROUTES,
+      INCIDENT_SEVERITIES,
+      TELEMETRY_SIGNALS,
+    } = await import('../src/constants');
+
+    assert.equal(SERENE_GREEN_PALETTE.forestDark, '#103623');
+    assert.equal(SERENE_GREEN_PALETTE.warmPaper, '#FAF9F5');
+    assert.equal(SERENE_GREEN_PALETTE.border, '#E5E2D9');
+    assert.equal(MIN_TOUCH_TARGET_PX, 44);
+    assert.equal(PLATFORM_INFO.name, 'Sentinel');
+    assert.equal(PLATFORM_INFO.supportsDarkMode, false);
+    assert.equal(RATE_LIMIT_DEFAULTS.maxRequests, 1000);
+    assert.equal(RATE_LIMIT_DEFAULTS.windowMs, 60000);
+    assert.equal(ALERT_DEFAULTS.cooldownMs, 15 * 60 * 1000);
+    assert.equal(ALERT_DEFAULTS.daemonIntervalMs, 30000);
+    assert.equal(RETENTION_DEFAULTS.telemetry_logs, 30);
+    assert.equal(RETENTION_DEFAULTS.telemetry_spans, 14);
+    assert.ok(Object.keys(API_ROUTES).length >= 20);
+    assert.ok(INCIDENT_SEVERITIES.includes('P1'));
+    assert.ok(TELEMETRY_SIGNALS.includes('node.cpu.usage'));
+
+    // 2. Centralized Config & Dynamic Environment Overrides
+    const { sentinelConfig, getSentinelConfig } = await import('../src/config');
+    assert.equal(sentinelConfig.brand.name, 'Sentinel');
+    assert.equal(sentinelConfig.database.journalMode, 'wal');
+    assert.equal(sentinelConfig.brand.supportsDarkMode, false);
+
+    process.env.SENTINEL_RATE_LIMIT_MAX = '3500';
+    process.env.SENTINEL_ALERT_COOLDOWN_MS = '300000';
+    try {
+      const dynamicConfig = getSentinelConfig();
+      assert.equal(dynamicConfig.rateLimit.maxRequests, 3500);
+      assert.equal(dynamicConfig.alerting.cooldownMs, 300000);
+    } finally {
+      delete process.env.SENTINEL_RATE_LIMIT_MAX;
+      delete process.env.SENTINEL_ALERT_COOLDOWN_MS;
+    }
+
+    // 3. Core Library Barrel Export Verification (@/lib)
+    const lib = await import('../src/lib');
+    assert.ok(lib.serverStore, 'serverStore must be exported from @/lib barrel');
+    assert.ok(lib.alertEngine, 'alertEngine must be exported from @/lib barrel');
+    assert.ok(lib.db, 'db must be exported from @/lib barrel');
+    assert.ok(lib.hasPermission, 'hasPermission RBAC must be exported from @/lib barrel');
+    assert.ok(lib.getRoleDescription, 'getRoleDescription RBAC must be exported from @/lib barrel');
+    assert.ok(lib.getCorsHeaders, 'getCorsHeaders must be exported from @/lib barrel');
+    assert.ok(lib.dispatchWebhookAlert, 'dispatchWebhookAlert must be exported from @/lib barrel');
+    assert.ok(lib.transformUserIntent, 'transformUserIntent must be exported from @/lib barrel');
+
+    // 4. Component Registry Barrel Export Verification (@/components)
+    const components = await import('../src/components');
+    assert.ok(components.BrandLogo, 'BrandLogo must be exported from @/components barrel');
+    assert.ok(components.Navbar, 'Navbar must be exported from @/components barrel');
+    assert.ok(components.Sidebar, 'Sidebar must be exported from @/components barrel');
+    assert.ok(components.AuthModal, 'AuthModal must be exported from @/components barrel');
+    assert.ok(components.OverviewView, 'OverviewView must be exported from @/components barrel');
+    assert.ok(components.ErrorsView, 'ErrorsView must be exported from @/components barrel');
+    assert.ok(components.TracesView, 'TracesView must be exported from @/components barrel');
+  });
 });

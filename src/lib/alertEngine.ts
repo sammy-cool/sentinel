@@ -1,6 +1,8 @@
 import { serverStore } from './serverStore';
 import { db } from './db';
 import { dispatchWebhookAlert } from './webhookDispatcher';
+import { ALERT_DEFAULTS } from '@/constants';
+import { sentinelConfig } from '@/config';
 
 export interface AlertEvaluationResult {
   ruleId: string;
@@ -37,7 +39,7 @@ export class AlertEngine {
       const targetUrl = (probe as any).url || 'http://localhost:3000/api/v1/health';
       const start = Date.now();
       const controller = new AbortController();
-      const timeout = setTimeout(() => controller.abort(), 4000);
+      const timeout = setTimeout(() => controller.abort(), ALERT_DEFAULTS.probeTimeoutMs);
       try {
         const res = await fetch(targetUrl, { signal: controller.signal });
         const latency = Date.now() - start;
@@ -135,11 +137,14 @@ export class AlertEngine {
   /**
    * Check and record anti-flap cooldown window for an alert rule
    */
-  public checkAlertCooldown(ruleKey: string, cooldownMs: number = 900000): { suppressed: boolean } {
+  public checkAlertCooldown(
+    ruleKey: string,
+    cooldownMs: number = ALERT_DEFAULTS.cooldownMs
+  ): { suppressed: boolean } {
     const now = Date.now();
 
     // Auto-prune stale cooldown entries if map cardinality expands (prevent unbounded memory growth)
-    if (this.triggerCooldowns.size > 2000) {
+    if (this.triggerCooldowns.size > ALERT_DEFAULTS.maxTrackedRules) {
       this.triggerCooldowns.forEach((ts, k) => {
         if (now - ts > cooldownMs * 2) {
           this.triggerCooldowns.delete(k);
@@ -160,7 +165,7 @@ export class AlertEngine {
    */
   private handleAlertTrigger(rule: any, actualValue: number) {
     const ruleKey = rule.id || rule.name;
-    const cooldown = this.checkAlertCooldown(ruleKey, 15 * 60 * 1000);
+    const cooldown = this.checkAlertCooldown(ruleKey, ALERT_DEFAULTS.cooldownMs);
     if (cooldown.suppressed) {
       return; // Suppress alert flap storm: rule recently fired within cooldown window
     }
@@ -224,7 +229,7 @@ export class AlertEngine {
           project: targetProjectId,
           timestamp: new Date().toISOString(),
           summary: `Threshold ${rule.threshold} exceeded with value ${actualValue}. Headless daemon automatically escalated incident.`,
-          dashboardUrl: process.env.SENTINEL_DASHBOARD_URL || 'http://localhost:3000',
+          dashboardUrl: sentinelConfig.server.dashboardUrl,
         }).catch(() => {});
       }
     }
