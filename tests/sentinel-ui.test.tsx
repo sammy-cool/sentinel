@@ -19,6 +19,16 @@ import { UptimeView } from '../src/components/views/UptimeView';
 import { AlertsView } from '../src/components/views/AlertsView';
 import { SignInView } from '../src/components/views/SignInView';
 import { RegisterView } from '../src/components/views/RegisterView';
+import { LandingPageView } from '../src/components/views/LandingPageView';
+import { ServersView } from '../src/components/views/ServersView';
+import { IncidentsView } from '../src/components/views/IncidentsView';
+import { LogsView } from '../src/components/views/LogsView';
+import { ApiView } from '../src/components/views/ApiView';
+import { DatabaseView } from '../src/components/views/DatabaseView';
+import { AiView } from '../src/components/views/AiView';
+import { TeamView } from '../src/components/views/TeamView';
+import { DesignSystemView } from '../src/components/views/DesignSystemView';
+import { ProjectsView } from '../src/components/views/ProjectsView';
 import { TelemetryProvider, useTelemetry } from '../src/lib/telemetryContext';
 
 // Helper component that throws on demand
@@ -505,5 +515,134 @@ describe('Sentinel UI, UX, Design & Accessibility Test Suite', () => {
     const backBtn = screen.getByText('Return to overview');
     fireEvent.click(backBtn);
     assert.equal(returned, true);
+  });
+
+  test('21. LandingPageView Renders Hero Headline, Value Proposition, and Auth Trigger', () => {
+    let authOpened = false;
+    let authMode = '';
+    render(
+      <TelemetryProvider>
+        <LandingPageView
+          onOpenApp={() => {}}
+          onOpenAuth={(mode) => {
+            authOpened = true;
+            authMode = mode;
+          }}
+        />
+      </TelemetryProvider>
+    );
+
+    // Hero title and value proposition
+    assert.ok(screen.getByText(/See the whole picture/i) !== null);
+    assert.ok(screen.getByText(/Keep your peace of mind/i) !== null);
+    assert.ok(screen.getByText(/Sentinel 2.4 is live/i) !== null);
+
+    // FAQ items
+    assert.ok(
+      screen.getByText(/How is Sentinel different from Datadog, New Relic, or Sentry\?/i) !== null
+    );
+  });
+
+  test('22. ServersView Renders Infrastructure Node Fleet & Runtime Metrics', () => {
+    render(
+      <TelemetryProvider>
+        <ServersView />
+      </TelemetryProvider>
+    );
+
+    assert.ok(screen.getByText('Servers & Node Fleet') !== null);
+    assert.ok(screen.getByText(/Infrastructure & Runtime Telemetry/i) !== null);
+  });
+
+  test('23. IncidentsView Renders Incident Timeline and SRE Responders', () => {
+    render(
+      <TelemetryProvider>
+        <IncidentsView />
+      </TelemetryProvider>
+    );
+
+    // Should render incident views without crashing
+    const incHeaders = screen.getAllByText(/Incident/i);
+    assert.ok(incHeaders.length > 0);
+  });
+
+  test('24. LogsView Renders Structured Log Stream and Filtering Controls', () => {
+    render(
+      <TelemetryProvider>
+        <LogsView />
+      </TelemetryProvider>
+    );
+
+    // Filter controls and search placeholder
+    const searchInputs = screen.getAllByPlaceholderText(/Search log messages/i);
+    assert.ok(searchInputs.length > 0);
+  });
+
+  test('25. ApiView Renders API Performance and Endpoint Health', () => {
+    render(
+      <TelemetryProvider>
+        <ApiView />
+      </TelemetryProvider>
+    );
+
+    assert.ok(screen.getByText('API Performance') !== null);
+    assert.ok(screen.getByText(/Endpoint Health & Latency Distribution/i) !== null);
+  });
+
+  test('26. DatabaseView Renders Connection Pool Saturation & Status', () => {
+    render(
+      <TelemetryProvider>
+        <DatabaseView />
+      </TelemetryProvider>
+    );
+
+    const poolElements = screen.getAllByText(/Connection Pool Saturation/i);
+    assert.ok(poolElements.length > 0);
+    assert.ok(screen.getByText(/PostgreSQL 16 Cluster Nominal/i) !== null);
+  });
+
+  test('27. AiView Renders SRE Engine Chat & Statistical Telemetry', () => {
+    render(
+      <TelemetryProvider>
+        <AiView />
+      </TelemetryProvider>
+    );
+
+    assert.ok(screen.getByText('Evaluate Alert Rules') !== null);
+    assert.ok(screen.getByText(/Internal SRE Engine Active/i) !== null);
+  });
+
+  test('28. TeamView Renders Active Organization Members and RBAC Controls', () => {
+    render(
+      <TelemetryProvider>
+        <TeamView />
+      </TelemetryProvider>
+    );
+
+    assert.ok(screen.getByText(/Active Organization Members/i) !== null);
+    assert.ok(screen.getByText(/Workspace Role-Based Access Control/i) !== null);
+  });
+
+  test('29. DesignSystemView Renders Serene Green Living Style Guide & Tokens', () => {
+    render(
+      <TelemetryProvider>
+        <DesignSystemView />
+      </TelemetryProvider>
+    );
+
+    assert.ok(screen.getByText(/Figma Visual Parity & Living Style Guide/i) !== null);
+    assert.ok(screen.getByText(/Forest 800/i) !== null);
+    assert.ok(screen.getByText(/Paper 100/i) !== null);
+  });
+
+  test('30. ProjectsView Renders Project Fleet Management and App Cards', () => {
+    render(
+      <TelemetryProvider>
+        <ProjectsView />
+      </TelemetryProvider>
+    );
+
+    assert.ok(screen.getByText('Project Fleet Management') !== null);
+    assert.ok(screen.getByText(/Total Applications/i) !== null);
   });
 });

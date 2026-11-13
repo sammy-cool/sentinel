@@ -240,7 +240,7 @@ class TelemetryStore {
       .toLowerCase()
       .replace(/[^a-z0-9]+/g, '-')
       .replace(/(^-|-$)/g, '');
-    const id = p.id || `proj-${Date.now()}`;
+    const id = p.id || `proj-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`;
     const ingestionKey =
       p.ingestionKey || `snt_${p.environment}_${Math.random().toString(36).substring(2, 14)}`;
     const domain = `${slug}.internal`;
@@ -1104,7 +1104,7 @@ class TelemetryStore {
     severity: string;
     channels?: string[];
   }): AlertRule {
-    const id = `rule-${Date.now()}`;
+    const id = `rule-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`;
     const targetProject = rule.projectId || this.getFirstProjectId();
     const channels = rule.channels || ['slack', 'webhook'];
 
@@ -1220,7 +1220,7 @@ class TelemetryStore {
     region: string;
     intervalSeconds?: number;
   }): SyntheticProbe {
-    const id = `prb-${Date.now()}`;
+    const id = `prb-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`;
     const targetProject = probe.projectId || this.getFirstProjectId();
     const interval = probe.intervalSeconds || 30;
 

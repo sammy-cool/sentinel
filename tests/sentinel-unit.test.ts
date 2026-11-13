@@ -772,4 +772,546 @@ describe('Sentinel Core Architecture & Unit Test Suite', () => {
     const logPolicy = policies.find((p) => p.tableName === 'telemetry_logs');
     assert.equal(logPolicy?.retentionDays, 45);
   });
+
+  test('42. TypeSafe Intent Transformation Remote System One & Error Fallback', async () => {
+    const { TypeSafeClient } = await import('@typesafe-ai/sdk');
+    const origKey = process.env.TYPESAFE_API_KEY;
+    const origSystemOne = TypeSafeClient.prototype.systemOne;
+
+    try {
+      process.env.TYPESAFE_API_KEY = 'mock_typesafe_key_test';
+      // Mock successful System One evaluation
+      (TypeSafeClient.prototype as any).systemOne = async function () {
+        return {
+          answers: {
+            domain: { choice: 'full_spectrum_overhaul' },
+            coverageTarget: { score: 1.0 },
+            sonarCleanCodeEnforced: { noul: 1.0 },
+            zeroAssumptionVerification: { noul: 1.0 },
+          },
+        };
+      };
+
+      const res = await transformUserIntent(
+        'Verify SonarQube Clean Code and 100% test coverage with Serene Green UI'
+      );
+      assert.equal(res.domain, 'full_spectrum_overhaul');
+      assert.equal(res.coverageTarget, 1.0);
+      assert.equal(res.sonarCleanCodeEnforced, true);
+      assert.equal(res.zeroAssumptionVerification, true);
+      assert.ok(res.selectedSkills.includes('sonarqube-code-quality'));
+
+      // Test error fallback branch when System One throws
+      (TypeSafeClient.prototype as any).systemOne = async function () {
+        throw new Error('Simulated upstream network timeout in TypeSafe cluster');
+      };
+
+      const fallbackRes = await transformUserIntent(
+        'Please check sonar clean code rules and 100% coverage'
+      );
+      assert.ok(fallbackRes !== null);
+      assert.equal(fallbackRes.domain, 'code_quality_and_sonar');
+      assert.equal(fallbackRes.sonarCleanCodeEnforced, true);
+    } finally {
+      TypeSafeClient.prototype.systemOne = origSystemOne;
+      if (origKey !== undefined) {
+        process.env.TYPESAFE_API_KEY = origKey;
+      } else {
+        delete process.env.TYPESAFE_API_KEY;
+      }
+    }
+  });
+
+  test('43. Dynamic CORS Origin Handling for Wildcard & Missing Origin', () => {
+    // Request without Origin header
+    const reqNoOrigin = new NextRequest('http://localhost:3000/api/v1/health');
+    const headers = getCorsHeaders(reqNoOrigin);
+    assert.equal(headers['Access-Control-Allow-Origin'], '*');
+    assert.equal(headers['Access-Control-Allow-Credentials'], undefined);
+  });
+
+  test('44. Webhook Dispatcher Generic Payloads and Failure Resilience', async () => {
+    const origFetch = globalThis.fetch;
+    try {
+      // 1. Generic webhook success
+      globalThis.fetch = async (url: any, init?: any) => {
+        return new Response(JSON.stringify({ received: true }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      };
+
+      const resGeneric = await dispatchWebhookAlert('https://webhook.internal.corp/alerts', {
+        incidentId: 'inc-test-99',
+        incidentTitle: 'Simulated Outage',
+        severity: 'critical',
+        service: 'payment-gateway',
+        project: 'proj-1',
+        timestamp: new Date().toISOString(),
+        summary: 'Elevated 5xx error rate detected',
+        dashboardUrl: 'http://localhost:3000',
+      });
+      assert.equal(resGeneric.success, true);
+      assert.equal(resGeneric.status, 200);
+
+      // 2. Failed dispatch with non-200 HTTP status
+      globalThis.fetch = async () => {
+        return new Response('Internal Webhook Endpoint Server Error', {
+          status: 502,
+        });
+      };
+
+      const resFail = await dispatchWebhookAlert('https://webhook.internal.corp/alerts', {
+        incidentId: 'inc-test-100',
+        incidentTitle: 'Failed Outage Notification',
+        severity: 'warning',
+        service: 'auth-service',
+        project: 'proj-1',
+        timestamp: new Date().toISOString(),
+        summary: 'Warning threshold breached',
+        dashboardUrl: 'http://localhost:3000',
+      });
+      assert.equal(resFail.success, false);
+      assert.equal(resFail.status, 502);
+
+      // 3. Network throw / rejection
+      globalThis.fetch = async () => {
+        throw new Error('ENOTFOUND DNS lookup failed');
+      };
+
+      const resThrow = await dispatchWebhookAlert('https://invalid.unresolvable.url/hook', {
+        incidentId: 'inc-test-101',
+        incidentTitle: 'DNS Fail Test',
+        severity: 'warning',
+        service: 'db-proxy',
+        project: 'proj-1',
+        timestamp: new Date().toISOString(),
+        summary: 'Test',
+        dashboardUrl: 'http://localhost:3000',
+      });
+      assert.equal(resThrow.success, false);
+      assert.ok(resThrow.error?.includes('DNS lookup failed'));
+    } finally {
+      globalThis.fetch = origFetch;
+    }
+  });
+
+  test('45. Node SDK HTTP Middleware with W3C Traceparent Header Parsing', () => {
+    const { EventEmitter } = require('node:events');
+    const sdk = require('../packages/node-sdk/index.js');
+    sdk.initMonitoring({
+      projectId: 'proj-1',
+      ingestionKey: 'snt_live_test_key',
+      endpoint: 'http://localhost:3000',
+      serviceName: 'checkout-api',
+    });
+
+    const mw = sdk.middleware();
+    const req: any = {
+      method: 'POST',
+      url: '/v1/order/checkout?ref=direct',
+      headers: {
+        traceparent: '00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01',
+        'x-forwarded-for': '198.51.100.12',
+        'user-agent': 'Mozilla/5.0 Sentinel-Tester',
+      },
+      socket: { remoteAddress: '198.51.100.12' },
+    };
+
+    const res: any = new EventEmitter();
+    res.statusCode = 200;
+    res.setHeader = (k: string, v: string) => {
+      res[k] = v;
+    };
+
+    let nextCalled = false;
+    mw(req, res, () => {
+      nextCalled = true;
+    });
+
+    assert.equal(nextCalled, true);
+    assert.equal(req.traceId, '4bf92f3577b34da6a3ce929d0e0e4736');
+    assert.equal(res['X-Trace-Id'], '4bf92f3577b34da6a3ce929d0e0e4736');
+
+    // Trigger response finish
+    res.emit('finish');
+  });
+
+  test('46. Node SDK HTTP Middleware Status Codes (404 Warn & 500 Error)', () => {
+    const { EventEmitter } = require('node:events');
+    const sdk = require('../packages/node-sdk/index.js');
+    const mw = sdk.middleware();
+
+    // 404 test
+    const req404: any = {
+      method: 'GET',
+      url: '/non-existent-api',
+      headers: { 'x-trace-id': 'custom-legacy-trace-id-1234' },
+      socket: { remoteAddress: '127.0.0.1' },
+    };
+    const res404: any = new EventEmitter();
+    res404.statusCode = 404;
+    res404.setHeader = () => {};
+    mw(req404, res404, () => {});
+    assert.equal(req404.traceId, 'custom-legacy-trace-id-1234');
+    res404.emit('finish');
+
+    // 500 test without any trace headers
+    const req500: any = {
+      method: 'DELETE',
+      url: '/api/v1/broken',
+      headers: {},
+      socket: { remoteAddress: '127.0.0.1' },
+    };
+    const res500: any = new EventEmitter();
+    res500.statusCode = 500;
+    res500.setHeader = () => {};
+    mw(req500, res500, () => {});
+    assert.ok(req500.traceId.startsWith('tr_'));
+    res500.emit('finish');
+  });
+
+  test('47. Node SDK Deep PII Masking Engine Exhaustive Object & Array Coverage', () => {
+    const sdk = require('../packages/node-sdk/index.js');
+    const payload = {
+      user: {
+        email: 'developer@enterprise.corp',
+        password: 'SuperSecretPassword123!',
+        apiKey: 'api_key=live_secret_token_abcdef',
+        cardNumber: '4532 1234 5678 9012',
+      },
+      authHeader: 'Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9',
+      metadata: [
+        { secretToken: 'pass123', ip: '10.0.0.1' },
+        'Simple string note with email contact support@sentinel.dev',
+      ],
+      numericCount: 42,
+    };
+
+    const redacted = sdk.instance.redactPii(payload);
+    assert.equal(redacted.user.password, '[REDACTED_SENSITIVE]');
+    assert.equal(redacted.user.cardNumber, '[REDACTED_SENSITIVE]');
+    assert.equal(redacted.authHeader, 'Bearer [REDACTED_TOKEN]');
+    assert.equal(redacted.metadata[0].secretToken, '[REDACTED_SENSITIVE]');
+    assert.ok(redacted.metadata[1].includes('[REDACTED_EMAIL]'));
+    assert.equal(redacted.numericCount, 42);
+  });
+
+  test('48. AlertEngine Evaluation Rule Triggering and Incident Escalation', () => {
+    const engine = AlertEngine.getInstance();
+    // Ingest high latency spans to ensure rule evaluation logic is exercised
+    serverStore.recordSpan({
+      id: `span-lat-test-${Date.now()}`,
+      projectId: 'proj-1',
+      traceId: `tr-lat-test-${Date.now()}`,
+      parentId: null,
+      name: 'Simulated Extreme Latency Database Query',
+      service: 'order-service',
+      durationMs: 450,
+      startOffsetMs: 0,
+      status: 'ok',
+      tags: { 'db.statement': 'SELECT * FROM huge_table' },
+    });
+
+    const results = engine.evaluateAlertRules();
+    assert.ok(Array.isArray(results));
+    assert.ok(results.length > 0);
+    for (const r of results) {
+      assert.ok(r.ruleId !== undefined);
+      assert.ok(typeof r.triggered === 'boolean');
+      assert.ok(typeof r.actualValue === 'number');
+      assert.ok(typeof r.threshold === 'number');
+    }
+  });
+
+  test('49. AlertEngine Daemon Lifecycle & Anti-Flap Cooldown Engine', () => {
+    const engine = AlertEngine.getInstance();
+    const testRuleKey = `rule-flap-test-${Date.now()}`;
+
+    // First check: should not be suppressed
+    const firstCheck = engine.checkAlertCooldown(testRuleKey, 10000);
+    assert.equal(firstCheck.suppressed, false);
+
+    // Immediate second check: should be suppressed
+    const secondCheck = engine.checkAlertCooldown(testRuleKey, 10000);
+    assert.equal(secondCheck.suppressed, true);
+
+    // Test daemon start and stop
+    engine.startDaemon();
+    // Starting again when already running should be a safe no-op
+    engine.startDaemon();
+    engine.stopDaemon();
+  });
+
+  test('50. ServerStore Ingestion & Diagnostic Pipeline Verification', () => {
+    // 1. isProjectPaused & toggleProjectPause
+    const isPausedInitial = serverStore.isProjectPaused('proj-1');
+    const toggled = serverStore.toggleProjectPause('proj-1');
+    assert.ok(toggled !== null);
+    assert.equal(toggled?.id, 'proj-1');
+    assert.equal(serverStore.isProjectPaused('proj-1'), !isPausedInitial);
+    // Revert back
+    serverStore.toggleProjectPause('proj-1');
+    assert.equal(serverStore.isProjectPaused('proj-1'), isPausedInitial);
+
+    // 2. ingestSpan helper
+    serverStore.ingestSpan(
+      {
+        traceId: 'tr_ingest_test',
+        id: 'sp_ingest_test',
+        name: 'HTTP GET /api/v1/health',
+        service: 'gateway',
+        durationMs: 12,
+      },
+      'proj-1'
+    );
+
+    // 3. ingestVital helper
+    serverStore.ingestVital(
+      {
+        name: 'LCP',
+        value: 1250,
+        service: 'frontend-web',
+      },
+      'proj-1'
+    );
+
+    // 4. ingestError helper
+    serverStore.ingestError(
+      {
+        type: 'TypeError',
+        message: 'Cannot read properties of undefined (reading dataset)',
+        service: 'frontend-web',
+      },
+      'proj-1'
+    );
+
+    // 5. getDbDiagnostics
+    const diag = serverStore.getDbDiagnostics();
+    assert.ok(diag.engine.includes('SQLite'));
+    assert.ok(diag.counts.projects >= 1);
+    assert.ok(diag.counts.logs >= 1);
+
+    // 6. getStats
+    const stats = serverStore.getStats();
+    assert.ok(stats.totalLogs >= 1);
+    assert.ok(typeof stats.totalErrors === 'number');
+  });
+
+  test('51. ServerStore Alert Rules & Synthetic Probes Full CRUD', () => {
+    // 1. Create alert rule
+    const newRule = serverStore.createAlertRule({
+      projectId: 'proj-1',
+      name: 'Automated Unit Test High Error Rate Alert',
+      metricTarget: 'http.5xx_rate',
+      condition: 'greater_than',
+      threshold: 5,
+      durationWindow: '5m',
+      severity: 'critical',
+      channels: ['#alerts-unit-test'],
+    });
+    assert.ok(newRule.id.startsWith('rule-'));
+    assert.equal(newRule.name, 'Automated Unit Test High Error Rate Alert');
+
+    // 2. Verify rule in list
+    const rules = serverStore.getAlertRules();
+    const foundRule = rules.find((r) => r.id === newRule.id);
+    assert.ok(foundRule !== undefined);
+
+    // 3. Delete alert rule
+    const deletedRule = serverStore.deleteAlertRule(newRule.id);
+    assert.equal(deletedRule, true);
+
+    // 4. Create synthetic probe
+    const newProbe = serverStore.createSyntheticProbe({
+      projectId: 'proj-1',
+      name: 'Automated Unit Test Health Probe',
+      url: 'http://localhost:3000/api/v1/health',
+      city: 'Sydney (ap-southeast-2)',
+      region: 'AWS Egress',
+      intervalSeconds: 60,
+    });
+    assert.ok(newProbe.id.startsWith('prb-'));
+    assert.equal(newProbe.city, 'Sydney (ap-southeast-2)');
+
+    // 5. Verify probe in list
+    const probes = serverStore.getSyntheticProbes();
+    const foundProbe = probes.find((p) => p.id === newProbe.id);
+    assert.ok(foundProbe !== undefined);
+
+    // 6. Delete synthetic probe
+    const deletedProbe = serverStore.deleteSyntheticProbe(newProbe.id);
+    assert.equal(deletedProbe, true);
+  });
+
+  test('52. ServerStore Team Management & Dynamic Project Resolution', () => {
+    // 1. Add team member
+    const uniqueEmail = `test-user-${Date.now()}@sentinel.dev`;
+    const newMember = serverStore.addTeamMember({
+      name: 'Enterprise Test Engineer',
+      email: uniqueEmail,
+      role: 'Developer',
+    });
+    assert.equal(newMember.email, uniqueEmail);
+    assert.equal(newMember.role, 'Developer');
+
+    // 2. Verify member in list
+    const members = serverStore.getTeamMembers();
+    const found = members.find((m) => m.email === uniqueEmail);
+    assert.ok(found !== undefined);
+
+    // 3. Dynamic project resolution
+    const firstProjId = serverStore.getFirstProjectId();
+    assert.ok(firstProjId.length > 0);
+
+    // 4. Prune old data
+    const pruneResult = serverStore.pruneOldData(365);
+    assert.ok(typeof pruneResult.prunedLogs === 'number');
+  });
+
+  test('53. SQLite Schema & Seeding Integrity Verification', () => {
+    const db = require('../src/lib/db').default;
+    const projectCount = db.prepare('SELECT count(*) as count FROM projects').get() as {
+      count: number;
+    };
+    assert.ok(projectCount.count >= 1);
+
+    const logCount = db.prepare('SELECT count(*) as count FROM telemetry_logs').get() as {
+      count: number;
+    };
+    assert.ok(logCount.count >= 1);
+
+    const tables = db
+      .prepare("SELECT name FROM sqlite_master WHERE type = 'table'")
+      .all() as Array<{ name: string }>;
+    const tableNames = tables.map((t) => t.name);
+    assert.ok(tableNames.includes('projects'));
+    assert.ok(tableNames.includes('telemetry_logs'));
+    assert.ok(tableNames.includes('telemetry_spans'));
+    assert.ok(tableNames.includes('incidents'));
+  });
+
+  test('54. Node SDK Process-level Handlers and Heartbeat Tick Evaluation', () => {
+    const sdk = require('../packages/node-sdk/index.js');
+    const uncaughtListeners = process.listeners('uncaughtException');
+    const rejectionListeners = process.listeners('unhandledRejection');
+
+    assert.ok(uncaughtListeners.length > 0);
+    assert.ok(rejectionListeners.length > 0);
+
+    // Exercise uncaughtException handler directly
+    const lastUncaught = uncaughtListeners[uncaughtListeners.length - 1];
+    if (typeof lastUncaught === 'function') {
+      (lastUncaught as any)(
+        new Error('Simulated Uncaught Error for SDK Testing'),
+        'uncaughtException'
+      );
+    }
+
+    // Exercise unhandledRejection handler directly with both Error and non-Error string
+    const lastRejection = rejectionListeners[rejectionListeners.length - 1];
+    if (typeof lastRejection === 'function') {
+      (lastRejection as any)(
+        new Error('Simulated Unhandled Promise Rejection for SDK Testing'),
+        Promise.resolve()
+      );
+      (lastRejection as any)('String rejection reason', Promise.resolve());
+    }
+
+    // Call startHeartbeat directly and verify timer
+    sdk.instance.startHeartbeat();
+    assert.ok(sdk.instance.heartbeatTimer !== null);
+  });
+
+  test('55. AlertEngine Sustained Anomaly Triggering and Webhook Dispatch', async () => {
+    const engine = AlertEngine.getInstance();
+    const origWebhook = process.env.GENERIC_WEBHOOK_URL;
+    process.env.GENERIC_WEBHOOK_URL = 'http://localhost:3000/api/v1/mock-webhook';
+
+    try {
+      // Create a low threshold rule that is guaranteed to fire
+      const rule = serverStore.createAlertRule({
+        projectId: 'proj-1',
+        name: `Zero-Latency-Threshold-Rule-${Date.now()}`,
+        metricTarget: 'api.latency.p95',
+        condition: 'greater_than',
+        threshold: 0.1,
+        durationWindow: '1m',
+        severity: 'critical',
+        channels: ['#alerts-automated'],
+      });
+
+      // Also create an error rate rule and insert an open error to trigger it
+      serverStore.ingestError(
+        {
+          type: 'FatalCrashError',
+          message: 'Zero threshold error trigger test',
+          service: 'order-service',
+        },
+        'proj-1'
+      );
+
+      const errRule = serverStore.createAlertRule({
+        projectId: 'proj-1',
+        name: `Zero-Error-Threshold-Rule-${Date.now()}`,
+        metricTarget: 'http.5xx_error_rate',
+        condition: 'greater_than',
+        threshold: 0.0,
+        durationWindow: '1m',
+        severity: 'critical',
+        channels: ['#alerts-errors'],
+      });
+
+      // Also create a disabled rule to cover the `if (!rule.enabled) continue;` branch
+      const disabledRule = serverStore.createAlertRule({
+        projectId: 'proj-1',
+        name: `Disabled-Rule-${Date.now()}`,
+        metricTarget: 'api.latency.p95',
+        condition: 'greater_than',
+        threshold: 100,
+        durationWindow: '1m',
+        severity: 'warning',
+        channels: ['#alerts-disabled'],
+      });
+      serverStore.toggleAlertRule(disabledRule.id); // Toggle to disabled
+
+      const results = engine.evaluateAlertRules();
+      const triggeredRule = results.find((r) => r.ruleId === rule.id);
+      assert.ok(triggeredRule !== undefined);
+      assert.equal(triggeredRule?.triggered, true);
+
+      // Clean up test rules
+      serverStore.deleteAlertRule(rule.id);
+      serverStore.deleteAlertRule(errRule.id);
+      serverStore.deleteAlertRule(disabledRule.id);
+    } finally {
+      if (origWebhook !== undefined) {
+        process.env.GENERIC_WEBHOOK_URL = origWebhook;
+      } else {
+        delete process.env.GENERIC_WEBHOOK_URL;
+      }
+    }
+  });
+
+  test('56. ServerStore Project Deletion & Defensive Empty State Handling', () => {
+    // Create a temporary project to delete
+    const tempProj = serverStore.addProject({
+      name: 'Temporary Staging Cluster',
+      platform: 'nodejs',
+      environment: 'staging',
+    });
+    assert.ok(tempProj.id.startsWith('proj-'));
+
+    // Verify it exists
+    const beforeList = serverStore.getProjects();
+    assert.ok(beforeList.some((p) => p.id === tempProj.id));
+
+    // Delete it
+    const deleted = serverStore.deleteProject(tempProj.id);
+    assert.equal(deleted, true);
+
+    // Verify it is gone
+    const afterList = serverStore.getProjects();
+    assert.ok(!afterList.some((p) => p.id === tempProj.id));
+  });
 });
