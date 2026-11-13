@@ -3,7 +3,7 @@
   "info": {
     "title": "Sentinel Observability & APM API",
     "version": "1.0.0",
-    "description": "High-throughput telemetry ingestion, distributed tracing, synthetic probes, and TypeSafe AI incident triage API.",
+    "description": "High-throughput telemetry ingestion, distributed tracing, synthetic uptime probes, SLA alerting, and TypeSafe AI incident triage API.",
     "license": {
       "name": "MIT",
       "url": "https://opensource.org/licenses/MIT"
@@ -21,9 +21,241 @@
         "summary": "Platform Health & Diagnostics",
         "description": "Retrieves SQLite database state, WAL journal mode, and active entity counts.",
         "responses": {
-          "200": {
-            "description": "System operational"
-          }
+          "200": { "description": "System operational" }
+        }
+      }
+    },
+    "/api/v1/projects": {
+      "get": {
+        "summary": "List Monitored Projects",
+        "description": "Returns all registered projects with live error rates and throughput.",
+        "responses": {
+          "200": { "description": "Projects list retrieved" }
+        }
+      },
+      "post": {
+        "summary": "Register New Project",
+        "description": "Creates a new monitored workspace and generates a secure ingestion key.",
+        "responses": {
+          "200": { "description": "Project created successfully" },
+          "400": { "description": "Missing project name" }
+        }
+      },
+      "patch": {
+        "summary": "Toggle Project Pause / Resume",
+        "description": "Pauses or resumes telemetry ingestion for the specified project.",
+        "responses": {
+          "200": { "description": "Project status mutated" },
+          "404": { "description": "Project not found" }
+        }
+      },
+      "delete": {
+        "summary": "Delete Project Workspace",
+        "description": "Permanently deletes a project and cascades cleanup across telemetry tables.",
+        "responses": {
+          "200": { "description": "Project deleted" },
+          "400": { "description": "Missing project ID" }
+        }
+      }
+    },
+    "/api/v1/team": {
+      "get": {
+        "summary": "List Organization Team Members",
+        "description": "Returns organization members and their RBAC roles.",
+        "responses": {
+          "200": { "description": "Team list retrieved" }
+        }
+      },
+      "post": {
+        "summary": "Invite Organization Member",
+        "description": "Invites a new member with Owner, Admin, Developer, Responder, or Viewer role.",
+        "responses": {
+          "200": { "description": "Member invited" },
+          "400": { "description": "Missing name or email" }
+        }
+      }
+    },
+    "/api/v1/alerts/rules": {
+      "get": {
+        "summary": "List SLA Alert Rules",
+        "description": "Returns all active alert rules configured for a project or global workspace.",
+        "responses": {
+          "200": { "description": "Rules retrieved" }
+        }
+      },
+      "post": {
+        "summary": "Create SLA Alert Rule",
+        "description": "Registers an anomaly rule with threshold, condition, duration window, and notification channels.",
+        "responses": {
+          "201": { "description": "Rule created" },
+          "400": { "description": "Invalid rule parameters" }
+        }
+      },
+      "patch": {
+        "summary": "Toggle Alert Rule Status",
+        "description": "Enables or disables an existing alert rule.",
+        "responses": {
+          "200": { "description": "Rule status updated" },
+          "400": { "description": "Missing rule ID" }
+        }
+      },
+      "delete": {
+        "summary": "Delete Alert Rule",
+        "description": "Removes an alert rule from evaluation.",
+        "responses": {
+          "200": { "description": "Rule deleted" },
+          "400": { "description": "Missing rule ID" }
+        }
+      }
+    },
+    "/api/v1/alerts/test-webhook": {
+      "post": {
+        "summary": "Test Webhook Channel Dispatcher",
+        "description": "Dispatches a formatted rich payload to Slack, Discord, or generic webhook receivers.",
+        "responses": {
+          "200": { "description": "Webhook dispatched successfully" },
+          "400": { "description": "Webhook delivery failed or invalid URL" }
+        }
+      }
+    },
+    "/api/v1/alerts/evaluate": {
+      "post": {
+        "summary": "Headless Alert Daemon Evaluation",
+        "description": "Evaluates active alert rules against live SQLite telemetry metrics with 15-minute anti-flap suppression.",
+        "responses": {
+          "200": { "description": "Alert evaluation executed" }
+        }
+      }
+    },
+    "/api/v1/probes": {
+      "get": {
+        "summary": "List Synthetic Uptime Probes",
+        "description": "Returns all configured probes, target URLs, latency curves, and health status.",
+        "responses": {
+          "200": { "description": "Probes retrieved" }
+        }
+      },
+      "post": {
+        "summary": "Register Synthetic Probe",
+        "description": "Configures a new probe target URL and execution interval.",
+        "responses": {
+          "201": { "description": "Probe registered" },
+          "400": { "description": "Missing URL or name" }
+        }
+      },
+      "delete": {
+        "summary": "Delete Synthetic Probe",
+        "description": "Removes a probe target.",
+        "responses": {
+          "200": { "description": "Probe removed" },
+          "400": { "description": "Missing probe ID" }
+        }
+      }
+    },
+    "/api/v1/probes/check": {
+      "post": {
+        "summary": "Execute Ad-Hoc Probe Check",
+        "description": "Performs immediate HTTP GET health probe against target URL measuring roundtrip latency.",
+        "responses": {
+          "200": { "description": "Probe check executed (up or down)" },
+          "400": { "description": "Invalid URL" }
+        }
+      }
+    },
+    "/api/v1/incidents": {
+      "get": {
+        "summary": "List Telemetry Incidents",
+        "description": "Returns incident timeline, severity levels, affected services, and assigned SRE responders.",
+        "responses": {
+          "200": { "description": "Incidents retrieved" }
+        }
+      },
+      "patch": {
+        "summary": "Mutate Incident Status",
+        "description": "Transitions incident state to investigating, identified, monitoring, or resolved.",
+        "responses": {
+          "200": { "description": "Incident updated" },
+          "400": { "description": "Missing ID or status" }
+        }
+      }
+    },
+    "/api/v1/errors": {
+      "get": {
+        "summary": "List Grouped Error Fingerprints",
+        "description": "Returns aggregated stack traces, occurrence counts, and unresolved issue status.",
+        "responses": {
+          "200": { "description": "Errors retrieved" }
+        }
+      },
+      "patch": {
+        "summary": "Mutate Error Group Status",
+        "description": "Updates error group state to unresolved, resolved, or ignored.",
+        "responses": {
+          "200": { "description": "Error group status mutated" },
+          "400": { "description": "Missing error ID" }
+        }
+      }
+    },
+    "/api/v1/settings/retention": {
+      "get": {
+        "summary": "Get Telemetry Retention Policies",
+        "description": "Returns retention days for logs, traces, errors, and vitals tables.",
+        "responses": {
+          "200": { "description": "Retention policies retrieved" }
+        }
+      },
+      "post": {
+        "summary": "Update Telemetry Retention Policies",
+        "description": "Updates retention threshold days per telemetry category.",
+        "responses": {
+          "200": { "description": "Policies updated" }
+        }
+      }
+    },
+    "/api/v1/admin/prune": {
+      "post": {
+        "summary": "Administrative Telemetry Prune",
+        "description": "Executes immediate SQLite cleanup of records older than configured retention limits.",
+        "responses": {
+          "200": { "description": "Prune executed successfully" },
+          "400": { "description": "Confirmation required" }
+        }
+      }
+    },
+    "/api/v1/audit": {
+      "get": {
+        "summary": "Retrieve Administrative Audit Trail",
+        "description": "Returns immutable audit logs tracking role modifications, project pruning, and policy changes.",
+        "responses": {
+          "200": { "description": "Audit trail retrieved" }
+        }
+      }
+    },
+    "/api/v1/telemetry/stream": {
+      "get": {
+        "summary": "Live Multi-Entity Telemetry Feed",
+        "description": "Consolidated stream for dashboard hydration including logs, vitals, spans, incidents, and probes.",
+        "responses": {
+          "200": { "description": "Telemetry stream snapshot" }
+        }
+      }
+    },
+    "/api/v1/ai/triage": {
+      "post": {
+        "summary": "TypeSafe System One Incident Triage",
+        "description": "Evaluates telemetry degradation signals into typed judgments (category, severity, actionability).",
+        "responses": {
+          "200": { "description": "Triage evaluation completed" },
+          "400": { "description": "Malformed telemetry payload" }
+        }
+      }
+    },
+    "/api/v1/schema": {
+      "get": {
+        "summary": "OpenAPI Specification Schema",
+        "description": "Returns OpenAPI 3.1.0 document detailing all control plane endpoints and parameters.",
+        "responses": {
+          "200": { "description": "OpenAPI 3.1 schema specification" }
         }
       }
     },
@@ -39,94 +271,41 @@
         }
       }
     },
-    "/api/v1/ai/triage": {
-      "post": {
-        "summary": "TypeSafe System One Incident Triage",
-        "description": "Evaluates telemetry degradation signals into typed judgments (category, severity, actionability).",
-        "responses": {
-          "200": { "description": "Triage evaluation completed" }
-        }
-      }
-    },
-    "/api/v1/alerts/evaluate": {
-      "post": {
-        "summary": "Headless Alert Daemon Evaluation",
-        "description": "Evaluates active alert rules against live SQLite telemetry metrics with 15-minute anti-flap suppression.",
-        "responses": {
-          "200": { "description": "Alert evaluation executed" }
-        }
-      }
-    },
-    "/api/v1/probes": {
-      "get": {
-        "summary": "List Synthetic Probes",
-        "responses": { "200": { "description": "Array of registered edge probes" } }
-      },
-      "post": {
-        "summary": "Register Synthetic Edge Probe",
-        "responses": { "200": { "description": "Probe registered" } }
-      },
-      "delete": {
-        "summary": "Delete Synthetic Edge Probe",
-        "responses": { "200": { "description": "Probe deleted" } }
-      }
-    },
-    "/api/v1/audit": {
-      "get": {
-        "summary": "Retrieve Administrative Audit Trail",
-        "responses": { "200": { "description": "Array of immutable audit entries" } }
-      }
-    },
-    "/api/v1/telemetry/stream": {
-      "get": {
-        "summary": "Unified Live Telemetry Stream",
-        "description": "Returns bounded real-time telemetry snapshot (logs, errors, vitals, traces, probes, incidents).",
-        "parameters": [
-          { "name": "limit", "in": "query", "schema": { "type": "integer", "default": 200 } },
-          { "name": "projectId", "in": "query", "schema": { "type": "string" } },
-          { "name": "service", "in": "query", "schema": { "type": "string" } }
-        ],
-        "responses": { "200": { "description": "Telemetry stream payload" } }
-      }
-    },
     "/api/v1/ingest/events": {
       "post": {
-        "summary": "Single Event Ingestion",
-        "description": "Ingests structured log events with automatic PII scrubbing and rate limiting.",
+        "summary": "Ingest Structured Log Events",
+        "description": "Ingests JSON log events with automatic PII sanitization and level indexing.",
         "security": [{ "ApiKeyAuth": [] }],
-        "responses": {
-          "200": { "description": "Event accepted" },
-          "400": { "description": "Bad request" }
-        }
+        "responses": { "200": { "description": "Event accepted" } }
       }
     },
     "/api/v1/ingest/errors": {
       "post": {
-        "summary": "Runtime Exception Ingestion",
-        "description": "Ingests stack traces with symbolication and automatic incident escalation.",
+        "summary": "Ingest Unhandled Exceptions",
+        "description": "Ingests stack traces, line/col numbers, and maps them to deduplicated error groups.",
         "security": [{ "ApiKeyAuth": [] }],
         "responses": { "200": { "description": "Error recorded" } }
       }
     },
     "/api/v1/ingest/spans": {
       "post": {
-        "summary": "Distributed Trace Span Ingestion",
-        "description": "Accepts distributed trace spans with W3C Traceparent linkage.",
+        "summary": "Ingest Distributed Tracing Span",
+        "description": "Ingests parent-child trace spans with execution duration and service boundaries.",
         "security": [{ "ApiKeyAuth": [] }],
-        "responses": { "200": { "description": "Span registered" } }
+        "responses": { "200": { "description": "Span accepted" } }
       }
     },
     "/api/v1/ingest/vitals": {
       "post": {
-        "summary": "Google Core Web Vitals (RUM) Ingestion",
-        "description": "Ingests LCP, INP, CLS, FCP, TTFB measurements from browser agents.",
+        "summary": "Ingest Real User Monitoring (Web Vitals)",
+        "description": "Ingests Core Web Vitals (CLS, LCP, FID, FCP, TTFB) with performance ratings.",
         "security": [{ "ApiKeyAuth": [] }],
         "responses": { "200": { "description": "Vital recorded" } }
       }
     },
     "/api/v1/ingest/heartbeat": {
       "post": {
-        "summary": "Node Fleet Diagnostic Heartbeat",
+        "summary": "Ingest Infrastructure Node Heartbeat",
         "description": "Ingests CPU percentage, memory heap, and event loop lag from Node.js runtimes.",
         "security": [{ "ApiKeyAuth": [] }],
         "responses": { "200": { "description": "Heartbeat updated" } }
