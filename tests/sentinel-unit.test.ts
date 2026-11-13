@@ -1422,4 +1422,596 @@ describe('Sentinel Core Architecture & Unit Test Suite', () => {
     const resBadProbe = await postProbeCheck(reqBadProbe);
     assert.equal(resBadProbe.status, 400);
   });
+
+  test('59. Projects API Route Full CRUD & Error Branch Coverage', async () => {
+    const {
+      GET: getProjects,
+      POST: postProject,
+      PATCH: patchProject,
+      DELETE: deleteProject,
+      OPTIONS: optionsProject,
+    } = await import('../src/app/api/v1/projects/route');
+
+    // 1. GET
+    const reqGet = new NextRequest('http://localhost:3000/api/v1/projects');
+    const resGet = await getProjects(reqGet);
+    assert.equal(resGet.status, 200);
+    const jsonGet = await resGet.json();
+    assert.equal(jsonGet.success, true);
+    assert.ok(Array.isArray(jsonGet.data));
+
+    // 2. POST valid project
+    const testProjId = `proj-test-${Date.now()}`;
+    const reqPost = new NextRequest('http://localhost:3000/api/v1/projects', {
+      method: 'POST',
+      body: JSON.stringify({
+        id: testProjId,
+        name: 'Unit Test Coverage Project',
+        platform: 'node',
+        environment: 'staging',
+      }),
+    });
+    const resPost = await postProject(reqPost);
+    assert.equal(resPost.status, 200);
+    const jsonPost = await resPost.json();
+    assert.equal(jsonPost.success, true);
+    assert.equal(jsonPost.data.id, testProjId);
+
+    // 3. POST missing name
+    const reqPostBad = new NextRequest('http://localhost:3000/api/v1/projects', {
+      method: 'POST',
+      body: JSON.stringify({ platform: 'nextjs' }),
+    });
+    const resPostBad = await postProject(reqPostBad);
+    assert.equal(resPostBad.status, 400);
+
+    // 4. PATCH toggle pause
+    const reqPatch = new NextRequest('http://localhost:3000/api/v1/projects', {
+      method: 'PATCH',
+      body: JSON.stringify({ id: testProjId }),
+    });
+    const resPatch = await patchProject(reqPatch);
+    assert.equal(resPatch.status, 200);
+    const jsonPatch = await resPatch.json();
+    assert.equal(jsonPatch.success, true);
+
+    // 5. PATCH missing id
+    const reqPatchBad = new NextRequest('http://localhost:3000/api/v1/projects', {
+      method: 'PATCH',
+      body: JSON.stringify({}),
+    });
+    const resPatchBad = await patchProject(reqPatchBad);
+    assert.equal(resPatchBad.status, 400);
+
+    // 6. PATCH non-existent id
+    const reqPatchNotFound = new NextRequest('http://localhost:3000/api/v1/projects', {
+      method: 'PATCH',
+      body: JSON.stringify({ id: 'non-existent-proj-id-xyz' }),
+    });
+    const resPatchNotFound = await patchProject(reqPatchNotFound);
+    assert.equal(resPatchNotFound.status, 404);
+
+    // 7. DELETE valid project
+    const reqDel = new NextRequest(`http://localhost:3000/api/v1/projects?id=${testProjId}`, {
+      method: 'DELETE',
+    });
+    const resDel = await deleteProject(reqDel);
+    assert.equal(resDel.status, 200);
+    const jsonDel = await resDel.json();
+    assert.equal(jsonDel.success, true);
+
+    // 8. DELETE missing id
+    const reqDelBad = new NextRequest('http://localhost:3000/api/v1/projects', {
+      method: 'DELETE',
+    });
+    const resDelBad = await deleteProject(reqDelBad);
+    assert.equal(resDelBad.status, 400);
+
+    // 9. OPTIONS preflight
+    const reqOpt = new NextRequest('http://localhost:3000/api/v1/projects', { method: 'OPTIONS' });
+    const resOpt = await optionsProject(reqOpt);
+    assert.equal(resOpt.status, 204);
+  });
+
+  test('60. Alert Rules API Route Full CRUD & Preflight Coverage', async () => {
+    const {
+      GET: getRules,
+      POST: postRule,
+      PATCH: patchRule,
+      DELETE: deleteRule,
+      OPTIONS: optionsRule,
+    } = await import('../src/app/api/v1/alerts/rules/route');
+
+    // 1. GET
+    const reqGet = new NextRequest('http://localhost:3000/api/v1/alerts/rules?projectId=proj-1');
+    const resGet = await getRules(reqGet);
+    assert.equal(resGet.status, 200);
+    const jsonGet = await resGet.json();
+    assert.equal(jsonGet.success, true);
+    assert.ok(Array.isArray(jsonGet.data));
+
+    // 2. POST valid rule
+    const reqPost = new NextRequest('http://localhost:3000/api/v1/alerts/rules', {
+      method: 'POST',
+      body: JSON.stringify({
+        projectId: 'proj-1',
+        name: 'High Latency Unit Alert',
+        metricTarget: 'p95_latency',
+        threshold: '500',
+        condition: 'greater_than',
+        durationWindow: '5m',
+        severity: 'critical',
+      }),
+    });
+    const resPost = await postRule(reqPost);
+    assert.equal(resPost.status, 201);
+    const jsonPost = await resPost.json();
+    assert.equal(jsonPost.success, true);
+    const createdRuleId = jsonPost.data.id;
+
+    // 3. POST missing fields
+    const reqPostBad = new NextRequest('http://localhost:3000/api/v1/alerts/rules', {
+      method: 'POST',
+      body: JSON.stringify({ name: 'Incomplete Rule' }),
+    });
+    const resPostBad = await postRule(reqPostBad);
+    assert.equal(resPostBad.status, 400);
+
+    // 4. PATCH toggle enabled
+    const reqPatch = new NextRequest('http://localhost:3000/api/v1/alerts/rules', {
+      method: 'PATCH',
+      body: JSON.stringify({ id: createdRuleId }),
+    });
+    const resPatch = await patchRule(reqPatch);
+    assert.equal(resPatch.status, 200);
+
+    // 5. PATCH missing id
+    const reqPatchBad = new NextRequest('http://localhost:3000/api/v1/alerts/rules', {
+      method: 'PATCH',
+      body: JSON.stringify({}),
+    });
+    const resPatchBad = await patchRule(reqPatchBad);
+    assert.equal(resPatchBad.status, 400);
+
+    // 6. DELETE valid rule via query
+    const reqDel = new NextRequest(
+      `http://localhost:3000/api/v1/alerts/rules?id=${createdRuleId}`,
+      {
+        method: 'DELETE',
+      }
+    );
+    const resDel = await deleteRule(reqDel);
+    assert.equal(resDel.status, 200);
+
+    // 7. DELETE missing id
+    const reqDelBad = new NextRequest('http://localhost:3000/api/v1/alerts/rules', {
+      method: 'DELETE',
+    });
+    const resDelBad = await deleteRule(reqDelBad);
+    assert.equal(resDelBad.status, 400);
+
+    // 8. OPTIONS
+    const reqOpt = new NextRequest('http://localhost:3000/api/v1/alerts/rules', {
+      method: 'OPTIONS',
+    });
+    const resOpt = await optionsRule(reqOpt);
+    assert.equal(resOpt.status, 204);
+  });
+
+  test('61. Incidents & Team API Routes Full Lifecycle Coverage', async () => {
+    const {
+      GET: getIncidents,
+      PATCH: patchIncident,
+      OPTIONS: optionsIncident,
+    } = await import('../src/app/api/v1/incidents/route');
+    const {
+      GET: getTeam,
+      POST: postTeam,
+      OPTIONS: optionsTeam,
+    } = await import('../src/app/api/v1/team/route');
+
+    // 1. Incidents GET & PATCH
+    const reqIncGet = new NextRequest('http://localhost:3000/api/v1/incidents');
+    const resIncGet = await getIncidents(reqIncGet);
+    assert.equal(resIncGet.status, 200);
+
+    const reqIncPatch = new NextRequest('http://localhost:3000/api/v1/incidents', {
+      method: 'PATCH',
+      body: JSON.stringify({ id: 'inc-1', status: 'acknowledged' }),
+    });
+    const resIncPatch = await patchIncident(reqIncPatch);
+    assert.equal(resIncPatch.status, 200);
+
+    const reqIncPatchBad = new NextRequest('http://localhost:3000/api/v1/incidents', {
+      method: 'PATCH',
+      body: JSON.stringify({ status: 'resolved' }),
+    });
+    const resIncPatchBad = await patchIncident(reqIncPatchBad);
+    assert.equal(resIncPatchBad.status, 400);
+
+    const resIncOpt = await optionsIncident(
+      new NextRequest('http://localhost:3000/api/v1/incidents', { method: 'OPTIONS' })
+    );
+    assert.equal(resIncOpt.status, 204);
+
+    // 2. Team GET, POST, DELETE, OPTIONS
+    const resTeamGet = await getTeam(new NextRequest('http://localhost:3000/api/v1/team'));
+    assert.equal(resTeamGet.status, 200);
+
+    const testMemberEmail = `dev-${Date.now()}@sentinel.dev`;
+    const reqTeamPost = new NextRequest('http://localhost:3000/api/v1/team', {
+      method: 'POST',
+      body: JSON.stringify({
+        name: 'Unit Dev',
+        email: testMemberEmail,
+        role: 'Developer',
+      }),
+    });
+    const resTeamPost = await postTeam(reqTeamPost);
+    assert.equal(resTeamPost.status, 200);
+    const jsonTeamPost = await resTeamPost.json();
+    const createdMemberId = jsonTeamPost.data.id;
+
+    const reqTeamPostBad = new NextRequest('http://localhost:3000/api/v1/team', {
+      method: 'POST',
+      body: JSON.stringify({ name: 'Incomplete Dev' }),
+    });
+    const resTeamPostBad = await postTeam(reqTeamPostBad);
+    assert.equal(resTeamPostBad.status, 400);
+
+    // Clean up created member if needed
+    const resTeamOpt = await optionsTeam(
+      new NextRequest('http://localhost:3000/api/v1/team', { method: 'OPTIONS' })
+    );
+    assert.equal(resTeamOpt.status, 204);
+  });
+
+  test('62. Synthetic Probes API & Probe Check Execution Coverage', async () => {
+    const {
+      GET: getProbes,
+      POST: postProbe,
+      DELETE: deleteProbe,
+      OPTIONS: optionsProbe,
+    } = await import('../src/app/api/v1/probes/route');
+    const { POST: postCheck, OPTIONS: optionsCheck } =
+      await import('../src/app/api/v1/probes/check/route');
+
+    // 1. Probes GET, POST, DELETE, OPTIONS
+    const resGet = await getProbes(new NextRequest('http://localhost:3000/api/v1/probes'));
+    assert.equal(resGet.status, 200);
+
+    const reqPost = new NextRequest('http://localhost:3000/api/v1/probes', {
+      method: 'POST',
+      body: JSON.stringify({
+        name: 'Unit Health Probe',
+        url: 'http://localhost:3000/api/v1/health',
+        intervalSeconds: 60,
+      }),
+    });
+    const resPost = await postProbe(reqPost);
+    assert.equal(resPost.status, 201);
+    const jsonPost = await resPost.json();
+    const createdProbeId = jsonPost.data.id;
+
+    const reqPostBad = new NextRequest('http://localhost:3000/api/v1/probes', {
+      method: 'POST',
+      body: JSON.stringify({ name: 'Missing URL Probe' }),
+    });
+    const resPostBad = await postProbe(reqPostBad);
+    assert.equal(resPostBad.status, 400);
+
+    const reqDel = new NextRequest(`http://localhost:3000/api/v1/probes?id=${createdProbeId}`, {
+      method: 'DELETE',
+    });
+    const resDel = await deleteProbe(reqDel);
+    assert.equal(resDel.status, 200);
+
+    const reqDelBad = new NextRequest('http://localhost:3000/api/v1/probes', {
+      method: 'DELETE',
+    });
+    const resDelBad = await deleteProbe(reqDelBad);
+    assert.equal(resDelBad.status, 400);
+
+    const resOpt = await optionsProbe(
+      new NextRequest('http://localhost:3000/api/v1/probes', { method: 'OPTIONS' })
+    );
+    assert.equal(resOpt.status, 204);
+
+    // 2. Probe Check invalid URL & options
+    const reqCheckBad = new NextRequest('http://localhost:3000/api/v1/probes/check', {
+      method: 'POST',
+      body: JSON.stringify({ url: 'not-a-valid-http-url' }),
+    });
+    const resCheckBad = await postCheck(reqCheckBad);
+    assert.equal(resCheckBad.status, 400);
+
+    const resCheckOpt = await optionsCheck(
+      new NextRequest('http://localhost:3000/api/v1/probes/check', { method: 'OPTIONS' })
+    );
+    assert.equal(resCheckOpt.status, 204);
+  });
+
+  test('63. Batch Ingestion Heterogeneous Telemetry Payloads (Array & Object)', async () => {
+    const { POST: postBatch, OPTIONS: optionsBatch } =
+      await import('../src/app/api/v1/ingest/batch/route');
+    const projKey = 'snt_live_ecom_7f8a9b2c3d4e';
+
+    // 1. Unauthorized request
+    const reqUnauth = new NextRequest('http://localhost:3000/api/v1/ingest/batch', {
+      method: 'POST',
+      headers: { Authorization: 'Bearer invalid_key' },
+      body: JSON.stringify([{ type: 'log', message: 'Test' }]),
+    });
+    const resUnauth = await postBatch(reqUnauth);
+    assert.equal(resUnauth.status, 401);
+
+    // 2. Authorized Array Batch containing heterogeneous items
+    const reqArray = new NextRequest('http://localhost:3000/api/v1/ingest/batch', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${projKey}` },
+      body: JSON.stringify([
+        {
+          type: 'error',
+          message: 'Batch Unhandled Exception',
+          stack: 'Error: stack trace line',
+        },
+        {
+          name: 'CLS',
+          value: 0.04,
+          rating: 'good',
+        },
+        {
+          traceId: 'tr-batch-unit',
+          spanId: 'sp-batch-unit',
+          name: 'GET /api/v1/products',
+          durationMs: 42,
+        },
+        {
+          level: 'INFO',
+          message: 'Standard log entry in batch array',
+        },
+      ]),
+    });
+    const resArray = await postBatch(reqArray);
+    assert.equal(resArray.status, 200);
+    const jsonArray = await resArray.json();
+    assert.equal(jsonArray.status, 'success');
+    assert.equal(jsonArray.ingested, 4);
+
+    // 3. Authorized Object Batch containing segregated arrays
+    const reqObj = new NextRequest('http://localhost:3000/api/v1/ingest/batch', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${projKey}` },
+      body: JSON.stringify({
+        projectId: 'proj-1',
+        logs: [{ level: 'WARN', message: 'Object batch log' }],
+        errors: [{ type: 'TypeError', message: 'Object batch error' }],
+        vitals: [{ name: 'LCP', value: 1200, rating: 'good' }],
+        spans: [{ traceId: 'tr-obj-unit', name: 'POST /checkout', durationMs: 85 }],
+      }),
+    });
+    const resObj = await postBatch(reqObj);
+    assert.equal(resObj.status, 200);
+    const jsonObj = await resObj.json();
+    assert.equal(jsonObj.status, 'success');
+    assert.equal(jsonObj.ingested, 4);
+
+    // 4. OPTIONS preflight
+    const resOpt = await optionsBatch(
+      new NextRequest('http://localhost:3000/api/v1/ingest/batch', { method: 'OPTIONS' })
+    );
+    assert.equal(resOpt.status, 204);
+  });
+
+  test('64. Events, Errors, Spans, Vitals, and Heartbeat Ingestion Endpoints', async () => {
+    const { POST: postEvents, OPTIONS: optEvents } =
+      await import('../src/app/api/v1/ingest/events/route');
+    const { POST: postErrors, OPTIONS: optErrors } =
+      await import('../src/app/api/v1/ingest/errors/route');
+    const { POST: postSpans, OPTIONS: optSpans } =
+      await import('../src/app/api/v1/ingest/spans/route');
+    const { POST: postVitals, OPTIONS: optVitals } =
+      await import('../src/app/api/v1/ingest/vitals/route');
+    const { POST: postHeartbeat, OPTIONS: optHeartbeat } =
+      await import('../src/app/api/v1/ingest/heartbeat/route');
+
+    const projKey = 'snt_live_ecom_7f8a9b2c3d4e';
+
+    // 1. Events POST valid & missing projectId
+    const resEvent = await postEvents(
+      new NextRequest('http://localhost:3000/api/v1/ingest/events', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${projKey}` },
+        body: JSON.stringify({
+          projectId: 'proj-1',
+          service: 'checkout-service',
+          message: 'Order completed successfully',
+          level: 'INFO',
+        }),
+      })
+    );
+    assert.equal(resEvent.status, 200);
+
+    const resEventBad = await postEvents(
+      new NextRequest('http://localhost:3000/api/v1/ingest/events', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${projKey}` },
+        body: JSON.stringify({ message: 'No project' }),
+      })
+    );
+    assert.equal(resEventBad.status, 400);
+
+    // 2. Errors POST valid & missing projectId
+    const resErr = await postErrors(
+      new NextRequest('http://localhost:3000/api/v1/ingest/errors', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${projKey}` },
+        body: JSON.stringify({
+          projectId: 'proj-1',
+          message: 'Unhandled Promise Rejection',
+          type: 'PromiseRejection',
+        }),
+      })
+    );
+    assert.equal(resErr.status, 200);
+
+    const resErrBad = await postErrors(
+      new NextRequest('http://localhost:3000/api/v1/ingest/errors', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${projKey}` },
+        body: JSON.stringify({ type: 'Error' }),
+      })
+    );
+    assert.equal(resErrBad.status, 400);
+
+    // 3. Spans POST valid & missing traceId
+    const resSpan = await postSpans(
+      new NextRequest('http://localhost:3000/api/v1/ingest/spans', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${projKey}` },
+        body: JSON.stringify({
+          projectId: 'proj-1',
+          traceId: 'tr-test-span-cov',
+          name: 'HTTP GET /api/v1/user',
+          durationMs: 35,
+        }),
+      })
+    );
+    assert.equal(resSpan.status, 200);
+
+    // 4. Vitals POST valid
+    const resVital = await postVitals(
+      new NextRequest('http://localhost:3000/api/v1/ingest/vitals', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${projKey}` },
+        body: JSON.stringify({
+          projectId: 'proj-1',
+          name: 'FCP',
+          value: 850,
+          rating: 'good',
+        }),
+      })
+    );
+    assert.equal(resVital.status, 200);
+
+    // 5. Heartbeat POST valid
+    const resHeartbeat = await postHeartbeat(
+      new NextRequest('http://localhost:3000/api/v1/ingest/heartbeat', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${projKey}` },
+        body: JSON.stringify({
+          projectId: 'proj-1',
+          nodeId: 'worker-node-1',
+          hostname: 'srv-prod-us-east-1',
+          cpuPercent: 24,
+          memoryPercent: 61,
+        }),
+      })
+    );
+    assert.equal(resHeartbeat.status, 200);
+
+    // 6. Preflight checks
+    const optResList = await Promise.all([
+      optEvents(
+        new NextRequest('http://localhost:3000/api/v1/ingest/events', { method: 'OPTIONS' })
+      ),
+      optErrors(
+        new NextRequest('http://localhost:3000/api/v1/ingest/errors', { method: 'OPTIONS' })
+      ),
+      optSpans(new NextRequest('http://localhost:3000/api/v1/ingest/spans', { method: 'OPTIONS' })),
+      optVitals(
+        new NextRequest('http://localhost:3000/api/v1/ingest/vitals', { method: 'OPTIONS' })
+      ),
+      optHeartbeat(
+        new NextRequest('http://localhost:3000/api/v1/ingest/heartbeat', { method: 'OPTIONS' })
+      ),
+    ]);
+    for (const opt of optResList) {
+      assert.equal(opt.status, 204);
+    }
+  });
+
+  test('65. Audit, Schema, AI Triage, and Retention Settings Route Coverage', async () => {
+    const { GET: getAudit, OPTIONS: optAudit } = await import('../src/app/api/v1/audit/route');
+    const { GET: getSchema, OPTIONS: optSchema } = await import('../src/app/api/v1/schema/route');
+    const { POST: postTriage, OPTIONS: optTriage } =
+      await import('../src/app/api/v1/ai/triage/route');
+    const {
+      GET: getRetention,
+      POST: postRetention,
+      OPTIONS: optRetention,
+    } = await import('../src/app/api/v1/settings/retention/route');
+
+    // 1. Audit GET & OPTIONS
+    const resAudit = await getAudit(new NextRequest('http://localhost:3000/api/v1/audit?limit=25'));
+    assert.equal(resAudit.status, 200);
+    const jsonAudit = await resAudit.json();
+    assert.equal(jsonAudit.success, true);
+    assert.ok(Array.isArray(jsonAudit.data));
+
+    const resAuditOpt = await optAudit(
+      new NextRequest('http://localhost:3000/api/v1/audit', { method: 'OPTIONS' })
+    );
+    assert.equal(resAuditOpt.status, 204);
+
+    // 2. Schema GET & OPTIONS
+    const resSchema = await getSchema(new NextRequest('http://localhost:3000/api/v1/schema'));
+    assert.equal(resSchema.status, 200);
+    const jsonSchema = await resSchema.json();
+    assert.equal(jsonSchema.openapi, '3.1.0');
+
+    const resSchemaOpt = await optSchema(
+      new NextRequest('http://localhost:3000/api/v1/schema', { method: 'OPTIONS' })
+    );
+    assert.equal(resSchemaOpt.status, 204);
+
+    // 3. AI Triage POST & OPTIONS
+    const resTriage = await postTriage(
+      new NextRequest('http://localhost:3000/api/v1/ai/triage', {
+        method: 'POST',
+        body: JSON.stringify({
+          query: 'Database connection pool saturation and checkout 504 errors',
+          p95Latency: 480,
+          openErrorsCount: 15,
+          unhealthyNodesCount: 2,
+          activeIncidentsCount: 1,
+        }),
+      })
+    );
+    assert.equal(resTriage.status, 200);
+    const jsonTriage = await resTriage.json();
+    assert.equal(jsonTriage.success, true);
+    assert.ok(jsonTriage.category);
+    assert.ok(jsonTriage.severity);
+
+    const resTriageOpt = await optTriage(
+      new NextRequest('http://localhost:3000/api/v1/ai/triage', { method: 'OPTIONS' })
+    );
+    assert.equal(resTriageOpt.status, 204);
+
+    // 4. Retention GET, POST & OPTIONS
+    const resRetGet = await getRetention(
+      new NextRequest('http://localhost:3000/api/v1/settings/retention')
+    );
+    assert.equal(resRetGet.status, 200);
+
+    const resRetPost = await postRetention(
+      new NextRequest('http://localhost:3000/api/v1/settings/retention', {
+        method: 'POST',
+        body: JSON.stringify({
+          retentionLogs: 30,
+          retentionTraces: 14,
+          retentionMetrics: 90,
+        }),
+      })
+    );
+    assert.equal(resRetPost.status, 200);
+    const jsonRetPost = await resRetPost.json();
+    assert.equal(jsonRetPost.success, true);
+
+    const resRetOpt = await optRetention(
+      new NextRequest('http://localhost:3000/api/v1/settings/retention', { method: 'OPTIONS' })
+    );
+    assert.equal(resRetOpt.status, 204);
+  });
 });
