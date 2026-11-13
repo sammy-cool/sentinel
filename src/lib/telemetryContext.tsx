@@ -132,6 +132,17 @@ interface TelemetryContextType {
 
 const TelemetryContext = createContext<TelemetryContextType | undefined>(undefined);
 
+function applyStreamSyncData(
+  data: Record<string, any> = {},
+  setters: Record<string, (val: any) => void>
+) {
+  for (const [key, setter] of Object.entries(setters)) {
+    if (Array.isArray(data[key])) {
+      setter(data[key]);
+    }
+  }
+}
+
 export function TelemetryProvider({ children }: { children: ReactNode }) {
   const [activeTab, setActiveTab] = useState<ActiveTab>('overview');
   const [selectedProjectId, setSelectedProjectId] = useState<string>('all');
@@ -602,38 +613,20 @@ export function TelemetryProvider({ children }: { children: ReactNode }) {
         const res = await fetch(`/api/v1/telemetry/stream?limit=100${projParam}`);
         if (res.ok) {
           const json = await res.json();
-          if (Array.isArray(json.data?.logs)) {
-            setLogs(json.data.logs);
-          }
-          if (Array.isArray(json.data?.errors)) {
-            setErrors(json.data.errors);
-          }
-          if (Array.isArray(json.data?.servers)) {
-            setServers(json.data.servers);
-          }
-          if (Array.isArray(json.data?.vitals)) {
-            setWebVitals(json.data.vitals);
-          }
-          if (Array.isArray(json.data?.traces)) {
-            setTraces(json.data.traces);
-          }
-          if (Array.isArray(json.data?.projects)) {
-            setProjects(json.data.projects);
-          }
-          if (Array.isArray(json.data?.incidents)) {
-            setIncidents(json.data.incidents);
-          }
-          if (Array.isArray(json.data?.alertRules)) {
-            setAlertRules(json.data.alertRules);
-          }
-          if (Array.isArray(json.data?.team)) {
-            setTeam(json.data.team);
-          }
-          if (Array.isArray(json.data?.probes)) {
-            setProbes(json.data.probes);
-          }
-          if (Array.isArray(json.data?.auditLogs)) {
-            setAuditLogs(json.data.auditLogs);
+          if (json.data) {
+            applyStreamSyncData(json.data, {
+              logs: setLogs,
+              errors: setErrors,
+              servers: setServers,
+              vitals: setWebVitals,
+              traces: setTraces,
+              projects: setProjects,
+              incidents: setIncidents,
+              alertRules: setAlertRules,
+              team: setTeam,
+              probes: setProbes,
+              auditLogs: setAuditLogs,
+            });
           }
         }
       } catch (e) {

@@ -15,6 +15,61 @@ import {
 } from '@/types';
 import { RATE_LIMIT_DEFAULTS } from '@/constants';
 
+/**
+ * Classify a Web Vital metric value into a performance tier per Google Core Web Vitals thresholds.
+ * @see https://web.dev/articles/vitals
+ */
+function classifyVitalStatus(name: string, value: number): 'good' | 'needs-improvement' | 'poor' {
+  if (name === 'LCP') {
+    if (value <= 2.5) return 'good';
+    return value <= 4.0 ? 'needs-improvement' : 'poor';
+  }
+  if (name === 'INP') {
+    if (value <= 200) return 'good';
+    return value <= 500 ? 'needs-improvement' : 'poor';
+  }
+  return value <= 0.1 ? 'good' : 'poor';
+}
+
+/**
+ * Parse a raw SQLite span row into a structured TraceSpan node.
+ */
+function parseSpanRow(s: any): TraceSpan {
+  let tags: Record<string, string> = {};
+  try {
+    tags = JSON.parse(s.tags_json || '{}');
+  } catch (_) {}
+
+  return {
+    id: s.id,
+    name: s.name,
+    service: s.service,
+    durationMs: s.duration_ms,
+    startOffsetMs: s.start_offset_ms,
+    status: s.status as 'ok' | 'error',
+    tags,
+    children: [],
+  };
+}
+
+/**
+ * Build a tree of TraceSpan nodes from flat span rows, linking children to parents.
+ */
+function buildSpanTree(spans: any[], spanMap: Map<string, TraceSpan>): TraceSpan {
+  let rootSpan: TraceSpan | null = null;
+  for (const s of spans) {
+    const spanObj = spanMap.get(s.id)!;
+    if (s.parent_id && spanMap.has(s.parent_id)) {
+      spanMap.get(s.parent_id)!.children!.push(spanObj);
+    } else if (!rootSpan) {
+      rootSpan = spanObj;
+    } else {
+      rootSpan.children!.push(spanObj);
+    }
+  }
+  return rootSpan || Array.from(spanMap.values())[0];
+}
+
 class TelemetryStore {
   private static instance: TelemetryStore;
   private rateLimitWindows: Map<string, { count: number; resetAt: number }> = new Map();
@@ -390,36 +445,10 @@ class TelemetryStore {
 
       const spanMap = new Map<string, TraceSpan>();
       for (const s of spans) {
-        let tags: Record<string, string> = {};
-        try {
-          tags = JSON.parse(s.tags_json || '{}');
-        } catch (_) {}
-
-        spanMap.set(s.id, {
-          id: s.id,
-          name: s.name,
-          service: s.service,
-          durationMs: s.duration_ms,
-          startOffsetMs: s.start_offset_ms,
-          status: s.status as 'ok' | 'error',
-          tags,
-          children: [],
-        });
+        spanMap.set(s.id, parseSpanRow(s));
       }
 
-      let rootSpan: TraceSpan | null = null;
-      for (const s of spans) {
-        const spanObj = spanMap.get(s.id)!;
-        if (s.parent_id && spanMap.has(s.parent_id)) {
-          spanMap.get(s.parent_id)!.children!.push(spanObj);
-        } else if (!rootSpan) {
-          rootSpan = spanObj;
-        } else {
-          rootSpan.children!.push(spanObj);
-        }
-      }
-
-      if (!rootSpan) rootSpan = Array.from(spanMap.values())[0];
+      const rootSpan = buildSpanTree(spans, spanMap);
 
       const totalDuration = spans.reduce(
         (max, s) => Math.max(max, s.start_offset_ms + s.duration_ms),
@@ -847,22 +876,7 @@ class TelemetryStore {
   // Record / Update Web Vital
   public recordVital(projectId: string, name: string, value: number, service: string) {
     if (this.isProjectPaused(projectId)) return;
-    const status =
-      name === 'LCP'
-        ? value <= 2.5
-          ? 'good'
-          : value <= 4.0
-            ? 'needs-improvement'
-            : 'poor'
-        : name === 'INP'
-          ? value <= 200
-            ? 'good'
-            : value <= 500
-              ? 'needs-improvement'
-              : 'poor'
-          : value <= 0.1
-            ? 'good'
-            : 'poor';
+    const status = classifyVitalStatus(name, value);
 
     const id = `vit-${Date.now()}`;
     db.prepare(
@@ -935,22 +949,7 @@ class TelemetryStore {
           const match = rows.find((r) => r.name === item.name);
           if (match && match.avg_val !== null) {
             const val = parseFloat(match.avg_val.toFixed(item.name === 'CLS' ? 3 : 2));
-            const status: 'good' | 'needs-improvement' | 'poor' =
-              item.name === 'LCP'
-                ? val <= 2.5
-                  ? 'good'
-                  : val <= 4.0
-                    ? 'needs-improvement'
-                    : 'poor'
-                : item.name === 'INP'
-                  ? val <= 200
-                    ? 'good'
-                    : val <= 500
-                      ? 'needs-improvement'
-                      : 'poor'
-                  : val <= 0.1
-                    ? 'good'
-                    : 'poor';
+            const status = classifyVitalStatus(item.name, val);
             return { ...item, value: val, status };
           }
           return item;

@@ -26,6 +26,52 @@ function parseOtlpAttributes(attrs: any[] = []): Record<string, string> {
   return result;
 }
 
+function calculateSpanDuration(startTime?: string, endTime?: string): number {
+  const startNano = BigInt(startTime || '0');
+  const endNano = BigInt(endTime || '0');
+  return endNano > startNano ? Number((endNano - startNano) / BigInt(1000000)) : 10;
+}
+
+function isSpanError(status?: any, spanAttrs: Record<string, string> = {}): boolean {
+  if (status?.code === 2 || status?.code === 'STATUS_CODE_ERROR') return true;
+  const httpStatus = parseInt(spanAttrs['http.status_code'] || '200', 10);
+  return httpStatus >= 500;
+}
+
+function processResourceSpans(resourceSpans: any[], fallbackProjectId: string): number {
+  let count = 0;
+  for (const rs of resourceSpans) {
+    const resourceAttrs = parseOtlpAttributes(rs.resource?.attributes);
+    const serviceName = resourceAttrs['service.name'] || 'otlp-service';
+
+    for (const ss of rs.scopeSpans || []) {
+      for (const span of ss.spans || []) {
+        const spanAttrs = parseOtlpAttributes(span.attributes);
+        const durationMs = calculateSpanDuration(span.startTimeUnixNano, span.endTimeUnixNano);
+        const error = isSpanError(span.status, spanAttrs);
+
+        serverStore.ingestSpan(
+          {
+            projectId: spanAttrs['sentinel.project_id'] || fallbackProjectId,
+            traceId: span.traceId || `tr_${Math.random().toString(36).substring(2, 12)}`,
+            parentId: span.parentSpanId || null,
+            id: span.spanId || `sp_${Math.random().toString(36).substring(2, 10)}`,
+            name: span.name || 'OTLP Span',
+            service: serviceName,
+            durationMs: Math.max(1, durationMs),
+            startOffsetMs: 0,
+            status: error ? 'error' : 'ok',
+            tags: { ...resourceAttrs, ...spanAttrs },
+          },
+          fallbackProjectId
+        );
+        count++;
+      }
+    }
+  }
+  return count;
+}
+
 export async function POST(request: NextRequest) {
   const cors = getCorsHeaders(request);
   try {
@@ -66,45 +112,8 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    let totalIngested = 0;
     const resourceSpans = body.resourceSpans || [];
-
-    for (const rs of resourceSpans) {
-      const resourceAttrs = parseOtlpAttributes(rs.resource?.attributes);
-      const serviceName = resourceAttrs['service.name'] || 'otlp-service';
-
-      for (const ss of rs.scopeSpans || []) {
-        for (const span of ss.spans || []) {
-          const spanAttrs = parseOtlpAttributes(span.attributes);
-          const startNano = BigInt(span.startTimeUnixNano || '0');
-          const endNano = BigInt(span.endTimeUnixNano || '0');
-          const durationMs =
-            endNano > startNano ? Number((endNano - startNano) / BigInt(1000000)) : 10;
-
-          const isError =
-            span.status?.code === 2 ||
-            span.status?.code === 'STATUS_CODE_ERROR' ||
-            parseInt(spanAttrs['http.status_code'] || '200', 10) >= 500;
-
-          serverStore.ingestSpan(
-            {
-              projectId: spanAttrs['sentinel.project_id'] || finalProjectId,
-              traceId: span.traceId || `tr_${Math.random().toString(36).substring(2, 12)}`,
-              parentId: span.parentSpanId || null,
-              id: span.spanId || `sp_${Math.random().toString(36).substring(2, 10)}`,
-              name: span.name || 'OTLP Span',
-              service: serviceName,
-              durationMs: Math.max(1, durationMs),
-              startOffsetMs: 0,
-              status: isError ? 'error' : 'ok',
-              tags: { ...resourceAttrs, ...spanAttrs },
-            },
-            finalProjectId
-          );
-          totalIngested++;
-        }
-      }
-    }
+    const totalIngested = processResourceSpans(resourceSpans, finalProjectId);
 
     return NextResponse.json(
       {

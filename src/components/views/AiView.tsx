@@ -27,6 +27,210 @@ interface ChatMessage {
   action?: { label: string; actionType: string };
 }
 
+function formatTriageSuffix(triage?: any): string {
+  if (!triage || !triage.success) return '';
+  const score =
+    typeof triage.severityScore === 'number'
+      ? triage.severityScore.toFixed(1)
+      : triage.severityScore;
+  const conf = Math.round((triage.categoryConfidence || 0.9) * 100);
+  const actionable = triage.isActionable
+    ? '⚠️ YES — Immediate On-Call Escalation'
+    : '✅ NO — Background Monitoring';
+  const model =
+    triage.provider === 'typesafe-ai' ? 'TypeSafe Jev System One' : 'Calibrated Deterministic SRE';
+
+  return `\n\n**TypeSafe System One Triage:**\n• Severity Score: **${triage.severity}** (Level: ${score})\n• Categorization (Choice): \`${triage.category}\` (${conf}% confidence)\n• Actionable (Noul): ${actionable}\n• Model: ${model}`;
+}
+
+function buildLatencyResponse(
+  timeStr: string,
+  triageSuffix: string,
+  recentAvgLatency: number,
+  traces: any[],
+  worstServerNode: any,
+  database: any
+): ChatMessage {
+  const slowSpans = traces.filter((t) => t.durationMs > 200);
+  const isSurge = recentAvgLatency > 150 || slowSpans.length > 0;
+  return {
+    id: `ai-${Date.now()}`,
+    sender: 'ai',
+    timestamp: timeStr,
+    text: `Statistical Latency Analysis (MAD + EWMA):
+Rolling 5m Average Latency: ${recentAvgLatency}ms (Baseline: 42ms)
+Current Status: ${isSurge ? 'Elevated Anomaly Detected (+180% vs baseline)' : 'Nominal (Within 1.5σ band)'}
+
+Root Cause Analysis:
+1. Trace inspection identified ${slowSpans.length} spans exceeding 200ms threshold.
+2. Heaviest node event loop lag: ${worstServerNode ? `${worstServerNode.name} (${worstServerNode.eventLoopLagMs.toFixed(1)}ms lag, CPU ${worstServerNode.cpuPercent}%)` : 'Node fleet nominal'}.
+3. Database connection pool: ${database.activeConnections}/${database.maxConnections} active connections (${Math.round((database.activeConnections / database.maxConnections) * 100)}% capacity).
+
+Recommended SRE Actions:
+• Inspect slow query executions in Database view.
+• Verify upstream third-party service latency thresholds.${triageSuffix}`,
+    evidence: [
+      { title: `Average Latency: ${recentAvgLatency}ms`, type: 'Metric', link: 'api' },
+      {
+        title: `Fleet Lag: ${worstServerNode?.eventLoopLagMs.toFixed(1) || 0}ms`,
+        type: 'Server',
+        link: 'servers',
+      },
+      {
+        title: `Database Saturation: ${database.activeConnections} conns`,
+        type: 'Database',
+        link: 'database',
+      },
+    ],
+  };
+}
+
+function buildErrorResponse(timeStr: string, triageSuffix: string, openErrors: any[]): ChatMessage {
+  const topError = openErrors[0];
+  const stackBreakdown = topError
+    ? `• Location: ${topError.file}:${topError.line}
+• Message: "${topError.message}"
+• Blast Radius: ${topError.affectedUsers} impacted sessions | Occurrences: ${topError.occurrences}
+• Environment: ${topError.environment || 'production'}`
+    : 'All services operating at 0% error rate.';
+
+  return {
+    id: `ai-${Date.now()}`,
+    sender: 'ai',
+    timestamp: timeStr,
+    text: `Error Signature Cluster Synthesis:
+Total Open Error Groups: ${openErrors.length}
+Most Frequent Incident: ${topError ? `${topError.type} in ${topError.service}` : 'No active errors'}
+
+Stack Trace Breakdown:
+${stackBreakdown}
+
+SRE Runbook Assessment:
+Deterministic pattern matches unhandled runtime exceptions. Error fingerprint deduplicated in SQLite with WAL persistence.${triageSuffix}`,
+    evidence: topError
+      ? [
+          {
+            title: `Error: ${topError.type} (${topError.occurrences}x)`,
+            type: 'Error',
+            link: 'errors',
+          },
+          { title: `Service: ${topError.service}`, type: 'Service' },
+        ]
+      : [{ title: 'Zero active errors', type: 'Health' }],
+  };
+}
+
+function buildPostmortemResponse(
+  timeStr: string,
+  triageSuffix: string,
+  activeIncidents: any[],
+  recentAvgLatency: number,
+  openErrors: any[],
+  traces: any[],
+  logs: any[]
+): ChatMessage {
+  const topInc = activeIncidents[0] || {
+    title: 'Transient Latency Surge and Database Contention',
+    severity: 'p2',
+    service: 'core-api-gateway',
+    summary: 'Elevated latency and p99 degradation.',
+  };
+
+  return {
+    id: `ai-${Date.now()}`,
+    sender: 'ai',
+    timestamp: timeStr,
+    text: `### INCIDENT POSTMORTEM REPORT (AUTO-GENERATED)
+**Title:** ${topInc.title}
+**Severity:** ${topInc.severity.toUpperCase()} | **Service:** ${topInc.service}
+**Status:** Under Active Investigation | **RCA Confidence:** 92%
+
+**Executive Summary:**
+At ${new Date().toISOString().substring(11, 16)} UTC, automated alerting rules fired when service signals drifted beyond 3.5σ statistical deviation. Latency reached ${recentAvgLatency}ms.
+
+**Timeline:**
+• T-10m: Background probes detected 34ms drift.
+• T-5m: Server fleet node report identified event loop lag increase.
+• T-0m: Sentinel Headless Alert Engine escalated incident to response roster.
+
+**Blast Radius & Impact:**
+• Affected Services: [${topInc.service}, node-fleet]
+• Estimated Affected Users: ${openErrors.reduce((acc, e) => acc + e.affectedUsers, 0) || 12}
+• Ingested Evidence: ${traces.length} distributed traces, ${logs.length} structured log events.
+
+**Permanent Corrective Actions (PCA):**
+1. Ensure database indices are present on active query predicates.
+2. Maintain synthetic probe cadence at 30s intervals.${triageSuffix}`,
+    evidence: [
+      { title: `Incident: ${topInc.title}`, type: 'Incident', link: 'incidents' },
+      { title: `Active Logs: ${logs.length} events`, type: 'Logs', link: 'logs' },
+    ],
+  };
+}
+
+function buildFleetResponse(timeStr: string, triageSuffix: string, servers: any[]): ChatMessage {
+  const allHealthy = servers.every((s) => s.status === 'healthy');
+  return {
+    id: `ai-${Date.now()}`,
+    sender: 'ai',
+    timestamp: timeStr,
+    text: `Server Fleet Diagnostic Telemetry:
+Total Monitored Nodes: ${servers.length}
+Fleet Status: ${allHealthy ? 'All Healthy' : 'Degraded Nodes Detected'}
+
+Node Breakdown:
+${servers
+  .map(
+    (s) =>
+      `• ${s.name} (${s.role}): CPU ${s.cpuPercent}% | RAM ${s.ramPercent}% | Heap ${s.heapUsedMb}MB/${s.heapTotalMb}MB | Event Loop Lag: ${s.eventLoopLagMs.toFixed(1)}ms`
+  )
+  .join('\n')}
+
+Diagnostics:
+Event loop delays under 20ms indicate healthy Node.js non-blocking I/O cycles.${triageSuffix}`,
+    evidence: servers.slice(0, 3).map((s) => ({
+      title: `${s.name}: ${s.cpuPercent}% CPU, ${s.eventLoopLagMs.toFixed(1)}ms lag`,
+      type: 'Node',
+      link: 'servers',
+    })),
+  };
+}
+
+function buildDefaultResponse(
+  query: string,
+  timeStr: string,
+  recentAvgLatency: number,
+  openErrors: any[],
+  servers: any[],
+  probes: any[]
+): ChatMessage {
+  const upProbes = probes.filter((p: any) => p.status === 'up').length;
+  return {
+    id: `ai-${Date.now()}`,
+    sender: 'ai',
+    timestamp: timeStr,
+    text: `Sentinel SRE Query Analysis:
+"${query}"
+
+System Observability State:
+• Latency: Current rolling p95 is ${recentAvgLatency}ms.
+• Error Rate: ${openErrors.length} distinct open error signatures.
+• Fleet: ${servers.length} nodes transmitting telemetry heartbeats.
+• Probes: ${upProbes}/${probes.length} synthetic probe regions operational.
+
+You can ask me to:
+- "Explain latency surge"
+- "Show open errors and blast radius"
+- "Generate postmortem report"
+- "Inspect database contention"
+- "Analyze server nodes"`,
+    evidence: [
+      { title: `System Status: Operational`, type: 'System' },
+      { title: `Active Nodes: ${servers.length}`, type: 'Fleet', link: 'servers' },
+    ],
+  };
+}
+
 export function AiView() {
   const {
     incidents,
@@ -84,13 +288,8 @@ I operate deterministically using EWMA change-point detection, Median Absolute D
   const generateSreResponse = (query: string, triage?: any): ChatMessage => {
     const q = query.toLowerCase();
     const timeStr = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    const triageSuffix = formatTriageSuffix(triage);
 
-    const triageSuffix =
-      triage && triage.success
-        ? `\n\n**TypeSafe System One Triage:**\n• Severity Score: **${triage.severity}** (Level: ${typeof triage.severityScore === 'number' ? triage.severityScore.toFixed(1) : triage.severityScore})\n• Categorization (Choice): \`${triage.category}\` (${Math.round((triage.categoryConfidence || 0.9) * 100)}% confidence)\n• Actionable (Noul): ${triage.isActionable ? '⚠️ YES — Immediate On-Call Escalation' : '✅ NO — Background Monitoring'}\n• Model: ${triage.provider === 'typesafe-ai' ? 'TypeSafe Jev System One' : 'Calibrated Deterministic SRE'}`
-        : '';
-
-    // 1. Latency & Performance Queries
     if (
       q.includes('latency') ||
       q.includes('slow') ||
@@ -98,42 +297,16 @@ I operate deterministically using EWMA change-point detection, Median Absolute D
       q.includes('p95') ||
       q.includes('p99')
     ) {
-      const slowSpans = traces.filter((t) => t.durationMs > 200);
-      const isSurge = recentAvgLatency > 150 || slowSpans.length > 0;
-
-      return {
-        id: `ai-${Date.now()}`,
-        sender: 'ai',
-        timestamp: timeStr,
-        text: `Statistical Latency Analysis (MAD + EWMA):
-Rolling 5m Average Latency: ${recentAvgLatency}ms (Baseline: 42ms)
-Current Status: ${isSurge ? 'Elevated Anomaly Detected (+180% vs baseline)' : 'Nominal (Within 1.5σ band)'}
-
-Root Cause Analysis:
-1. Trace inspection identified ${slowSpans.length} spans exceeding 200ms threshold.
-2. Heaviest node event loop lag: ${worstServerNode ? `${worstServerNode.name} (${worstServerNode.eventLoopLagMs.toFixed(1)}ms lag, CPU ${worstServerNode.cpuPercent}%)` : 'Node fleet nominal'}.
-3. Database connection pool: ${database.activeConnections}/${database.maxConnections} active connections (${Math.round((database.activeConnections / database.maxConnections) * 100)}% capacity).
-
-Recommended SRE Actions:
-• Inspect slow query executions in Database view.
-• Verify upstream third-party service latency thresholds.${triageSuffix}`,
-        evidence: [
-          { title: `Average Latency: ${recentAvgLatency}ms`, type: 'Metric', link: 'api' },
-          {
-            title: `Fleet Lag: ${worstServerNode?.eventLoopLagMs.toFixed(1) || 0}ms`,
-            type: 'Server',
-            link: 'servers',
-          },
-          {
-            title: `Database Saturation: ${database.activeConnections} conns`,
-            type: 'Database',
-            link: 'database',
-          },
-        ],
-      };
+      return buildLatencyResponse(
+        timeStr,
+        triageSuffix,
+        recentAvgLatency,
+        traces,
+        worstServerNode,
+        database
+      );
     }
 
-    // 2. Error Analysis Queries
     if (
       q.includes('error') ||
       q.includes('5xx') ||
@@ -141,82 +314,21 @@ Recommended SRE Actions:
       q.includes('exception') ||
       q.includes('crash')
     ) {
-      const topError = openErrors[0];
-      return {
-        id: `ai-${Date.now()}`,
-        sender: 'ai',
-        timestamp: timeStr,
-        text: `Error Signature Cluster Synthesis:
-Total Open Error Groups: ${openErrors.length}
-Most Frequent Incident: ${topError ? `${topError.type} in ${topError.service}` : 'No active errors'}
-
-Stack Trace Breakdown:
-${
-  topError
-    ? `• Location: ${topError.file}:${topError.line}
-• Message: "${topError.message}"
-• Blast Radius: ${topError.affectedUsers} impacted sessions | Occurrences: ${topError.occurrences}
-• Environment: ${topError.environment || 'production'}`
-    : 'All services operating at 0% error rate.'
-}
-
-SRE Runbook Assessment:
-Deterministic pattern matches unhandled runtime exceptions. Error fingerprint deduplicated in SQLite with WAL persistence.${triageSuffix}`,
-        evidence: topError
-          ? [
-              {
-                title: `Error: ${topError.type} (${topError.occurrences}x)`,
-                type: 'Error',
-                link: 'errors',
-              },
-              { title: `Service: ${topError.service}`, type: 'Service' },
-            ]
-          : [{ title: 'Zero active errors', type: 'Health' }],
-      };
+      return buildErrorResponse(timeStr, triageSuffix, openErrors);
     }
 
-    // 3. Postmortem Generation
     if (q.includes('postmortem') || q.includes('report') || q.includes('incident doc')) {
-      const topInc = activeIncidents[0] || {
-        title: 'Transient Latency Surge and Database Contention',
-        severity: 'p2',
-        service: 'core-api-gateway',
-        summary: 'Elevated latency and p99 degradation.',
-      };
-
-      return {
-        id: `ai-${Date.now()}`,
-        sender: 'ai',
-        timestamp: timeStr,
-        text: `### INCIDENT POSTMORTEM REPORT (AUTO-GENERATED)
-**Title:** ${topInc.title}
-**Severity:** ${topInc.severity.toUpperCase()} | **Service:** ${topInc.service}
-**Status:** Under Active Investigation | **RCA Confidence:** 92%
-
-**Executive Summary:**
-At ${new Date().toISOString().substring(11, 16)} UTC, automated alerting rules fired when service signals drifted beyond 3.5σ statistical deviation. Latency reached ${recentAvgLatency}ms.
-
-**Timeline:**
-• T-10m: Background probes detected 34ms drift.
-• T-5m: Server fleet node report identified event loop lag increase.
-• T-0m: Sentinel Headless Alert Engine escalated incident to response roster.
-
-**Blast Radius & Impact:**
-• Affected Services: [${topInc.service}, node-fleet]
-• Estimated Affected Users: ${openErrors.reduce((acc, e) => acc + e.affectedUsers, 0) || 12}
-• Ingested Evidence: ${traces.length} distributed traces, ${logs.length} structured log entries.
-
-**Permanent Corrective Actions (PCA):**
-1. Ensure database indices are present on active query predicates.
-2. Maintain synthetic probe cadence at 30s intervals.${triageSuffix}`,
-        evidence: [
-          { title: `Incident: ${topInc.title}`, type: 'Incident', link: 'incidents' },
-          { title: `Active Logs: ${logs.length} events`, type: 'Logs', link: 'logs' },
-        ],
-      };
+      return buildPostmortemResponse(
+        timeStr,
+        triageSuffix,
+        activeIncidents,
+        recentAvgLatency,
+        openErrors,
+        traces,
+        logs
+      );
     }
 
-    // 4. Server Fleet & Diagnostics
     if (
       q.includes('server') ||
       q.includes('fleet') ||
@@ -224,56 +336,10 @@ At ${new Date().toISOString().substring(11, 16)} UTC, automated alerting rules f
       q.includes('cpu') ||
       q.includes('memory')
     ) {
-      return {
-        id: `ai-${Date.now()}`,
-        sender: 'ai',
-        timestamp: timeStr,
-        text: `Server Fleet Diagnostic Telemetry:
-Total Monitored Nodes: ${servers.length}
-Fleet Status: ${servers.every((s) => s.status === 'healthy') ? 'All Healthy' : 'Degraded Nodes Detected'}
-
-Node Breakdown:
-${servers
-  .map(
-    (s) =>
-      `• ${s.name} (${s.role}): CPU ${s.cpuPercent}% | RAM ${s.ramPercent}% | Heap ${s.heapUsedMb}MB/${s.heapTotalMb}MB | Event Loop Lag: ${s.eventLoopLagMs.toFixed(1)}ms`
-  )
-  .join('\n')}
-
-Diagnostics:
-Event loop delays under 20ms indicate healthy Node.js non-blocking I/O cycles.${triageSuffix}`,
-        evidence: servers.slice(0, 3).map((s) => ({
-          title: `${s.name}: ${s.cpuPercent}% CPU, ${s.eventLoopLagMs.toFixed(1)}ms lag`,
-          type: 'Node',
-          link: 'servers',
-        })),
-      };
+      return buildFleetResponse(timeStr, triageSuffix, servers);
     }
 
-    // 5. Default General Inquiry
-    return {
-      id: `ai-${Date.now()}`,
-      sender: 'ai',
-      timestamp: timeStr,
-      text: `Sentinel SRE Query Analysis:
-"${query}"
-
-System Observability State:
-• Latency: Current rolling p95 is ${recentAvgLatency}ms.
-• Error Rate: ${openErrors.length} distinct open error signatures.
-• Fleet: ${servers.length} nodes transmitting telemetry heartbeats.
-• Probes: ${probes.filter((p) => p.status === 'up').length}/${probes.length} synthetic probe regions operational.
-
-You can ask me to:
-- "Explain latency surge"
-- "Show open errors and blast radius"
-- "Generate postmortem report"
-- "Audit server fleet health"${triageSuffix}`,
-      evidence: [
-        { title: `P95 Latency: ${recentAvgLatency}ms`, type: 'Metric' },
-        { title: `Open Errors: ${openErrors.length}`, type: 'Errors' },
-      ],
-    };
+    return buildDefaultResponse(query, timeStr, recentAvgLatency, openErrors, servers, probes);
   };
 
   const handleSend = async () => {

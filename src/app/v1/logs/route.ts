@@ -23,6 +23,60 @@ function parseOtlpAttributes(attrs: any[] = []): Record<string, any> {
   return result;
 }
 
+function extractRecordMessage(body: any): string {
+  if (typeof body === 'string') return body;
+  if (body?.stringValue) return body.stringValue;
+  return JSON.stringify(body || {});
+}
+
+function resolveOtlpSeverity(
+  severityText = '',
+  severityNumber?: number
+): 'ERROR' | 'WARN' | 'DEBUG' | 'INFO' {
+  const text = severityText.toUpperCase();
+  if (text.includes('ERR') || text.includes('FATAL') || (severityNumber && severityNumber >= 17)) {
+    return 'ERROR';
+  }
+  if (text.includes('WARN') || (severityNumber && severityNumber >= 13)) {
+    return 'WARN';
+  }
+  if (text.includes('DEBUG') || (severityNumber && severityNumber <= 8)) {
+    return 'DEBUG';
+  }
+  return 'INFO';
+}
+
+function processResourceLogs(resourceLogs: any[], fallbackProjectId: string): number {
+  let count = 0;
+  for (const rl of resourceLogs) {
+    const resourceAttrs = parseOtlpAttributes(rl.resource?.attributes);
+    const serviceName = resourceAttrs['service.name'] || 'otlp-service';
+
+    for (const sl of rl.scopeLogs || []) {
+      for (const record of sl.logRecords || []) {
+        const recordAttrs = parseOtlpAttributes(record.attributes);
+        const message = extractRecordMessage(record.body);
+        const severity = resolveOtlpSeverity(record.severityText, record.severityNumber);
+
+        serverStore.ingestLog(
+          {
+            projectId: recordAttrs['sentinel.project_id'] || fallbackProjectId,
+            level: severity as any,
+            service: serviceName,
+            message,
+            traceId: record.traceId || undefined,
+            spanId: record.spanId || undefined,
+            attributes: { ...resourceAttrs, ...recordAttrs },
+          },
+          fallbackProjectId
+        );
+        count++;
+      }
+    }
+  }
+  return count;
+}
+
 export async function POST(request: NextRequest) {
   const cors = getCorsHeaders(request);
   try {
@@ -63,61 +117,8 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    let totalIngested = 0;
     const resourceLogs = body.resourceLogs || [];
-
-    for (const rl of resourceLogs) {
-      const resourceAttrs = parseOtlpAttributes(rl.resource?.attributes);
-      const serviceName = resourceAttrs['service.name'] || 'otlp-service';
-
-      for (const sl of rl.scopeLogs || []) {
-        for (const record of sl.logRecords || []) {
-          const recordAttrs = parseOtlpAttributes(record.attributes);
-          let message = '';
-          if (typeof record.body === 'string') {
-            message = record.body;
-          } else if (record.body?.stringValue) {
-            message = record.body.stringValue;
-          } else {
-            message = JSON.stringify(record.body || {});
-          }
-
-          let severity = 'INFO';
-          const sevText = (record.severityText || '').toUpperCase();
-          if (
-            sevText.includes('ERR') ||
-            sevText.includes('FATAL') ||
-            (record.severityNumber && record.severityNumber >= 17)
-          ) {
-            severity = 'ERROR';
-          } else if (
-            sevText.includes('WARN') ||
-            (record.severityNumber && record.severityNumber >= 13)
-          ) {
-            severity = 'WARN';
-          } else if (
-            sevText.includes('DEBUG') ||
-            (record.severityNumber && record.severityNumber <= 8)
-          ) {
-            severity = 'DEBUG';
-          }
-
-          serverStore.ingestLog(
-            {
-              projectId: recordAttrs['sentinel.project_id'] || finalProjectId,
-              level: severity as any,
-              service: serviceName,
-              message,
-              traceId: record.traceId || undefined,
-              spanId: record.spanId || undefined,
-              attributes: { ...resourceAttrs, ...recordAttrs },
-            },
-            finalProjectId
-          );
-          totalIngested++;
-        }
-      }
-    }
+    const totalIngested = processResourceLogs(resourceLogs, finalProjectId);
 
     return NextResponse.json(
       {

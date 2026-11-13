@@ -21,6 +21,38 @@ import {
   Sparkles,
 } from 'lucide-react';
 
+function computeOverviewStats(projects: any[], selectedProject?: any) {
+  if (selectedProject) {
+    return {
+      totalUptime: selectedProject.uptime,
+      totalRequests: `${selectedProject.requestRate} req/s`,
+      avgLatency: `${selectedProject.p95Latency}ms`,
+      errorRate: `${selectedProject.errorRate}%`,
+    };
+  }
+  if (projects.length === 0) {
+    return {
+      totalUptime: 100.0,
+      totalRequests: '0 req/s',
+      avgLatency: '0ms',
+      errorRate: '0.00%',
+    };
+  }
+  const uptime = Number(
+    (projects.reduce((acc, p) => acc + (p.uptime || 100), 0) / projects.length).toFixed(2)
+  );
+  const requests = `${projects.reduce((acc, p) => acc + (p.requestRate || 0), 0)} req/s`;
+  const latency = `${Math.round(projects.reduce((acc, p) => acc + (p.p95Latency || 0), 0) / projects.length)}ms`;
+  const err = `${(projects.reduce((acc, p) => acc + (p.errorRate || 0), 0) / projects.length).toFixed(2)}%`;
+
+  return {
+    totalUptime: uptime,
+    totalRequests: requests,
+    avgLatency: latency,
+    errorRate: err,
+  };
+}
+
 export function OverviewView() {
   const {
     projects,
@@ -41,26 +73,10 @@ export function OverviewView() {
   const activeIncidents = incidents.filter((i) => i.status !== 'resolved');
 
   // Compute aggregate stats dynamically from real project fleet
-  const totalUptime = selectedProject
-    ? selectedProject.uptime
-    : projects.length > 0
-      ? Number(
-          (projects.reduce((acc, p) => acc + (p.uptime || 100), 0) / projects.length).toFixed(2)
-        )
-      : 100.0;
-  const totalRequests = selectedProject
-    ? `${selectedProject.requestRate} req/s`
-    : `${projects.reduce((acc, p) => acc + (p.requestRate || 0), 0)} req/s`;
-  const avgLatency = selectedProject
-    ? `${selectedProject.p95Latency}ms`
-    : projects.length > 0
-      ? `${Math.round(projects.reduce((acc, p) => acc + (p.p95Latency || 0), 0) / projects.length)}ms`
-      : '0ms';
-  const errorRate = selectedProject
-    ? `${selectedProject.errorRate}%`
-    : projects.length > 0
-      ? `${(projects.reduce((acc, p) => acc + (p.errorRate || 0), 0) / projects.length).toFixed(2)}%`
-      : '0.00%';
+  const { totalUptime, totalRequests, avgLatency, errorRate } = computeOverviewStats(
+    projects,
+    selectedProject
+  );
 
   // SVG Chart Calculation for Requests & Latency (Defensive Zero-Divide & Empty-State Guard)
   const safeMetrics =
