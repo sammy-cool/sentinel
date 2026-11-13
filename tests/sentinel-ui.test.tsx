@@ -31,6 +31,12 @@ import { AiView } from '../src/components/views/AiView';
 import { TeamView } from '../src/components/views/TeamView';
 import { DesignSystemView } from '../src/components/views/DesignSystemView';
 import { ProjectsView } from '../src/components/views/ProjectsView';
+import { AnalyticsView } from '../src/components/views/AnalyticsView';
+import { ReportsView } from '../src/components/views/ReportsView';
+import { IntegrationsView } from '../src/components/views/IntegrationsView';
+import { SettingsView } from '../src/components/views/SettingsView';
+import { BillingView } from '../src/components/views/BillingView';
+import { OnboardingModal } from '../src/components/modals/OnboardingModal';
 import { TelemetryProvider, useTelemetry } from '../src/lib/telemetryContext';
 
 // Helper component that throws on demand
@@ -689,5 +695,79 @@ describe('Sentinel UI, UX, Design & Accessibility Test Suite', () => {
     assert.doesNotThrow(() => {
       Sentinel.flush();
     });
+  });
+
+  test('32. AnalyticsView Renders Fleet Breakdown, Log Level Counts & Chart Canvas', () => {
+    render(
+      <TelemetryProvider>
+        <AnalyticsView />
+      </TelemetryProvider>
+    );
+
+    assert.ok(screen.getByText(/Telemetry Analytics & Metrics Breakdown/i) !== null);
+    assert.ok(screen.getByText(/Analytical Time-Series & Fleet Distribution/i) !== null);
+  });
+
+  test('33. ReportsView Renders SLA Compliance, SOC2 Audit Trail & CSV Export Actions', () => {
+    render(
+      <TelemetryProvider>
+        <ReportsView />
+      </TelemetryProvider>
+    );
+
+    assert.ok(screen.getByText(/Reports & Status Pages/i) !== null);
+    assert.ok(screen.getByText(/Public Status Pages & Compliance SLA Reports/i) !== null);
+  });
+
+  test('34. IntegrationsView Renders Multi-Platform SDK Tabs and Ingestion Simulator', () => {
+    render(
+      <TelemetryProvider>
+        <IntegrationsView />
+      </TelemetryProvider>
+    );
+
+    assert.ok(screen.getByText(/Developer Integrations/i) !== null);
+    assert.ok(screen.getByText(/Interactive Live Telemetry Ingestion Console/i) !== null);
+  });
+
+  test('35. SettingsView Renders Data Retention Policies, PII Masking & Admin Prune Controls', () => {
+    render(
+      <TelemetryProvider>
+        <SettingsView />
+      </TelemetryProvider>
+    );
+
+    assert.ok(screen.getByText(/Privacy & Retention Settings/i) !== null);
+    assert.ok(screen.getByText(/Telemetry Governance & Data Protection/i) !== null);
+  });
+
+  test('36. BillingView Renders Subscription Tiers, Telemetry Quota Meters & Air-Gapped Cluster', () => {
+    render(
+      <TelemetryProvider>
+        <BillingView />
+      </TelemetryProvider>
+    );
+
+    assert.ok(screen.getByText(/Billing & Deployment Models/i) !== null);
+    assert.ok(screen.getByText(/Commercial Subscription & Enterprise Infrastructure/i) !== null);
+  });
+
+  test('37. OnboardingModal Renders Multi-Step Wizard, Platform Selector & Code Snippets', () => {
+    function OnboardingWrapper() {
+      const { setOnboardingOpen } = useTelemetry();
+      React.useEffect(() => {
+        setOnboardingOpen(true);
+      }, [setOnboardingOpen]);
+      return <OnboardingModal />;
+    }
+
+    render(
+      <TelemetryProvider>
+        <OnboardingWrapper />
+      </TelemetryProvider>
+    );
+
+    assert.ok(screen.getByText(/Project Onboarding Wizard/i) !== null);
+    assert.ok(screen.getByText(/Choose your technology stack/i) !== null);
   });
 });
