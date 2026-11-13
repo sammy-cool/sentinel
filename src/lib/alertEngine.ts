@@ -36,17 +36,18 @@ export class AlertEngine {
       // For local testing & synthetic checks, probe URL or fallback to localhost health
       const targetUrl = (probe as any).url || 'http://localhost:3000/api/v1/health';
       const start = Date.now();
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 4000);
       try {
-        const controller = new AbortController();
-        const timeout = setTimeout(() => controller.abort(), 4000);
         const res = await fetch(targetUrl, { signal: controller.signal });
-        clearTimeout(timeout);
         const latency = Date.now() - start;
         const status = res.ok ? 'operational' : 'degraded';
         serverStore.updateProbeResult(probe.id, res.status, latency, status);
       } catch (e: any) {
         const latency = Date.now() - start;
         serverStore.updateProbeResult(probe.id, 504, latency, 'down');
+      } finally {
+        clearTimeout(timeout);
       }
       checkedCount++;
     }

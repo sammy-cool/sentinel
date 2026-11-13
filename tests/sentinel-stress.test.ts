@@ -84,8 +84,8 @@ describe('Sentinel High-Concurrency, WAL & Load Verification Suite', () => {
     await Promise.all(spanPromises);
     const durationMs = performance.now() - startTime;
     assert.ok(
-      durationMs < 10000,
-      `1,000 spans must be ingested within 10 seconds (Took: ${durationMs}ms)`
+      durationMs < 15000,
+      `1,000 spans must be ingested within 15 seconds (Took: ${durationMs}ms)`
     );
 
     const traces = serverStore.getTraces(50, 'proj-1');

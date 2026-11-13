@@ -595,7 +595,11 @@ export function TelemetryProvider({ children }: { children: ReactNode }) {
     const syncServerEvents = async () => {
       if (typeof document !== 'undefined' && document.hidden) return;
       try {
-        const res = await fetch('/api/v1/telemetry/stream?limit=100');
+        const projParam =
+          selectedProjectId && selectedProjectId !== 'all'
+            ? `&projectId=${encodeURIComponent(selectedProjectId)}`
+            : '';
+        const res = await fetch(`/api/v1/telemetry/stream?limit=100${projParam}`);
         if (res.ok) {
           const json = await res.json();
           if (Array.isArray(json.data?.logs)) {
@@ -664,7 +668,7 @@ export function TelemetryProvider({ children }: { children: ReactNode }) {
     }, 3000);
 
     return () => clearInterval(interval);
-  }, [isLive]);
+  }, [isLive, selectedProjectId]);
 
   return (
     <TelemetryContext.Provider

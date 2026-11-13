@@ -13,6 +13,10 @@ const db = new Database(dbPath);
 
 // Enable WAL mode for high performance concurrent reads and writes
 db.pragma('journal_mode = WAL');
+db.pragma('synchronous = NORMAL');
+db.pragma('cache_size = -32000');
+db.pragma('foreign_keys = ON');
+db.pragma('busy_timeout = 5000');
 
 // Initialize database schema
 db.exec(`
@@ -188,6 +192,18 @@ db.exec(`
     ip_address TEXT,
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP
   );
+
+  -- High-Performance Composite Indices for Sub-Millisecond Telemetry Queries
+  CREATE INDEX IF NOT EXISTS idx_logs_proj_created ON telemetry_logs (project_id, created_at DESC);
+  CREATE INDEX IF NOT EXISTS idx_logs_trace ON telemetry_logs (trace_id);
+  CREATE INDEX IF NOT EXISTS idx_spans_proj_trace ON telemetry_spans (project_id, trace_id);
+  CREATE INDEX IF NOT EXISTS idx_spans_created ON telemetry_spans (created_at DESC);
+  CREATE INDEX IF NOT EXISTS idx_errors_proj_status ON telemetry_errors (project_id, status);
+  CREATE INDEX IF NOT EXISTS idx_vitals_proj_recorded ON telemetry_vitals (project_id, recorded_at DESC);
+  CREATE INDEX IF NOT EXISTS idx_incidents_proj ON incidents (project_id, status);
+  CREATE INDEX IF NOT EXISTS idx_audit_created ON audit_logs (created_at DESC);
+  CREATE INDEX IF NOT EXISTS idx_probes_proj ON synthetic_probes (project_id, enabled);
+  CREATE INDEX IF NOT EXISTS idx_nodes_proj ON server_nodes (project_id, status);
 `);
 
 // Pre-seed default enterprise project if not exists

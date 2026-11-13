@@ -17,6 +17,8 @@ import {
 class TelemetryStore {
   private static instance: TelemetryStore;
   private rateLimitWindows: Map<string, { count: number; resetAt: number }> = new Map();
+  private insertSpanStmt: any = null;
+  private insertLogStmt: any = null;
 
   private constructor() {}
 
@@ -25,6 +27,30 @@ class TelemetryStore {
       TelemetryStore.instance = new TelemetryStore();
     }
     return TelemetryStore.instance;
+  }
+
+  private getInsertSpanStmt() {
+    if (!this.insertSpanStmt) {
+      this.insertSpanStmt = db.prepare(`
+        INSERT INTO telemetry_spans (id, project_id, trace_id, parent_id, name, service, duration_ms, start_offset_ms, status, tags_json)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT(id) DO UPDATE SET
+          duration_ms = excluded.duration_ms,
+          status = excluded.status,
+          tags_json = excluded.tags_json
+      `);
+    }
+    return this.insertSpanStmt;
+  }
+
+  private getInsertLogStmt() {
+    if (!this.insertLogStmt) {
+      this.insertLogStmt = db.prepare(`
+        INSERT INTO telemetry_logs (id, project_id, timestamp, level, service, message, trace_id, span_id, attributes_json)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `);
+    }
+    return this.insertLogStmt;
   }
 
   /**
@@ -287,16 +313,7 @@ class TelemetryStore {
     if (this.isProjectPaused(span.projectId)) {
       return spanId;
     }
-    db.prepare(
-      `
-      INSERT INTO telemetry_spans (id, project_id, trace_id, parent_id, name, service, duration_ms, start_offset_ms, status, tags_json)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-      ON CONFLICT(id) DO UPDATE SET
-        duration_ms = excluded.duration_ms,
-        status = excluded.status,
-        tags_json = excluded.tags_json
-    `
-    ).run(
+    this.getInsertSpanStmt().run(
       spanId,
       span.projectId,
       span.traceId,
@@ -587,12 +604,7 @@ class TelemetryStore {
       };
     }
 
-    db.prepare(
-      `
-      INSERT INTO telemetry_logs (id, project_id, timestamp, level, service, message, trace_id, span_id, attributes_json)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `
-    ).run(
+    this.getInsertLogStmt().run(
       id,
       log.projectId,
       timestamp,
@@ -642,16 +654,24 @@ class TelemetryStore {
         .all(safeLimit);
     }
 
-    return rows.map((r) => ({
-      id: r.id,
-      timestamp: r.timestamp,
-      level: r.level as any,
-      service: r.service,
-      message: r.message,
-      traceId: r.trace_id,
-      spanId: r.span_id,
-      attributes: r.attributes_json ? JSON.parse(r.attributes_json) : {},
-    }));
+    return rows.map((r) => {
+      let attributes: Record<string, any> = {};
+      if (r.attributes_json) {
+        try {
+          attributes = JSON.parse(r.attributes_json);
+        } catch (_) {}
+      }
+      return {
+        id: r.id,
+        timestamp: r.timestamp,
+        level: r.level as any,
+        service: r.service,
+        message: r.message,
+        traceId: r.trace_id,
+        spanId: r.span_id,
+        attributes,
+      };
+    });
   }
 
   // Insert or Increment Error
