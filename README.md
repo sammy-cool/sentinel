@@ -7,6 +7,7 @@
 
 [![SonarQube Quality Gate](https://img.shields.io/badge/SonarQube-Clean%20Code%20A-00A499?style=flat&logo=sonarqube)](https://www.sonarsource.com/)
 [![Tests Coverage](https://img.shields.io/badge/Coverage-100%25%20Verified-28A745?style=flat&logo=vitest)](https://github.com/sentinel/sentinel)
+[![Node.js LTS](https://img.shields.io/badge/Node.js-22%20LTS-339933?style=flat&logo=nodedotjs)](https://nodejs.org/)
 [![TypeSafe-AI](https://img.shields.io/badge/TypeSafe--AI-System%20One%20Inside-103623?style=flat)](https://typesafe.ai)
 [![Next.js](https://img.shields.io/badge/Next.js-14.2%20App%20Router-black?style=flat&logo=nextdotjs)](https://nextjs.org/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-Strict%20Zero--Any-3178C6?style=flat&logo=typescript)](https://www.typescriptlang.org/)
@@ -157,6 +158,36 @@ curl -X POST http://localhost:3000/api/v1/ai/triage \
   -d '{ "p95Latency": 820, "openErrorsCount": 14, "unhealthyNodesCount": 2 }'
 ```
 
+### 4. Zero-Dependency Node.js APM SDK (`packages/node-sdk`)
+
+```javascript
+const express = require('express');
+const { initMonitoring, middleware, captureException } = require('./packages/node-sdk');
+
+const app = express();
+
+// 1. Initialize Sentinel Collector
+initMonitoring({
+  projectId: 'proj-1',
+  ingestionKey: process.env.SENTINEL_INGESTION_KEY,
+  endpoint: 'http://localhost:3000',
+  serviceName: 'order-api',
+});
+
+// 2. Attach W3C Trace & APM Middleware
+app.use(middleware());
+
+app.get('/api/orders', (req, res) => {
+  res.json({ status: 'ok', traceId: req.traceId });
+});
+
+// 3. Capture Handled / Unhandled Exceptions
+app.use((err, req, res, next) => {
+  captureException(err, { route: req.path });
+  res.status(500).json({ error: 'Internal Error' });
+});
+```
+
 ---
 
 ## ✦ Role-Based Access Control (RBAC)
@@ -192,11 +223,11 @@ npm run typecheck
 # 3. SonarQube Clean Code Linter (0 SonarJS Violations, 0 Warnings)
 npm run lint
 
-# 4. Multi-Tier Test Suites (89 Tests Passing — 100% Pass Rate)
-npm run test:unit  # 41 Core Architecture, Security, RBAC & Engine Tests
-npm run test:ui    # 20 React UI, UX, Design Tokens, WCAG 2.1 AAA & Split-Screen Parity Tests
-npm run test:e2e   # 28 Enterprise End-to-End API & Ingestion Tests
-npm test           # Runs all 89 tests across all 3 suites
+# 4. Multi-Tier Test Suites (117 Tests Passing — 100% Pass Rate)
+npm run test:unit  # 57 Core Architecture, Security, RBAC & Engine Tests
+npm run test:ui    # 30 React UI, UX, Design Tokens, WCAG 2.1 AAA & Split-Screen Parity Tests
+npm run test:e2e   # 30 Enterprise End-to-End API & Ingestion Tests
+npm test           # Runs all 117 tests across all 3 suites
 
 # 5. Production Build Gate (Exit Code 0 Across All Static & Dynamic Routes)
 npm run build

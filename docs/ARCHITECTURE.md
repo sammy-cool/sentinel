@@ -43,7 +43,13 @@ flowchart TD
    - Throttled requests receive standard RFC 6585 headers (`X-RateLimit-Limit`, `X-RateLimit-Remaining`, `X-RateLimit-Reset`, `Retry-After: 60`).
 3. **Zero-Backtracking PII Redaction**:
    - Uses linear word-boundary regular expressions (`\b[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,4}\b`) to eliminate catastrophic backtracking (ReDoS).
-   - Automatically sanitizes payment card numbers and authorization tokens (`Bearer [REDACTED_TOKEN]`).
+   - Automatically sanitizes payment card numbers, authorization tokens (`Bearer [REDACTED_TOKEN]`), and nested object keys (`password`, `secret`, `authorization`, `cardNumber`).
+4. **Defensive Stream Ingestion (`parseJsonRequest`)**:
+   - Consumes the request body stream exactly once via `.text()`, preventing unhandled stream locking errors (`Body has already been consumed`).
+   - Discriminates client syntax errors (RFC 7231 `400 Bad Request`) from server-side anomalies to prevent bogus 500 error alerts.
+5. **Memory & Concurrency Bounds**:
+   - Query limits are strictly bounded (logs: 1,000; audit: 500; traces: 200) to protect database concurrency and Node.js heap against memory exhaustion.
+   - Primary key collision protection with randomized suffixes on all burst-generated telemetry entities.
 
 ---
 
