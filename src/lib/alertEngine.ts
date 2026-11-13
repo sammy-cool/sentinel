@@ -137,6 +137,16 @@ export class AlertEngine {
    */
   public checkAlertCooldown(ruleKey: string, cooldownMs: number = 900000): { suppressed: boolean } {
     const now = Date.now();
+
+    // Auto-prune stale cooldown entries if map cardinality expands (prevent unbounded memory growth)
+    if (this.triggerCooldowns.size > 2000) {
+      this.triggerCooldowns.forEach((ts, k) => {
+        if (now - ts > cooldownMs * 2) {
+          this.triggerCooldowns.delete(k);
+        }
+      });
+    }
+
     const lastTrigger = this.triggerCooldowns.get(ruleKey);
     if (lastTrigger && now - lastTrigger < cooldownMs) {
       return { suppressed: true };

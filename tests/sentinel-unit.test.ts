@@ -2271,4 +2271,28 @@ describe('Sentinel Core Architecture & Unit Test Suite', () => {
     const schemaEntry = sitemapEntries.find((e) => e.url.includes('/api/v1/schema'));
     assert.ok(schemaEntry !== undefined);
   });
+
+  test('71. AlertEngine Anti-Flap Memory Bounding & High-Cardinality Pruning', () => {
+    const engine = AlertEngine.getInstance();
+    const cooldownMs = 1000;
+
+    // Simulate 2,100 synthetic rule triggers with timestamps in the past
+    for (let i = 0; i < 2100; i++) {
+      (engine as any).triggerCooldowns.set(`rule-cardinality-${i}`, Date.now() - 5000);
+    }
+    assert.ok((engine as any).triggerCooldowns.size >= 2100);
+
+    // Calling checkAlertCooldown should trigger auto-pruning of stale entries
+    const status = engine.checkAlertCooldown('rule-fresh-trigger', cooldownMs);
+    assert.equal(status.suppressed, false);
+
+    // Stale entries should be evicted down to < 2000
+    assert.ok(
+      (engine as any).triggerCooldowns.size < 2000,
+      `Stale cooldown entries must be pruned (Remaining: ${(engine as any).triggerCooldowns.size})`
+    );
+
+    // Clean up
+    (engine as any).triggerCooldowns.clear();
+  });
 });
