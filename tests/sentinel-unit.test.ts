@@ -2222,4 +2222,27 @@ describe('Sentinel Core Architecture & Unit Test Suite', () => {
     process.env.SLACK_WEBHOOK_URL = originalSlack;
     process.env.DISCORD_WEBHOOK_URL = originalDiscord;
   });
+
+  test('69. Zero-Assumption Dynamic Project Name Resolution & Incident Binding', () => {
+    // 1. Existing default project
+    const defaultName = serverStore.getProjectName('proj-1');
+    assert.ok(defaultName.length > 0);
+
+    // 2. Newly added dynamic project
+    const dynamicProj = serverStore.addProject({
+      name: `Dynamic Billing Engine ${Date.now()}`,
+      platform: 'nodejs',
+      environment: 'production',
+    });
+    const resolvedName = serverStore.getProjectName(dynamicProj.id);
+    assert.equal(resolvedName, dynamicProj.name);
+
+    // 3. Fallbacks
+    assert.equal(serverStore.getProjectName(undefined), 'General Fleet');
+    assert.equal(serverStore.getProjectName(''), 'General Fleet');
+    assert.equal(serverStore.getProjectName('non-existent-proj-999'), 'non-existent-proj-999');
+
+    // Clean up
+    serverStore.deleteProject(dynamicProj.id);
+  });
 });

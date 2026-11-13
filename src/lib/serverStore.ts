@@ -121,6 +121,18 @@ class TelemetryStore {
     }
   }
 
+  // Dynamically resolve project name from SQLite state
+  public getProjectName(id?: string): string {
+    if (!id) return 'General Fleet';
+    try {
+      const row = db.prepare('SELECT name FROM projects WHERE id = ?').get(id) as
+        { name: string } | undefined;
+      return row?.name || id;
+    } catch (_) {
+      return id;
+    }
+  }
+
   // Record an immutable administrative audit action
   public recordAuditLog(entry: {
     projectId?: string;
@@ -1059,7 +1071,7 @@ class TelemetryStore {
         title: r.title,
         severity: (r.severity === 'critical' ? 'P1' : r.severity === 'major' ? 'P2' : 'P3') as any,
         status: r.status as any,
-        project: r.project_id === 'proj-1' ? 'E-Commerce Storefront' : 'Core API Gateway',
+        project: this.getProjectName(r.project_id),
         service: r.affected_service,
         startedAt: r.started_at,
         duration: r.resolved_at ? '8m' : 'Active (34m)',
