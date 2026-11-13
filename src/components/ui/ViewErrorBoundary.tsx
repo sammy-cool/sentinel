@@ -83,7 +83,11 @@ export class ViewErrorBoundary extends Component<Props, State> {
       const { error, errorInfo, detailsOpen, reported } = this.state;
 
       return (
-        <div className="w-full my-6 p-6 sm:p-8 rounded-2xl bg-paper-50 border border-border shadow-card animate-fadeIn">
+        <div
+          role="alert"
+          aria-live="assertive"
+          className="w-full my-6 p-6 sm:p-8 rounded-2xl bg-paper-50 border border-border shadow-card animate-fadeIn"
+        >
           <div className="flex items-start gap-4">
             <div className="w-12 h-12 rounded-xl bg-amber-50 border border-amber-200 flex items-center justify-center shrink-0 text-amber-700 shadow-2xs">
               <AlertTriangle className="w-6 h-6" />

@@ -152,6 +152,7 @@ export function Sidebar({ className = '' }: { className?: string }) {
 
   return (
     <aside
+      aria-label="Sidebar Navigation"
       className={`w-64 bg-paper-100 border-r border-border h-[calc(100vh-60px)] sticky top-[60px] overflow-y-auto flex flex-col justify-between p-3 select-none ${className}`}
     >
       <div className="space-y-5">
@@ -160,7 +161,7 @@ export function Sidebar({ className = '' }: { className?: string }) {
             <div className="px-2.5 mb-1.5 text-[10px] font-semibold uppercase tracking-wider text-ink-400">
               {section.title}
             </div>
-            <nav className="space-y-0.5">
+            <nav aria-label={`${section.title} Navigation`} className="space-y-0.5">
               {section.items.map((item) => {
                 const isActive = activeTab === item.id;
                 return (

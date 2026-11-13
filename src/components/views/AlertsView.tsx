@@ -195,9 +195,9 @@ export function AlertsView() {
       <div className="p-5 bg-white rounded-xl border border-border shadow-soft">
         <div className="flex items-center justify-between mb-4">
           <div>
-            <h3 className="font-display text-base font-semibold text-ink-900">
+            <h2 className="font-display text-base font-semibold text-ink-900">
               Configured Alert Rules
-            </h3>
+            </h2>
             <p className="text-xs text-ink-500">
               Evaluation intervals evaluate raw telemetry within bounded sliding windows.
             </p>
@@ -310,9 +310,9 @@ export function AlertsView() {
                   <Radio className="w-4 h-4" />
                 </div>
                 <div>
-                  <h3 className="font-display text-base font-bold text-ink-900">
+                  <h2 className="font-display text-base font-bold text-ink-900">
                     Create Custom Alert Rule
-                  </h3>
+                  </h2>
                   <p className="text-[11px] text-ink-500">
                     Define automated telemetry evaluation thresholds
                   </p>
@@ -433,9 +433,9 @@ export function AlertsView() {
             <div className="flex items-center justify-between pb-3 border-b border-border">
               <div className="flex items-center gap-2">
                 <Webhook className="w-5 h-5 text-forest-700" />
-                <h3 className="font-display text-lg font-bold text-ink-900">
+                <h2 className="font-display text-lg font-bold text-ink-900">
                   Real Webhook Channel Dispatcher
-                </h3>
+                </h2>
               </div>
               <button
                 onClick={() => setWebhookModalOpen(false)}

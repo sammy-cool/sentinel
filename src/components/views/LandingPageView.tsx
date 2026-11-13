@@ -108,9 +108,9 @@ export function LandingPageView({ onOpenApp, onOpenAuth }: LandingPageProps) {
               <div className="flex items-center gap-3">
                 <span className="w-3 h-3 rounded-full bg-forest-600 animate-pulse" />
                 <div>
-                  <h3 className="font-display text-base sm:text-lg font-bold text-ink-900">
+                  <h2 className="font-display text-base sm:text-lg font-bold text-ink-900">
                     {projects[0]?.name || 'Production Storefront & API Fleet'}
-                  </h3>
+                  </h2>
                   <span className="text-xs text-ink-500 font-mono">
                     {projects.length} {projects.length === 1 ? 'Application' : 'Applications'}{' '}
                     Connected • 24/7 Telemetry Streaming
@@ -280,9 +280,9 @@ export function LandingPageView({ onOpenApp, onOpenAuth }: LandingPageProps) {
             <div className="w-7 h-7 rounded-full bg-forest-800 text-white font-mono font-bold text-xs flex items-center justify-center">
               1
             </div>
-            <h4 className="font-display text-base font-bold text-ink-900">
+            <h3 className="font-display text-base font-bold text-ink-900">
               Install Lightweight SDK
-            </h4>
+            </h3>
             <div className="bg-paper-100 p-2 rounded font-mono text-[11px] text-forest-900">
               npm i @sentinel-observability/browser
             </div>
@@ -295,9 +295,9 @@ export function LandingPageView({ onOpenApp, onOpenAuth }: LandingPageProps) {
             <div className="w-7 h-7 rounded-full bg-forest-800 text-white font-mono font-bold text-xs flex items-center justify-center">
               2
             </div>
-            <h4 className="font-display text-base font-bold text-ink-900">
+            <h3 className="font-display text-base font-bold text-ink-900">
               Initialize Credentials
-            </h4>
+            </h3>
             <div className="bg-paper-100 p-2 rounded font-mono text-[11px] text-forest-900">
               initMonitoring({`{ projectId, key }`})
             </div>
@@ -310,9 +310,9 @@ export function LandingPageView({ onOpenApp, onOpenAuth }: LandingPageProps) {
             <div className="w-7 h-7 rounded-full bg-forest-800 text-white font-mono font-bold text-xs flex items-center justify-center">
               3
             </div>
-            <h4 className="font-display text-base font-bold text-ink-900">
+            <h3 className="font-display text-base font-bold text-ink-900">
               Gain Total Calm Visibility
-            </h4>
+            </h3>
             <div className="bg-forest-50 p-2 rounded font-mono text-[11px] text-forest-800 font-semibold">
               ✓ 24/7 Signals streaming live
             </div>
@@ -346,9 +346,9 @@ export function LandingPageView({ onOpenApp, onOpenAuth }: LandingPageProps) {
             <div className="w-8 h-8 rounded-lg bg-forest-50 border border-forest-200 flex items-center justify-center text-forest-800">
               <Lock className="w-4 h-4" />
             </div>
-            <h4 className="font-display text-base font-bold text-ink-900">
+            <h3 className="font-display text-base font-bold text-ink-900">
               Client-Side PII Redaction
-            </h4>
+            </h3>
             <p className="text-xs text-ink-600 leading-relaxed">
               Zero-ReDoS linear regex matching scrubs passwords, session cookies, and credit cards
               prior to transport.
@@ -359,9 +359,9 @@ export function LandingPageView({ onOpenApp, onOpenAuth }: LandingPageProps) {
             <div className="w-8 h-8 rounded-lg bg-forest-50 border border-forest-200 flex items-center justify-center text-forest-800">
               <Shield className="w-4 h-4" />
             </div>
-            <h4 className="font-display text-base font-bold text-ink-900">
+            <h3 className="font-display text-base font-bold text-ink-900">
               Scoped Cryptographic Keys
-            </h4>
+            </h3>
             <p className="text-xs text-ink-600 leading-relaxed">
               Ingestion keys (`snt_live_*`) are cryptographically scoped to individual applications.
               Zero cross-tenant bleed.
@@ -372,9 +372,9 @@ export function LandingPageView({ onOpenApp, onOpenAuth }: LandingPageProps) {
             <div className="w-8 h-8 rounded-lg bg-forest-50 border border-forest-200 flex items-center justify-center text-forest-800">
               <FileText className="w-4 h-4" />
             </div>
-            <h4 className="font-display text-base font-bold text-ink-900">
+            <h3 className="font-display text-base font-bold text-ink-900">
               Immutable Audit Trails
-            </h4>
+            </h3>
             <p className="text-xs text-ink-600 leading-relaxed">
               All administrative mutations, role promotions, and incident resolutions are
               cryptographically journaled.

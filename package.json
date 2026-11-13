@@ -14,8 +14,11 @@
     "test:unit": "node --import tsx --test tests/sentinel-unit.test.ts",
     "test:ui": "node --import tsx --test tests/sentinel-ui.test.tsx",
     "test:e2e": "node --test tests/sentinel-e2e.test.js",
+    "test:stress": "node --import tsx --test tests/sentinel-stress.test.ts",
+    "test:a11y": "node --import tsx --test tests/sentinel-a11y.test.tsx",
+    "test:chaos": "node --import tsx --test tests/sentinel-chaos.test.ts",
     "test:coverage": "node --import tsx --experimental-test-coverage --test tests/sentinel-unit.test.ts",
-    "test": "npm run test:unit && npm run test:ui && npm run test:e2e",
+    "test": "npm run test:unit && npm run test:ui && npm run test:e2e && npm run test:stress && npm run test:a11y && npm run test:chaos",
     "check:all": "npm run format:check && npm run typecheck && npm run lint && npm run build && npm test"
   },
   "dependencies": {
@@ -36,6 +39,7 @@
     "@types/node": "^20",
     "@types/react": "^18",
     "@types/react-dom": "^18",
+    "axe-core": "^4.14.0",
     "eslint": "^8",
     "eslint-config-next": "14.2.15",
     "eslint-plugin-sonarjs": "^4.2.2",

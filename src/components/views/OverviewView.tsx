@@ -227,9 +227,9 @@ export function OverviewView() {
           <div>
             <div className="flex items-center justify-between mb-4">
               <div>
-                <h3 className="font-display text-lg text-ink-900 font-semibold">
+                <h2 className="font-display text-lg text-ink-900 font-semibold">
                   Ingestion Throughput & Latency Curve
-                </h3>
+                </h2>
                 <p className="text-xs text-ink-500">
                   Continuous real-time telemetry stream sampled at 10-minute granular windows.
                 </p>
@@ -392,9 +392,9 @@ export function OverviewView() {
               <div className="flex items-center justify-between pb-3 border-b border-border-subtle">
                 <div className="flex items-center gap-2">
                   <AlertTriangle className="w-4 h-4 text-coral-600" />
-                  <h3 className="font-display text-base font-semibold text-ink-900">
+                  <h2 className="font-display text-base font-semibold text-ink-900">
                     Active Incidents
-                  </h3>
+                  </h2>
                 </div>
                 <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-coral-100 text-coral-800">
                   {activeIncidents.length} Open
@@ -412,9 +412,9 @@ export function OverviewView() {
                       <span className="font-semibold text-coral-800">{inc.incidentNumber}</span>
                       <span className="text-[10px] font-mono text-ink-500">{inc.startedAt}</span>
                     </div>
-                    <h4 className="text-xs font-semibold text-ink-900 mt-1 leading-snug">
+                    <h3 className="text-xs font-semibold text-ink-900 mt-1 leading-snug">
                       {inc.title}
-                    </h4>
+                    </h3>
                     <p className="text-[11px] text-ink-600 mt-1 line-clamp-2 leading-relaxed">
                       {inc.summary}
                     </p>
@@ -463,9 +463,9 @@ export function OverviewView() {
       <div className="p-5 bg-white rounded-xl border border-border shadow-soft">
         <div className="flex items-center justify-between mb-4">
           <div>
-            <h3 className="font-display text-lg text-ink-900 font-semibold">
+            <h2 className="font-display text-lg text-ink-900 font-semibold">
               Fleet Health & Connected Services Matrix
-            </h3>
+            </h2>
             <p className="text-xs text-ink-500">
               Live operational health across distributed microservices and container nodes.
             </p>
