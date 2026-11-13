@@ -7,6 +7,8 @@ import { transformUserIntent } from '../src/lib/typesafeIntent';
 import { getCorsHeaders, handleCorsPreflight } from '../src/lib/cors';
 import { dispatchWebhookAlert } from '../src/lib/webhookDispatcher';
 import { NextRequest } from 'next/server';
+import robots from '../src/app/robots';
+import sitemap from '../src/app/sitemap';
 
 describe('Sentinel Core Architecture & Unit Test Suite', () => {
   test('1. Role-Based Access Control (RBAC) Permission Matrix', () => {
@@ -2244,5 +2246,29 @@ describe('Sentinel Core Architecture & Unit Test Suite', () => {
 
     // Clean up
     serverStore.deleteProject(dynamicProj.id);
+  });
+
+  test('70. Search Engine Optimization (SEO): robots.txt & sitemap.xml Compliance', () => {
+    // 1. Verify robots() metadata rules
+    const robotsConfig = robots();
+    assert.ok(robotsConfig.rules);
+    const rules = Array.isArray(robotsConfig.rules) ? robotsConfig.rules[0] : robotsConfig.rules;
+    assert.ok(rules);
+    assert.ok(Array.isArray(rules.allow));
+    assert.ok(rules.allow.includes('/'));
+    assert.ok(rules.allow.includes('/api/v1/schema'));
+    assert.ok(Array.isArray(rules.disallow));
+    assert.ok(rules.disallow.includes('/api/v1/admin/'));
+    assert.ok(robotsConfig.sitemap?.includes('sitemap.xml'));
+
+    // 2. Verify sitemap() URL registry
+    const sitemapEntries = sitemap();
+    assert.ok(Array.isArray(sitemapEntries));
+    assert.ok(sitemapEntries.length >= 3);
+    const homeEntry = sitemapEntries.find((e) => e.priority === 1.0);
+    assert.ok(homeEntry !== undefined);
+    assert.equal(homeEntry.changeFrequency, 'hourly');
+    const schemaEntry = sitemapEntries.find((e) => e.url.includes('/api/v1/schema'));
+    assert.ok(schemaEntry !== undefined);
   });
 });
