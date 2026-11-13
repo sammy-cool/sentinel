@@ -2852,4 +2852,135 @@ describe('Sentinel Core Architecture & Unit Test Suite', () => {
     alertEngine.startDaemon();
     alertEngine.stopDaemon();
   });
+
+  test('79. Unauthorized Ingestion Key Rejection, Rule Toggling, and Retention Policy Mutations', async () => {
+    const { POST: postErrors } = await import('../src/app/api/v1/ingest/errors/route');
+    const { POST: postEvents } = await import('../src/app/api/v1/ingest/events/route');
+    const { POST: postHeartbeat } = await import('../src/app/api/v1/ingest/heartbeat/route');
+    const { POST: postSpans } = await import('../src/app/api/v1/ingest/spans/route');
+    const { POST: postVitals } = await import('../src/app/api/v1/ingest/vitals/route');
+    const { PATCH: patchRules } = await import('../src/app/api/v1/alerts/rules/route');
+    const { POST: postRetention } = await import('../src/app/api/v1/settings/retention/route');
+    const { POST: postProjects } = await import('../src/app/api/v1/projects/route');
+
+    const invalidAuthHeader = 'Bearer invalid_unauthorized_key_999';
+
+    // 1. Errors ingestion with invalid key -> 401
+    const resErr401 = await postErrors(
+      new NextRequest('http://localhost:3000/api/v1/ingest/errors', {
+        method: 'POST',
+        headers: { Authorization: invalidAuthHeader },
+        body: JSON.stringify({ projectId: 'proj-1', type: 'UnauthError', message: 'test' }),
+      })
+    );
+    assert.equal(resErr401.status, 401);
+
+    // 2. Events ingestion with invalid key -> 401
+    const resEvent401 = await postEvents(
+      new NextRequest('http://localhost:3000/api/v1/ingest/events', {
+        method: 'POST',
+        headers: { Authorization: invalidAuthHeader },
+        body: JSON.stringify({ projectId: 'proj-1', message: 'test' }),
+      })
+    );
+    assert.equal(resEvent401.status, 401);
+
+    // 3. Heartbeat ingestion with invalid key -> 401
+    const resHeartbeat401 = await postHeartbeat(
+      new NextRequest('http://localhost:3000/api/v1/ingest/heartbeat', {
+        method: 'POST',
+        headers: { Authorization: invalidAuthHeader },
+        body: JSON.stringify({
+          projectId: 'proj-1',
+          nodeId: 'node-test-unauth',
+          name: 'unauth-node',
+          role: 'api',
+          cpuPercent: 10,
+          ramPercent: 20,
+          heapUsedMb: 50,
+          heapTotalMb: 100,
+          eventLoopLagMs: 2,
+          diskUsagePercent: 30,
+          networkThroughputMb: 5,
+          uptimeHours: 1,
+          status: 'healthy',
+        }),
+      })
+    );
+    assert.equal(resHeartbeat401.status, 401);
+
+    // 4. Spans ingestion with invalid key -> 401
+    const resSpan401 = await postSpans(
+      new NextRequest('http://localhost:3000/api/v1/ingest/spans', {
+        method: 'POST',
+        headers: { Authorization: invalidAuthHeader },
+        body: JSON.stringify({
+          projectId: 'proj-1',
+          traceId: 'tr_unauth',
+          name: 'GET /unauth',
+          service: 'test',
+          durationMs: 10,
+        }),
+      })
+    );
+    assert.equal(resSpan401.status, 401);
+
+    // 5. Vitals ingestion with invalid key -> 401
+    const resVital401 = await postVitals(
+      new NextRequest('http://localhost:3000/api/v1/ingest/vitals', {
+        method: 'POST',
+        headers: { Authorization: invalidAuthHeader },
+        body: JSON.stringify({ projectId: 'proj-1', name: 'LCP', value: 1.5 }),
+      })
+    );
+    assert.equal(resVital401.status, 401);
+
+    // 6. PATCH /api/v1/alerts/rules with valid rule id -> 200 and toggled enabled
+    const existingRule = serverStore.getAlertRules()[0];
+    const initialEnabled = existingRule.enabled;
+    const resPatchRule = await patchRules(
+      new NextRequest('http://localhost:3000/api/v1/alerts/rules', {
+        method: 'PATCH',
+        body: JSON.stringify({ id: existingRule.id }),
+      })
+    );
+    assert.equal(resPatchRule.status, 200);
+    const jsonPatchRule = await resPatchRule.json();
+    assert.equal(jsonPatchRule.success, true);
+    assert.equal(jsonPatchRule.data.enabled, !initialEnabled);
+
+    // Revert rule toggle
+    serverStore.toggleAlertRule(existingRule.id);
+
+    // 7. POST /api/v1/settings/retention with retentionMetrics -> 200
+    const resRetention = await postRetention(
+      new NextRequest('http://localhost:3000/api/v1/settings/retention', {
+        method: 'POST',
+        body: JSON.stringify({ retentionMetrics: 14 }),
+      })
+    );
+    assert.equal(resRetention.status, 200);
+    const jsonRetention = await resRetention.json();
+    assert.equal(jsonRetention.success, true);
+    assert.ok(Array.isArray(jsonRetention.data));
+
+    // 8. POST /api/v1/projects with trimmed name -> 200
+    const resProjSuccess = await postProjects(
+      new NextRequest('http://localhost:3000/api/v1/projects', {
+        method: 'POST',
+        body: JSON.stringify({
+          name: '  Autonomous E2E Project  ',
+          platform: 'nodejs',
+          environment: 'staging',
+        }),
+      })
+    );
+    assert.equal(resProjSuccess.status, 200);
+    const jsonProjSuccess = await resProjSuccess.json();
+    assert.equal(jsonProjSuccess.success, true);
+    assert.equal(jsonProjSuccess.data.name, 'Autonomous E2E Project');
+
+    // Clean up created project
+    serverStore.deleteProject(jsonProjSuccess.data.id);
+  });
 });
