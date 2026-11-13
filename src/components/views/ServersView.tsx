@@ -122,9 +122,9 @@ export function ServersView() {
               <span className="text-xs uppercase font-mono tracking-wider text-forest-700 font-semibold">
                 Runtime Diagnostics
               </span>
-              <h3 className="font-display text-xl font-bold text-ink-900 mt-0.5">
+              <h2 className="font-display text-xl font-bold text-ink-900 mt-0.5">
                 {activeNode.name} — {activeNode.role}
-              </h3>
+              </h2>
             </div>
             <div className="flex items-center gap-3 text-xs text-ink-600 font-mono">
               <span>Uptime: {activeNode.uptimeHours} hours</span>
@@ -204,9 +204,9 @@ export function ServersView() {
 
           {/* Runtime Process Breakdown Table */}
           <div>
-            <h4 className="text-xs font-semibold uppercase tracking-wider text-ink-700 mb-3">
+            <h3 className="text-xs font-semibold uppercase tracking-wider text-ink-700 mb-3">
               Active V8 Engine Handles & Garbage Collection
-            </h4>
+            </h3>
             <div className="overflow-x-auto border border-border rounded-lg">
               <table className="w-full text-xs text-left">
                 <thead className="bg-paper-100 text-ink-500 font-semibold border-b border-border">

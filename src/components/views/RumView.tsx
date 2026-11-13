@@ -142,9 +142,9 @@ export function RumView() {
         <div className="lg:col-span-2 p-5 bg-white rounded-xl border border-border shadow-soft">
           <div className="flex items-center justify-between mb-4">
             <div>
-              <h3 className="font-display text-base font-semibold text-ink-900">
+              <h2 className="font-display text-base font-semibold text-ink-900">
                 Top Client-Side Routes & Loading Speed
-              </h3>
+              </h2>
               <p className="text-xs text-ink-500">
                 p75 page transition duration and Largest Contentful Paint per pathname.
               </p>
@@ -193,9 +193,9 @@ export function RumView() {
         {/* Right 1 Col: Browser & Device breakdown */}
         <div className="space-y-4">
           <div className="p-5 bg-white rounded-xl border border-border shadow-soft">
-            <h3 className="font-display text-base font-semibold text-ink-900 mb-1">
+            <h2 className="font-display text-base font-semibold text-ink-900 mb-1">
               Browser Share & Error Rate
-            </h3>
+            </h2>
             <p className="text-xs text-ink-500 mb-4">Real-world client execution environments.</p>
 
             <div className="space-y-3">
@@ -233,9 +233,9 @@ export function RumView() {
 
       {/* Geographic Latency Section */}
       <div className="p-5 bg-white rounded-xl border border-border shadow-soft">
-        <h3 className="font-display text-base font-semibold text-ink-900 mb-1">
+        <h2 className="font-display text-base font-semibold text-ink-900 mb-1">
           Geographic Experience Distribution
-        </h3>
+        </h2>
         <p className="text-xs text-ink-500 mb-4">
           Synthetic and real user latency aggregated by continental edge region.
         </p>

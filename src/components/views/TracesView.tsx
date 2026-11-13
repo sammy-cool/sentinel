@@ -282,9 +282,9 @@ export function TracesView() {
         {/* Left 2 Cols: Waterfall timeline chart */}
         <div className="lg:col-span-2 p-5 bg-white rounded-xl border border-border shadow-soft">
           <div className="flex items-center justify-between mb-4">
-            <h3 className="font-display text-base font-semibold text-ink-900">
+            <h2 className="font-display text-base font-semibold text-ink-900">
               Span Execution Timeline
-            </h3>
+            </h2>
             <span className="text-[11px] font-mono text-ink-400">0ms — {totalDuration}ms</span>
           </div>
 
@@ -357,9 +357,9 @@ export function TracesView() {
               <span className="text-xs uppercase font-mono tracking-wider text-forest-700 font-bold">
                 Span Metadata & Semantic Tags
               </span>
-              <h4 className="font-mono text-sm font-bold text-ink-900 mt-1 break-all">
+              <h3 className="font-mono text-sm font-bold text-ink-900 mt-1 break-all">
                 {selectedSpan.name}
-              </h4>
+              </h3>
             </div>
 
             <div className="mt-4 space-y-3 text-xs">

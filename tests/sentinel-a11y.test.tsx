@@ -22,6 +22,11 @@ import { OverviewView } from '../src/components/views/OverviewView';
 import { ErrorsView } from '../src/components/views/ErrorsView';
 import { AlertsView } from '../src/components/views/AlertsView';
 import { LandingPageView } from '../src/components/views/LandingPageView';
+import { TracesView } from '../src/components/views/TracesView';
+import { RumView } from '../src/components/views/RumView';
+import { ServersView } from '../src/components/views/ServersView';
+import { IncidentsView } from '../src/components/views/IncidentsView';
+import { OnboardingModal } from '../src/components/modals/OnboardingModal';
 import { TelemetryProvider, useTelemetry } from '../src/lib/telemetryContext';
 
 describe('Sentinel Automated Axe-Core Accessibility (a11y) & WCAG 2.1 AAA Suite', () => {
@@ -303,5 +308,88 @@ describe('Sentinel Automated Axe-Core Accessibility (a11y) & WCAG 2.1 AAA Suite'
       },
     });
     assert.equal(results.violations.length, 0);
+  });
+
+  test('14. TracesView Zero Axe-Core Accessibility Violations', async () => {
+    const { container } = render(
+      <TelemetryProvider>
+        <TracesView />
+      </TelemetryProvider>
+    );
+
+    const results = await axe.run(container, {
+      rules: {
+        'color-contrast': { enabled: false },
+      },
+    });
+    assert.equal(results.violations.length, 0, `Violations: ${JSON.stringify(results.violations)}`);
+  });
+
+  test('15. RumView Google Web Vitals Zero Axe-Core Accessibility Violations', async () => {
+    const { container } = render(
+      <TelemetryProvider>
+        <RumView />
+      </TelemetryProvider>
+    );
+
+    const results = await axe.run(container, {
+      rules: {
+        'color-contrast': { enabled: false },
+      },
+    });
+    assert.equal(results.violations.length, 0, `Violations: ${JSON.stringify(results.violations)}`);
+  });
+
+  test('16. ServersView Fleet Infrastructure Zero Axe-Core Accessibility Violations', async () => {
+    const { container } = render(
+      <TelemetryProvider>
+        <ServersView />
+      </TelemetryProvider>
+    );
+
+    const results = await axe.run(container, {
+      rules: {
+        'color-contrast': { enabled: false },
+      },
+    });
+    assert.equal(results.violations.length, 0, `Violations: ${JSON.stringify(results.violations)}`);
+  });
+
+  test('17. IncidentsView Incident Timeline Zero Axe-Core Accessibility Violations', async () => {
+    const { container } = render(
+      <TelemetryProvider>
+        <IncidentsView />
+      </TelemetryProvider>
+    );
+
+    const results = await axe.run(container, {
+      rules: {
+        'color-contrast': { enabled: false },
+      },
+    });
+    assert.equal(results.violations.length, 0, `Violations: ${JSON.stringify(results.violations)}`);
+  });
+
+  test('18. OnboardingModal Wizard Zero Axe-Core Accessibility Violations', async () => {
+    function OnboardingWrapper() {
+      const { setOnboardingOpen } = useTelemetry();
+      React.useEffect(() => {
+        setOnboardingOpen(true);
+      }, [setOnboardingOpen]);
+      return <OnboardingModal />;
+    }
+
+    const { container } = render(
+      <TelemetryProvider>
+        <OnboardingWrapper />
+      </TelemetryProvider>
+    );
+
+    const results = await axe.run(container, {
+      rules: {
+        'color-contrast': { enabled: false },
+      },
+    });
+    assert.equal(results.violations.length, 0, `Violations: ${JSON.stringify(results.violations)}`);
   });
 });
