@@ -149,6 +149,7 @@ class TelemetryStore {
 
   // Retrieve administrative audit log entries
   public getAuditLogs(limit = 100): AuditLogEntry[] {
+    const safeLimit = Math.max(1, Math.min(Number(limit) || 100, 500));
     try {
       const rows = db
         .prepare(
@@ -159,7 +160,7 @@ class TelemetryStore {
         LIMIT ?
       `
         )
-        .all(limit) as any[];
+        .all(safeLimit) as any[];
 
       return rows.map((r) => ({
         id: r.id,
@@ -313,6 +314,7 @@ class TelemetryStore {
   // Get Traces (Grouped and Tree-Structured)
   public getTraces(limit = 10, projectId?: string) {
     this.seedInitialSpansIfEmpty();
+    const safeLimit = Math.max(1, Math.min(Number(limit) || 10, 200));
 
     const query =
       projectId && projectId !== 'all'
@@ -324,7 +326,7 @@ class TelemetryStore {
           );
 
     const traceRows = (
-      projectId && projectId !== 'all' ? query.all(projectId, limit) : query.all(limit)
+      projectId && projectId !== 'all' ? query.all(projectId, safeLimit) : query.all(safeLimit)
     ) as { trace_id: string }[];
 
     if (!traceRows || traceRows.length === 0) {
@@ -616,25 +618,28 @@ class TelemetryStore {
 
   // Query Recent Logs
   public getLogs(limit = 200, projectId?: string, service?: string): LogEntry[] {
+    const safeLimit = Math.max(1, Math.min(Number(limit) || 200, 1000));
     let rows: any[];
     if (projectId && projectId !== 'all' && service && service !== 'ALL') {
       rows = db
         .prepare(
           'SELECT * FROM telemetry_logs WHERE project_id = ? AND service = ? ORDER BY created_at DESC LIMIT ?'
         )
-        .all(projectId, service, limit);
+        .all(projectId, service, safeLimit);
     } else if (projectId && projectId !== 'all') {
       rows = db
         .prepare(
           'SELECT * FROM telemetry_logs WHERE project_id = ? ORDER BY created_at DESC LIMIT ?'
         )
-        .all(projectId, limit);
+        .all(projectId, safeLimit);
     } else if (service && service !== 'ALL') {
       rows = db
         .prepare('SELECT * FROM telemetry_logs WHERE service = ? ORDER BY created_at DESC LIMIT ?')
-        .all(service, limit);
+        .all(service, safeLimit);
     } else {
-      rows = db.prepare('SELECT * FROM telemetry_logs ORDER BY created_at DESC LIMIT ?').all(limit);
+      rows = db
+        .prepare('SELECT * FROM telemetry_logs ORDER BY created_at DESC LIMIT ?')
+        .all(safeLimit);
     }
 
     return rows.map((r) => ({

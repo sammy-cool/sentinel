@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { serverStore } from '@/lib/serverStore';
-import { getCorsHeaders, handleCorsPreflight } from '@/lib/cors';
+import { getCorsHeaders, handleCorsPreflight, parseJsonRequest } from '@/lib/cors';
 
 export const dynamic = 'force-dynamic';
 
@@ -13,7 +13,14 @@ export async function POST(request: NextRequest) {
   try {
     const authHeader =
       request.headers.get('authorization') || request.headers.get('x-sentinel-key');
-    const body = await request.json();
+    const parsed = await parseJsonRequest(request);
+    if (!parsed.ok) {
+      return NextResponse.json(
+        { error: 'Failed to process OTLP metrics', details: parsed.error },
+        { status: 400, headers: cors }
+      );
+    }
+    const body = parsed.data || {};
 
     const rateLimit = serverStore.checkRateLimit(authHeader || 'otlp-metrics', 1000, 60000);
     const rateHeaders = {

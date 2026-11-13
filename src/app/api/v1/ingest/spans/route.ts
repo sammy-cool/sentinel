@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { serverStore } from '@/lib/serverStore';
-import { getCorsHeaders, handleCorsPreflight } from '@/lib/cors';
+import { getCorsHeaders, handleCorsPreflight, parseJsonRequest } from '@/lib/cors';
 
 export const dynamic = 'force-dynamic';
 
@@ -9,16 +9,23 @@ export async function POST(req: NextRequest) {
 
   try {
     const authHeader = req.headers.get('authorization');
-    let body: any;
-    try {
-      body = await req.json();
-    } catch (_) {
-      const text = await req.text();
-      body = text ? JSON.parse(text) : {};
+    const parsed = await parseJsonRequest(req);
+    if (!parsed.ok) {
+      return NextResponse.json(
+        { success: false, error: parsed.error },
+        { status: 400, headers: corsHeaders }
+      );
     }
+    const body = parsed.data || {};
 
     const items = Array.isArray(body) ? body : [body];
-    if (items.length === 0 || !items[0].projectId || !items[0].traceId) {
+    if (
+      items.length === 0 ||
+      !items[0] ||
+      typeof items[0] !== 'object' ||
+      !items[0].projectId ||
+      !items[0].traceId
+    ) {
       return NextResponse.json(
         { success: false, error: 'Missing required span fields: projectId, traceId' },
         { status: 400, headers: corsHeaders }

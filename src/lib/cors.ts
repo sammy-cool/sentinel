@@ -25,3 +25,23 @@ export function handleCorsPreflight(req: NextRequest) {
     headers: getCorsHeaders(req),
   });
 }
+
+/**
+ * Defensive JSON Request Parser
+ * Safely reads the request body stream exactly once, handles empty payloads,
+ * and intercepts syntax errors to prevent unhandled 500 stream lock crashes.
+ */
+export async function parseJsonRequest<T = any>(
+  req: NextRequest
+): Promise<{ ok: true; data: T } | { ok: false; error: string }> {
+  try {
+    const text = await req.text();
+    if (!text || !text.trim()) {
+      return { ok: true, data: {} as T };
+    }
+    const data = JSON.parse(text);
+    return { ok: true, data };
+  } catch (_e) {
+    return { ok: false, error: 'Malformed or unparseable JSON payload' };
+  }
+}

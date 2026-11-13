@@ -718,4 +718,35 @@ describe('Sentinel Enterprise Platform Verification Suite', () => {
     const html = await res.text();
     assert.ok(html.includes('Sentinel'));
   });
+
+  test('29. Defensive Ingestion Rejection on Malformed JSON Payloads (HTTP 400)', async () => {
+    const res = await fetch(`${BASE_URL}/api/v1/ingest/events`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${TEST_KEY}`,
+      },
+      body: '{"broken_json: true, unterminated...',
+    });
+    assert.equal(res.status, 400, 'Malformed payload must return 400 Bad Request');
+    const json = await res.json();
+    assert.equal(json.success, false);
+    assert.ok(json.error.includes('Malformed or unparseable JSON'));
+  });
+
+  test('30. Safe Query Bounds on Telemetry Stream Endpoint', async () => {
+    // 1. Extreme high limit
+    const resHuge = await fetch(`${BASE_URL}/api/v1/telemetry/stream?limit=999999`);
+    assert.equal(resHuge.status, 200);
+    const jsonHuge = await resHuge.json();
+    assert.equal(jsonHuge.success, true);
+    assert.ok(jsonHuge.data.logs.length <= 1000);
+
+    // 2. Negative limit
+    const resNeg = await fetch(`${BASE_URL}/api/v1/telemetry/stream?limit=-5`);
+    assert.equal(resNeg.status, 200);
+    const jsonNeg = await resNeg.json();
+    assert.equal(jsonNeg.success, true);
+    assert.ok(jsonNeg.data.logs.length <= 1);
+  });
 });

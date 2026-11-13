@@ -1314,4 +1314,54 @@ describe('Sentinel Core Architecture & Unit Test Suite', () => {
     const afterList = serverStore.getProjects();
     assert.ok(!afterList.some((p) => p.id === tempProj.id));
   });
+
+  test('57. Defensive JSON Parser & Query Bounds Verification', async () => {
+    const { parseJsonRequest } = await import('../src/lib/cors');
+
+    // 1. Valid JSON payload
+    const reqValid = new NextRequest('http://localhost:3000/api/v1/ingest/events', {
+      method: 'POST',
+      body: JSON.stringify({ projectId: 'proj-1', message: 'Valid JSON Payload' }),
+    });
+    const parsedValid = await parseJsonRequest(reqValid);
+    assert.equal(parsedValid.ok, true);
+    if (parsedValid.ok) {
+      assert.equal(parsedValid.data.projectId, 'proj-1');
+    }
+
+    // 2. Empty payload
+    const reqEmpty = new NextRequest('http://localhost:3000/api/v1/ingest/events', {
+      method: 'POST',
+      body: '',
+    });
+    const parsedEmpty = await parseJsonRequest(reqEmpty);
+    assert.equal(parsedEmpty.ok, true);
+    if (parsedEmpty.ok) {
+      assert.deepEqual(parsedEmpty.data, {});
+    }
+
+    // 3. Malformed JSON payload
+    const reqMalformed = new NextRequest('http://localhost:3000/api/v1/ingest/events', {
+      method: 'POST',
+      body: '{"unclosed_json: true',
+    });
+    const parsedMalformed = await parseJsonRequest(reqMalformed);
+    assert.equal(parsedMalformed.ok, false);
+    if (!parsedMalformed.ok) {
+      assert.ok(parsedMalformed.error.includes('Malformed or unparseable JSON'));
+    }
+
+    // 4. Query Bounds Defense (Negative and Excessive Limits)
+    const logsNeg = serverStore.getLogs(-5, 'proj-1');
+    assert.ok(logsNeg.length <= 1);
+
+    const logsHuge = serverStore.getLogs(999999, 'proj-1');
+    assert.ok(logsHuge.length <= 1000);
+
+    const auditHuge = serverStore.getAuditLogs(999999);
+    assert.ok(auditHuge.length <= 500);
+
+    const tracesHuge = serverStore.getTraces(999999, 'proj-1');
+    assert.ok(tracesHuge.length <= 200);
+  });
 });

@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { serverStore } from '@/lib/serverStore';
-import { getCorsHeaders, handleCorsPreflight } from '@/lib/cors';
+import { getCorsHeaders, handleCorsPreflight, parseJsonRequest } from '@/lib/cors';
 
 export const dynamic = 'force-dynamic';
 
@@ -9,13 +9,14 @@ export async function POST(req: NextRequest) {
 
   try {
     const authHeader = req.headers.get('authorization');
-    let body: any;
-    try {
-      body = await req.json();
-    } catch (_) {
-      const text = await req.text();
-      body = text ? JSON.parse(text) : {};
+    const parsed = await parseJsonRequest(req);
+    if (!parsed.ok) {
+      return NextResponse.json(
+        { success: false, error: parsed.error },
+        { status: 400, headers: corsHeaders }
+      );
     }
+    const body = parsed.data || {};
 
     const { projectId, service, message, level = 'INFO', attributes = {}, event } = body;
 
