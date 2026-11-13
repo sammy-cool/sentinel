@@ -2623,4 +2623,233 @@ describe('Sentinel Core Architecture & Unit Test Suite', () => {
     // Clean up test project
     serverStore.deleteProject(throttleProj.id);
   });
+
+  test('75. TypeSafe AI Remote Triage Fallback & Malformed Payload Handling', async () => {
+    const { POST: postTriage } = await import('../src/app/api/v1/ai/triage/route');
+
+    // 1. Remote TypeSafe API key branch & fallback when offline
+    process.env.TYPESAFE_API_KEY = 'test_mock_api_key_system_one';
+    try {
+      const resRemoteFallback = await postTriage(
+        new NextRequest('http://localhost:3000/api/v1/ai/triage', {
+          method: 'POST',
+          body: JSON.stringify({
+            p95: 120,
+            errors: 0,
+            query: 'Evaluate latency surge for checkout pipeline',
+          }),
+        })
+      );
+      assert.equal(resRemoteFallback.status, 200);
+      const jsonRes = await resRemoteFallback.json();
+      assert.equal(jsonRes.success, true);
+      assert.ok(jsonRes.provider);
+    } finally {
+      delete process.env.TYPESAFE_API_KEY;
+    }
+
+    // 2. Defensive 400 error branch on unparseable / malformed request
+    const malformedReq = {
+      json: () => Promise.reject(new Error('Simulated payload deserialization corruption')),
+      headers: new Headers(),
+    } as any;
+    const resErr = await postTriage(malformedReq);
+    assert.equal(resErr.status, 400);
+    const jsonErr = await resErr.json();
+    assert.equal(jsonErr.success, false);
+    assert.match(jsonErr.error, /Malformed or unparseable JSON/i);
+  });
+
+  test('76. Synthetic Probes Endpoint Verification (OPTIONS, Success Check, & Ingestion Validation)', async () => {
+    const { POST: postCheck, OPTIONS: optionsCheck } =
+      await import('../src/app/api/v1/probes/check/route');
+    const { alertEngine } = await import('../src/lib/alertEngine');
+    const http = await import('node:http');
+
+    // 1. OPTIONS preflight check
+    const reqOpt = new NextRequest('http://localhost:3000/api/v1/probes/check', {
+      method: 'OPTIONS',
+    });
+    const resOpt = await optionsCheck(reqOpt);
+    assert.equal(resOpt.status, 204);
+    assert.ok(resOpt.headers.get('Access-Control-Allow-Methods'));
+
+    // 2. Spin up ephemeral local HTTP server to verify successful (up) probe path
+    const ephemeralServer = http.createServer((req, res) => {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ status: 'ok', uptime: 100 }));
+    });
+
+    await new Promise<void>((resolve) => ephemeralServer.listen(0, '127.0.0.1', () => resolve()));
+    const port = (ephemeralServer.address() as any).port;
+    const targetUrl = `http://127.0.0.1:${port}/health`;
+
+    try {
+      // Execute probe check route against the operational server
+      const resCheck = await postCheck(
+        new NextRequest('http://localhost:3000/api/v1/probes/check', {
+          method: 'POST',
+          body: JSON.stringify({ url: targetUrl }),
+        })
+      );
+      assert.equal(resCheck.status, 200);
+      const jsonCheck = await resCheck.json();
+      assert.equal(jsonCheck.success, true);
+      assert.equal(jsonCheck.data.status, 'up');
+      assert.equal(jsonCheck.data.httpStatus, 200);
+      assert.ok(jsonCheck.data.latencyMs >= 0);
+
+      // Register temporary synthetic probe pointing to this server and run alertEngine probe cycle
+      const tempProbe = serverStore.createSyntheticProbe({
+        name: 'Ephemeral Health Probe',
+        url: targetUrl,
+        city: 'Localhost',
+        region: 'US-East',
+      });
+
+      const checkedCount = await alertEngine.executeSyntheticProbes();
+      assert.ok(checkedCount >= 1);
+
+      // Clean up temporary probe
+      serverStore.deleteSyntheticProbe(tempProbe.id);
+    } finally {
+      await new Promise<void>((resolve) => ephemeralServer.close(() => resolve()));
+    }
+  });
+
+  test('77. Administrative Audit Log Filtering, Projects & Alert Rules Defensive Branch Coverage', async () => {
+    const { GET: getAudit } = await import('../src/app/api/v1/audit/route');
+    const {
+      POST: postProjects,
+      DELETE: deleteProjects,
+      PATCH: patchProjects,
+    } = await import('../src/app/api/v1/projects/route');
+    const {
+      POST: postRules,
+      DELETE: deleteRules,
+      PATCH: patchRules,
+    } = await import('../src/app/api/v1/alerts/rules/route');
+
+    // 1. Audit Log Query Filtering (limit, projectId, action)
+    const resAudit = await getAudit(
+      new NextRequest(
+        'http://localhost:3000/api/v1/audit?limit=5&projectId=proj-1&action=project:create'
+      )
+    );
+    assert.equal(resAudit.status, 200);
+    const jsonAudit = await resAudit.json();
+    assert.equal(jsonAudit.success, true);
+    assert.ok(Array.isArray(jsonAudit.data));
+
+    // 2. Projects Route: missing name -> 400
+    const resProjMissing = await postProjects(
+      new NextRequest('http://localhost:3000/api/v1/projects', {
+        method: 'POST',
+        body: JSON.stringify({ platform: 'nodejs' }),
+      })
+    );
+    assert.equal(resProjMissing.status, 400);
+
+    // 3. Projects Route: patch non-existent project -> 404
+    const resProjPatch404 = await patchProjects(
+      new NextRequest('http://localhost:3000/api/v1/projects', {
+        method: 'PATCH',
+        body: JSON.stringify({ id: 'proj_non_existent_99999', isPaused: true }),
+      })
+    );
+    assert.equal(resProjPatch404.status, 404);
+
+    // 4. Projects Route: patch missing ID -> 400
+    const resProjPatchMissing = await patchProjects(
+      new NextRequest('http://localhost:3000/api/v1/projects', {
+        method: 'PATCH',
+        body: JSON.stringify({ isPaused: true }),
+      })
+    );
+    assert.equal(resProjPatchMissing.status, 400);
+
+    // 5. Alert Rules Route: missing name or target -> 400
+    const resRuleMissing = await postRules(
+      new NextRequest('http://localhost:3000/api/v1/alerts/rules', {
+        method: 'POST',
+        body: JSON.stringify({ threshold: 50 }),
+      })
+    );
+    assert.equal(resRuleMissing.status, 400);
+
+    // 6. Alert Rules Route: delete non-existent rule -> returns success: false
+    const resRuleDelete = await deleteRules(
+      new NextRequest('http://localhost:3000/api/v1/alerts/rules?id=rule_non_existent_99999', {
+        method: 'DELETE',
+      })
+    );
+    assert.equal(resRuleDelete.status, 200);
+    const jsonRuleDelete = await resRuleDelete.json();
+    assert.equal(jsonRuleDelete.success, false);
+
+    // 7. Alert Rules Route: delete missing ID -> 400
+    const resRuleDeleteMissing = await deleteRules(
+      new NextRequest('http://localhost:3000/api/v1/alerts/rules', {
+        method: 'DELETE',
+      })
+    );
+    assert.equal(resRuleDeleteMissing.status, 400);
+
+    // 8. Alert Rules Route: patch missing ID -> 400
+    const resRulePatchMissing = await patchRules(
+      new NextRequest('http://localhost:3000/api/v1/alerts/rules', {
+        method: 'PATCH',
+        body: JSON.stringify({}),
+      })
+    );
+    assert.equal(resRulePatchMissing.status, 400);
+  });
+
+  test('78. Batch Ingestion Defensive Validation, Store Queries & Daemon Idempotence', async () => {
+    const { POST: postBatch } = await import('../src/app/api/v1/ingest/batch/route');
+    const { alertEngine } = await import('../src/lib/alertEngine');
+
+    // 1. Batch Ingestion without Auth -> 401
+    const resBatchNoAuth = await postBatch(
+      new NextRequest('http://localhost:3000/api/v1/ingest/batch', {
+        method: 'POST',
+        body: JSON.stringify({ items: [] }),
+      })
+    );
+    assert.equal(resBatchNoAuth.status, 401);
+
+    // 2. Batch Ingestion with Auth and empty array -> 200 with ingested: 0
+    const validProj = serverStore.getProjects()[0];
+    const resBatchEmpty = await postBatch(
+      new NextRequest('http://localhost:3000/api/v1/ingest/batch', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${validProj.ingestionKey}` },
+        body: JSON.stringify([]),
+      })
+    );
+    assert.equal(resBatchEmpty.status, 200);
+    const jsonBatchEmpty = await resBatchEmpty.json();
+    assert.equal(jsonBatchEmpty.ingested, 0);
+
+    // 3. ServerStore getTraces queries
+    const tracesAll = serverStore.getTraces(5, 'all');
+    assert.ok(Array.isArray(tracesAll));
+    const tracesSingle = serverStore.getTraces(5, 'proj-1');
+    assert.ok(Array.isArray(tracesSingle));
+    const tracesNone = serverStore.getTraces(5, 'proj_non_existent_xyz');
+    assert.ok(Array.isArray(tracesNone));
+
+    // 4. ServerStore getDbDiagnostics and getWebVitals
+    const diag = serverStore.getDbDiagnostics();
+    assert.ok(diag.journalMode);
+    assert.ok(typeof diag.counts.projects === 'number');
+    const vitalsProj = serverStore.getWebVitals('proj-1');
+    assert.ok(Array.isArray(vitalsProj));
+
+    // 5. AlertEngine daemon start idempotency & stop
+    alertEngine.startDaemon();
+    // Second call should return early since isRunning is true
+    alertEngine.startDaemon();
+    alertEngine.stopDaemon();
+  });
 });
