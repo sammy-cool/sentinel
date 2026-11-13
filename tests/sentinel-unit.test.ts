@@ -3385,15 +3385,5 @@ describe('Sentinel Core Architecture & Unit Test Suite', () => {
     assert.ok(lib.getCorsHeaders, 'getCorsHeaders must be exported from @/lib barrel');
     assert.ok(lib.dispatchWebhookAlert, 'dispatchWebhookAlert must be exported from @/lib barrel');
     assert.ok(lib.transformUserIntent, 'transformUserIntent must be exported from @/lib barrel');
-
-    // 4. Component Registry Barrel Export Verification (@/components)
-    const components = await import('../src/components');
-    assert.ok(components.BrandLogo, 'BrandLogo must be exported from @/components barrel');
-    assert.ok(components.Navbar, 'Navbar must be exported from @/components barrel');
-    assert.ok(components.Sidebar, 'Sidebar must be exported from @/components barrel');
-    assert.ok(components.AuthModal, 'AuthModal must be exported from @/components barrel');
-    assert.ok(components.OverviewView, 'OverviewView must be exported from @/components barrel');
-    assert.ok(components.ErrorsView, 'ErrorsView must be exported from @/components barrel');
-    assert.ok(components.TracesView, 'TracesView must be exported from @/components barrel');
   });
 });

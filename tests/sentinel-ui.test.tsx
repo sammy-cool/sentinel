@@ -770,4 +770,21 @@ describe('Sentinel UI, UX, Design & Accessibility Test Suite', () => {
     assert.ok(screen.getByText(/Project Onboarding Wizard/i) !== null);
     assert.ok(screen.getByText(/Choose your technology stack/i) !== null);
   });
+
+  test('38. Component Registry & Sub-Barrel Exports Integrity (@/components)', async () => {
+    const rootComponents = await import('../src/components');
+    const uiComponents = await import('../src/components/ui');
+    const layoutComponents = await import('../src/components/layout');
+    const modalComponents = await import('../src/components/modals');
+    const viewComponents = await import('../src/components/views');
+
+    assert.ok(rootComponents.BrandLogo && uiComponents.BrandLogo);
+    assert.ok(rootComponents.Navbar && layoutComponents.Navbar);
+    assert.ok(rootComponents.Sidebar && layoutComponents.Sidebar);
+    assert.ok(rootComponents.AuthModal && modalComponents.AuthModal);
+    assert.ok(rootComponents.OverviewView && viewComponents.OverviewView);
+    assert.ok(rootComponents.ErrorsView && viewComponents.ErrorsView);
+    assert.ok(rootComponents.TracesView && viewComponents.TracesView);
+    assert.ok(rootComponents.RumView && viewComponents.RumView);
+  });
 });
