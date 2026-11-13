@@ -1,9 +1,24 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { dispatchWebhookAlert, WebhookAlertPayload } from '@/lib/webhookDispatcher';
+import { getCorsHeaders, handleCorsPreflight, parseJsonRequest } from '@/lib/cors';
+
+export const dynamic = 'force-dynamic';
+
+export async function OPTIONS(req: NextRequest) {
+  return handleCorsPreflight(req);
+}
 
 export async function POST(req: NextRequest) {
+  const corsHeaders = getCorsHeaders(req);
   try {
-    const body = await req.json();
+    const parsed = await parseJsonRequest<Record<string, any>>(req);
+    if (!parsed.ok) {
+      return NextResponse.json(
+        { success: false, error: parsed.error },
+        { status: 400, headers: corsHeaders }
+      );
+    }
+    const body = parsed.data;
     const {
       webhookUrl,
       severity = 'warning',
@@ -16,7 +31,7 @@ export async function POST(req: NextRequest) {
     if (!webhookUrl) {
       return NextResponse.json(
         { success: false, error: 'Missing required field: webhookUrl' },
-        { status: 400 }
+        { status: 400, headers: corsHeaders }
       );
     }
 
@@ -44,12 +59,12 @@ export async function POST(req: NextRequest) {
           error: result.error,
         },
       },
-      { status: result.success ? 200 : 400 }
+      { status: result.success ? 200 : 400, headers: corsHeaders }
     );
   } catch (err: any) {
     return NextResponse.json(
       { success: false, error: err.message || 'Internal Alert Dispatch Error' },
-      { status: 500 }
+      { status: 500, headers: corsHeaders }
     );
   }
 }

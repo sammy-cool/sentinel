@@ -1370,4 +1370,56 @@ describe('Sentinel Core Architecture & Unit Test Suite', () => {
     const tracesHuge = serverStore.getTraces(999999, 'proj-1');
     assert.ok(tracesHuge.length <= 200);
   });
+
+  test('58. Management Route Defensive Parser & Malformed Request Interception', async () => {
+    // 1. Project Creation with Malformed JSON
+    const { POST: postProject } = await import('../src/app/api/v1/projects/route');
+    const reqBadProject = new NextRequest('http://localhost:3000/api/v1/projects', {
+      method: 'POST',
+      body: '{"invalid_syntax": true,',
+    });
+    const resBadProject = await postProject(reqBadProject);
+    assert.equal(resBadProject.status, 400);
+    const jsonBadProject = await resBadProject.json();
+    assert.equal(jsonBadProject.success, false);
+    assert.ok(jsonBadProject.error.includes('Malformed or unparseable JSON'));
+
+    // 2. Team Invitation with Malformed JSON
+    const { POST: postTeam } = await import('../src/app/api/v1/team/route');
+    const reqBadTeam = new NextRequest('http://localhost:3000/api/v1/team', {
+      method: 'POST',
+      body: '{{bad_token',
+    });
+    const resBadTeam = await postTeam(reqBadTeam);
+    assert.equal(resBadTeam.status, 400);
+    const jsonBadTeam = await resBadTeam.json();
+    assert.equal(jsonBadTeam.success, false);
+
+    // 3. Incident Status Mutation with Malformed JSON
+    const { PATCH: patchIncident } = await import('../src/app/api/v1/incidents/route');
+    const reqBadIncident = new NextRequest('http://localhost:3000/api/v1/incidents', {
+      method: 'PATCH',
+      body: '[invalid',
+    });
+    const resBadIncident = await patchIncident(reqBadIncident);
+    assert.equal(resBadIncident.status, 400);
+
+    // 4. Alert Rule Creation with Malformed JSON
+    const { POST: postRule } = await import('../src/app/api/v1/alerts/rules/route');
+    const reqBadRule = new NextRequest('http://localhost:3000/api/v1/alerts/rules', {
+      method: 'POST',
+      body: '{"threshold":',
+    });
+    const resBadRule = await postRule(reqBadRule);
+    assert.equal(resBadRule.status, 400);
+
+    // 5. Synthetic Probe Check with Malformed JSON
+    const { POST: postProbeCheck } = await import('../src/app/api/v1/probes/check/route');
+    const reqBadProbe = new NextRequest('http://localhost:3000/api/v1/probes/check', {
+      method: 'POST',
+      body: '{"not_json"',
+    });
+    const resBadProbe = await postProbeCheck(reqBadProbe);
+    assert.equal(resBadProbe.status, 400);
+  });
 });

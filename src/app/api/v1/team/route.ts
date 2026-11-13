@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { serverStore } from '@/lib/serverStore';
-import { getCorsHeaders, handleCorsPreflight } from '@/lib/cors';
+import { getCorsHeaders, handleCorsPreflight, parseJsonRequest } from '@/lib/cors';
+import { TeamMember } from '@/types';
 
 export const dynamic = 'force-dynamic';
 
@@ -13,7 +14,18 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   const corsHeaders = getCorsHeaders(req);
   try {
-    const { name, email, role = 'Developer' } = await req.json();
+    const parsed = await parseJsonRequest<{
+      name?: string;
+      email?: string;
+      role?: TeamMember['role'];
+    }>(req);
+    if (!parsed.ok) {
+      return NextResponse.json(
+        { success: false, error: parsed.error },
+        { status: 400, headers: corsHeaders }
+      );
+    }
+    const { name, email, role = 'Developer' } = parsed.data;
     if (!name || !email) {
       return NextResponse.json(
         { success: false, error: 'Name and email are required' },

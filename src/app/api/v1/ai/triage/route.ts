@@ -1,5 +1,12 @@
-import { NextResponse } from 'next/server';
+import { NextRequest, NextResponse } from 'next/server';
 import { choice, score, noul, TypeSafeClient } from '@typesafe-ai/sdk';
+import { getCorsHeaders, handleCorsPreflight, parseJsonRequest } from '@/lib/cors';
+
+export const dynamic = 'force-dynamic';
+
+export async function OPTIONS(req: NextRequest) {
+  return handleCorsPreflight(req);
+}
 
 export interface TelemetryTriagePayload {
   query?: string;
@@ -11,9 +18,17 @@ export interface TelemetryTriagePayload {
   affectedUsers?: number;
 }
 
-export async function POST(req: Request) {
+export async function POST(req: NextRequest) {
+  const corsHeaders = getCorsHeaders(req);
   try {
-    const payload: TelemetryTriagePayload = await req.json();
+    const parsed = await parseJsonRequest<TelemetryTriagePayload>(req);
+    if (!parsed.ok) {
+      return NextResponse.json(
+        { success: false, error: parsed.error },
+        { status: 400, headers: corsHeaders }
+      );
+    }
+    const payload = parsed.data;
 
     const p95 = payload.p95Latency ?? 42;
     const errors = payload.openErrorsCount ?? 0;
@@ -122,27 +137,30 @@ export async function POST(req: Request) {
     const severity = severityLabels[severityScore];
     const isActionable = actionabilityProbability >= 0.5;
 
-    return NextResponse.json({
-      success: true,
-      provider: 'calibrated-local',
-      category,
-      categoryConfidence,
-      severity,
-      severityScore,
-      isActionable,
-      actionabilityProbability,
-      telemetrySnapshot: {
-        p95LatencyMs: p95,
-        openErrorsCount: errors,
-        unhealthyNodesCount: degradedNodes,
-        activeIncidentsCount: incidents,
+    return NextResponse.json(
+      {
+        success: true,
+        provider: 'calibrated-local',
+        category,
+        categoryConfidence,
+        severity,
+        severityScore,
+        isActionable,
+        actionabilityProbability,
+        telemetrySnapshot: {
+          p95LatencyMs: p95,
+          openErrorsCount: errors,
+          unhealthyNodesCount: degradedNodes,
+          activeIncidentsCount: incidents,
+        },
+        timestamp: new Date().toISOString(),
       },
-      timestamp: new Date().toISOString(),
-    });
+      { headers: corsHeaders }
+    );
   } catch (error: any) {
     return NextResponse.json(
       { success: false, error: error.message || 'Triage execution failed' },
-      { status: 500 }
+      { status: 500, headers: corsHeaders }
     );
   }
 }

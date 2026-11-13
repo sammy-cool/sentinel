@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { serverStore } from '@/lib/serverStore';
-import { getCorsHeaders, handleCorsPreflight } from '@/lib/cors';
+import { getCorsHeaders, handleCorsPreflight, parseJsonRequest } from '@/lib/cors';
 
 export const dynamic = 'force-dynamic';
 
@@ -8,10 +8,16 @@ export async function POST(req: NextRequest) {
   const corsHeaders = getCorsHeaders(req);
   try {
     let retentionDays = 30;
-    try {
-      const body = await req.json();
-      if (body.retentionDays) retentionDays = Number(body.retentionDays);
-    } catch (_) {}
+    const parsed = await parseJsonRequest<{ retentionDays?: number }>(req);
+    if (!parsed.ok) {
+      return NextResponse.json(
+        { success: false, error: parsed.error },
+        { status: 400, headers: corsHeaders }
+      );
+    }
+    if (parsed.data.retentionDays) {
+      retentionDays = Number(parsed.data.retentionDays);
+    }
 
     const result = serverStore.pruneOldData(retentionDays);
     return NextResponse.json(

@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { serverStore } from '@/lib/serverStore';
-import { getCorsHeaders, handleCorsPreflight } from '@/lib/cors';
+import { getCorsHeaders, handleCorsPreflight, parseJsonRequest } from '@/lib/cors';
 
 export const dynamic = 'force-dynamic';
 
@@ -14,7 +14,14 @@ export async function POST(req: NextRequest) {
   const corsHeaders = getCorsHeaders(req);
 
   try {
-    const body = await req.json();
+    const parsed = await parseJsonRequest<Record<string, any>>(req);
+    if (!parsed.ok) {
+      return NextResponse.json(
+        { success: false, error: parsed.error },
+        { status: 400, headers: corsHeaders }
+      );
+    }
+    const body = parsed.data;
     const { id, name, platform = 'nextjs', environment = 'production', ingestionKey } = body;
 
     if (!name || !name.trim()) {
@@ -44,7 +51,14 @@ export async function POST(req: NextRequest) {
 export async function PATCH(req: NextRequest) {
   const corsHeaders = getCorsHeaders(req);
   try {
-    const { id } = await req.json();
+    const parsed = await parseJsonRequest<{ id?: string }>(req);
+    if (!parsed.ok) {
+      return NextResponse.json(
+        { success: false, error: parsed.error },
+        { status: 400, headers: corsHeaders }
+      );
+    }
+    const { id } = parsed.data;
     if (!id) {
       return NextResponse.json(
         { success: false, error: 'Project ID is required' },
