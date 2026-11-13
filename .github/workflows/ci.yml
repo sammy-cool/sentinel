@@ -8,7 +8,7 @@ on:
 
 jobs:
   verify:
-    name: 4-Pillars Protocol & Sonar Clean Code Gate
+    name: 5-Pillars Protocol & 12-Testing-Type Matrix Gate
     runs-on: ubuntu-latest
 
     steps:
@@ -33,16 +33,11 @@ jobs:
       - name: 'Pillar 3: SonarQube Clean Code Linter'
         run: npm run lint
 
-      - name: 'Pillar 4: Core Unit & React UI Component Tests'
-        run: |
-          npm run test:unit
-          npm run test:ui
-
-      - name: 'Pillar 5: Production Build Compilation Gate'
+      - name: 'Pillar 4: Production Build Compilation Gate'
         run: npm run build
 
-      - name: 'Pillar 6: Platform E2E & HTTP Integration Gate'
+      - name: 'Pillar 5: Comprehensive 12-Testing-Type Suite Matrix'
         run: |
           npm run start -- -p 3000 &
           until curl -s http://localhost:3000/api/v1/health > /dev/null; do sleep 1; done
-          npm run test:e2e
+          npm test
