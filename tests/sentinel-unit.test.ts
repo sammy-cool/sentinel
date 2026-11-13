@@ -3110,4 +3110,62 @@ describe('Sentinel Core Architecture & Unit Test Suite', () => {
     assert.equal(jsonBatchObject.status, 'success');
     assert.equal(jsonBatchObject.ingested, 4);
   });
+
+  test('81. AlertEngine Incident Escalation Lifecycle, Webhook Webcast & Project Pause Toggling', async () => {
+    const { alertEngine } = await import('../src/lib/alertEngine');
+    const { PATCH: patchProjects } = await import('../src/app/api/v1/projects/route');
+
+    // 1. AlertEngine Incident Escalation & Webhook Webcast
+    process.env.SLACK_WEBHOOK_URL = 'http://127.0.0.1:49998/webhook-test';
+    const uniqueRuleName = `Critical P99 Memory Burst ${Date.now()}`;
+    const mockRule = {
+      id: `rule-esc-${Date.now()}`,
+      name: uniqueRuleName,
+      signal: 'node.memory.usage',
+      threshold: 90,
+      severity: 'p1',
+      projectId: 'proj-1',
+    };
+
+    try {
+      (alertEngine as any).handleAlertTrigger(mockRule, 96.5);
+      const incidents = serverStore.getIncidents('proj-1');
+      const escalatedIncident = incidents.find((inc) => inc.title.includes(uniqueRuleName));
+      assert.ok(escalatedIncident, 'Escalated incident should be recorded in SQLite');
+      assert.equal(escalatedIncident.severity, 'P1');
+    } finally {
+      delete process.env.SLACK_WEBHOOK_URL;
+    }
+
+    // 2. Project Pause Toggling via PATCH /api/v1/projects
+    const validProj = serverStore.getProjects()[0];
+    const resPauseToggle = await patchProjects(
+      new NextRequest('http://localhost:3000/api/v1/projects', {
+        method: 'PATCH',
+        body: JSON.stringify({ id: validProj.id }),
+      })
+    );
+    assert.equal(resPauseToggle.status, 200);
+    const jsonPauseToggle = await resPauseToggle.json();
+    assert.equal(jsonPauseToggle.success, true);
+    assert.ok(
+      jsonPauseToggle.data.status === 'paused' || jsonPauseToggle.data.status === 'healthy'
+    );
+    assert.equal(
+      serverStore.isProjectPaused(validProj.id),
+      jsonPauseToggle.data.status === 'paused'
+    );
+
+    // Revert project pause status
+    const resPauseRevert = await patchProjects(
+      new NextRequest('http://localhost:3000/api/v1/projects', {
+        method: 'PATCH',
+        body: JSON.stringify({ id: validProj.id }),
+      })
+    );
+    assert.equal(resPauseRevert.status, 200);
+    const jsonPauseRevert = await resPauseRevert.json();
+    assert.equal(jsonPauseRevert.success, true);
+    assert.notEqual(jsonPauseRevert.data.status, jsonPauseToggle.data.status);
+  });
 });

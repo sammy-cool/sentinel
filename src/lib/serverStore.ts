@@ -1065,11 +1065,21 @@ class TelemetryStore {
         responders = JSON.parse(r.responders_json || '[]');
       } catch (_) {}
 
+      const rawSev = (r.severity || '').toString().toLowerCase();
+      let mappedSev: 'P1' | 'P2' | 'P3' | 'P4' = 'P3';
+      if (rawSev === 'critical' || rawSev === 'p1' || rawSev === 'p0') {
+        mappedSev = 'P1';
+      } else if (rawSev === 'major' || rawSev === 'p2') {
+        mappedSev = 'P2';
+      } else if (rawSev === 'p4' || rawSev === 'low') {
+        mappedSev = 'P4';
+      }
+
       return {
         id: r.id,
         incidentNumber: `INC-${r.id.replace(/^inc-/, '')}`,
         title: r.title,
-        severity: (r.severity === 'critical' ? 'P1' : r.severity === 'major' ? 'P2' : 'P3') as any,
+        severity: mappedSev,
         status: r.status as any,
         project: this.getProjectName(r.project_id),
         service: r.affected_service,
