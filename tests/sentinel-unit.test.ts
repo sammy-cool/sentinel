@@ -2983,4 +2983,131 @@ describe('Sentinel Core Architecture & Unit Test Suite', () => {
     // Clean up created project
     serverStore.deleteProject(jsonProjSuccess.data.id);
   });
+
+  test('80. Audit Logging Parameters, Synthetic Probes Deletion & Batch Ingestion Matrix', async () => {
+    const { POST: postAudit } = await import('../src/app/api/v1/audit/route');
+    const { POST: postProbes, DELETE: deleteProbes } =
+      await import('../src/app/api/v1/probes/route');
+    const { POST: postBatch } = await import('../src/app/api/v1/ingest/batch/route');
+
+    // 1. Audit log missing required parameters -> 400
+    const resAuditMissing = await postAudit(
+      new NextRequest('http://localhost:3000/api/v1/audit', {
+        method: 'POST',
+        body: JSON.stringify({ actorName: 'Admin' }),
+      })
+    );
+    assert.equal(resAuditMissing.status, 400);
+
+    // 2. Audit log with full parameters and x-forwarded-for IP -> 201
+    const resAuditValid = await postAudit(
+      new NextRequest('http://localhost:3000/api/v1/audit', {
+        method: 'POST',
+        headers: { 'x-forwarded-for': '198.51.100.42' },
+        body: JSON.stringify({
+          actorName: 'Security Officer',
+          actorEmail: 'secops@sentinel.dev',
+          actorRole: 'Admin',
+          action: 'project:pause',
+          targetType: 'project',
+          targetId: 'proj-1',
+          details: 'Maintenance pause initiated by secops',
+          projectId: 'proj-1',
+        }),
+      })
+    );
+    assert.equal(resAuditValid.status, 201);
+    const jsonAuditValid = await resAuditValid.json();
+    assert.equal(jsonAuditValid.success, true);
+    assert.equal(jsonAuditValid.data.ipAddress, '198.51.100.42');
+
+    // 3. Probes route: missing parameters -> 400
+    const resProbeMissing = await postProbes(
+      new NextRequest('http://localhost:3000/api/v1/probes', {
+        method: 'POST',
+        body: JSON.stringify({ name: 'Incomplete Probe' }),
+      })
+    );
+    assert.equal(resProbeMissing.status, 400);
+
+    // 4. Probes route: valid probe creation -> 201
+    const resProbeValid = await postProbes(
+      new NextRequest('http://localhost:3000/api/v1/probes', {
+        method: 'POST',
+        body: JSON.stringify({
+          name: 'Synthetic US-West Gateway',
+          url: 'https://us-west.gateway.internal/health',
+          city: 'San Francisco',
+          region: 'US-West',
+          intervalSeconds: 60,
+          projectId: 'proj-1',
+        }),
+      })
+    );
+    assert.equal(resProbeValid.status, 201);
+    const jsonProbeValid = await resProbeValid.json();
+    assert.equal(jsonProbeValid.success, true);
+    const createdProbeId = jsonProbeValid.data.id;
+
+    // 5. Probes route: delete missing id -> 400
+    const resProbeDelMissing = await deleteProbes(
+      new NextRequest('http://localhost:3000/api/v1/probes', {
+        method: 'DELETE',
+      })
+    );
+    assert.equal(resProbeDelMissing.status, 400);
+
+    // 6. Probes route: delete via searchParams query -> 200
+    const resProbeDelQuery = await deleteProbes(
+      new NextRequest(`http://localhost:3000/api/v1/probes?id=${createdProbeId}`, {
+        method: 'DELETE',
+      })
+    );
+    assert.equal(resProbeDelQuery.status, 200);
+    const jsonProbeDelQuery = await resProbeDelQuery.json();
+    assert.equal(jsonProbeDelQuery.success, true);
+
+    // 7. Probes route: delete via request body JSON
+    const tempProbe2 = serverStore.createSyntheticProbe({
+      name: 'Temp Probe Body Deletion',
+      url: 'https://temp.internal/health',
+      city: 'London',
+      region: 'EU-West',
+    });
+    const resProbeDelBody = await deleteProbes(
+      new NextRequest('http://localhost:3000/api/v1/probes', {
+        method: 'DELETE',
+        body: JSON.stringify({ id: tempProbe2.id }),
+      })
+    );
+    assert.equal(resProbeDelBody.status, 200);
+    const jsonProbeDelBody = await resProbeDelBody.json();
+    assert.equal(jsonProbeDelBody.success, true);
+
+    // 8. Batch Ingestion: heterogeneous object payload (logs, errors, vitals, spans) -> 200
+    const validProj = serverStore.getProjects()[0];
+    const resBatchObject = await postBatch(
+      new NextRequest('http://localhost:3000/api/v1/ingest/batch', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${validProj.ingestionKey}` },
+        body: JSON.stringify({
+          logs: [{ level: 'INFO', message: 'Batch log message', service: 'batch-worker' }],
+          errors: [{ type: 'BatchError', message: 'Batch error message', service: 'batch-worker' }],
+          vitals: [{ name: 'LCP', value: 1.8, service: 'batch-web', route: '/checkout' }],
+          spans: [
+            {
+              traceId: 'tr_batch_object',
+              name: 'GET /api/checkout',
+              service: 'batch-worker',
+              durationMs: 45,
+            },
+          ],
+        }),
+      })
+    );
+    assert.equal(resBatchObject.status, 200);
+    const jsonBatchObject = await resBatchObject.json();
+    assert.equal(jsonBatchObject.status, 'success');
+    assert.equal(jsonBatchObject.ingested, 4);
+  });
 });
