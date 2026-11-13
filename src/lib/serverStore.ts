@@ -240,19 +240,25 @@ class TelemetryStore {
     }
   }
 
-  // Delete Project & associated telemetry permanently
+  // Delete Project & associated telemetry permanently with atomic ACID rollback
   public deleteProject(id: string): boolean {
-    const res = db.prepare('DELETE FROM projects WHERE id = ?').run(id);
-    if (res.changes > 0) {
-      try {
-        db.prepare('DELETE FROM telemetry_logs WHERE project_id = ?').run(id);
-        db.prepare('DELETE FROM telemetry_spans WHERE project_id = ?').run(id);
-        db.prepare('DELETE FROM telemetry_vitals WHERE project_id = ?').run(id);
-        db.prepare('DELETE FROM telemetry_errors WHERE project_id = ?').run(id);
-      } catch (_) {}
-      return true;
+    const deleteTx = db.transaction((projId: string) => {
+      const res = db.prepare('DELETE FROM projects WHERE id = ?').run(projId);
+      if (res.changes > 0) {
+        db.prepare('DELETE FROM telemetry_logs WHERE project_id = ?').run(projId);
+        db.prepare('DELETE FROM telemetry_spans WHERE project_id = ?').run(projId);
+        db.prepare('DELETE FROM telemetry_vitals WHERE project_id = ?').run(projId);
+        db.prepare('DELETE FROM telemetry_errors WHERE project_id = ?').run(projId);
+        return true;
+      }
+      return false;
+    });
+
+    try {
+      return deleteTx(id);
+    } catch (_) {
+      return false;
     }
-    return false;
   }
 
   // Add Project

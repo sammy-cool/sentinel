@@ -2014,4 +2014,212 @@ describe('Sentinel Core Architecture & Unit Test Suite', () => {
     );
     assert.equal(resRetOpt.status, 204);
   });
+
+  test('66. Distributed Traces Tree Hierarchy, Conflict Upsert & Paused Ingestion Gate', () => {
+    // 1. Ingest parent and child spans
+    const traceId = `tr-unit-${Date.now()}`;
+    const span1Id = `sp-root-${Date.now()}`;
+    serverStore.recordSpan({
+      id: span1Id,
+      projectId: 'proj-1',
+      traceId,
+      name: 'HTTP POST /api/checkout',
+      service: 'order-service',
+      durationMs: 120,
+      startOffsetMs: 0,
+      status: 'ok',
+      tags: { 'http.status': '200' },
+    });
+
+    // Conflict Upsert: Ingest same spanId with modified duration & status
+    serverStore.recordSpan({
+      id: span1Id,
+      projectId: 'proj-1',
+      traceId,
+      name: 'HTTP POST /api/checkout',
+      service: 'order-service',
+      durationMs: 155,
+      startOffsetMs: 0,
+      status: 'error',
+      tags: { 'http.status': '500', error: 'true' },
+    });
+
+    // Ingest Child Span
+    const spanChildId = `sp-child-${Date.now()}`;
+    serverStore.recordSpan({
+      id: spanChildId,
+      projectId: 'proj-1',
+      traceId,
+      parentId: span1Id,
+      name: 'db.query SELECT * FROM inventory',
+      service: 'inventory-db',
+      durationMs: 45,
+      startOffsetMs: 10,
+      status: 'ok',
+    });
+
+    // Query Traces with tree hierarchy
+    const traces = serverStore.getTraces(10, 'proj-1');
+    assert.ok(Array.isArray(traces));
+    const targetTrace = traces.find((t) => t.traceId === traceId);
+    assert.ok(targetTrace !== undefined);
+    assert.equal(targetTrace.rootSpan.id, span1Id);
+    assert.equal(targetTrace.rootSpan.durationMs, 155);
+    assert.equal(targetTrace.rootSpan.status, 'error');
+    assert.ok(targetTrace.rootSpan.children && targetTrace.rootSpan.children.length === 1);
+    assert.equal(targetTrace.rootSpan.children[0].id, spanChildId);
+
+    // 2. Paused Project Rejection Verification
+    const pausedProj = serverStore.addProject({
+      name: `Paused Test Project ${Date.now()}`,
+      platform: 'nextjs',
+      environment: 'staging',
+    });
+    serverStore.toggleProjectPause(pausedProj.id);
+    assert.equal(serverStore.isProjectPaused(pausedProj.id), true);
+
+    // Record Span on paused project returns spanId without writing
+    const pausedSpanId = serverStore.recordSpan({
+      projectId: pausedProj.id,
+      traceId: 'tr-paused',
+      name: 'GET /test',
+      service: 'test-svc',
+      durationMs: 10,
+    });
+    assert.ok(pausedSpanId);
+
+    // Ingest Log on paused project returns suspended status
+    const pausedLog = serverStore.ingestLog({
+      projectId: pausedProj.id,
+      level: 'INFO',
+      service: 'test-svc',
+      message: 'This should be suspended',
+    });
+    assert.equal(pausedLog.message, 'Ingestion suspended: Project is paused');
+
+    // Ingest Error on paused project returns paused error event
+    const pausedErr = serverStore.ingestError(
+      {
+        projectId: pausedProj.id,
+        type: 'PausedError',
+        message: 'Paused exception',
+        service: 'test-svc',
+      },
+      pausedProj.id
+    );
+    assert.equal(pausedErr.id, 'err-paused');
+
+    // Record Vital on paused project returns safely
+    serverStore.recordVital(pausedProj.id, 'LCP', 1.5, 'test-svc');
+
+    // Clean up paused project
+    serverStore.deleteProject(pausedProj.id);
+  });
+
+  test('67. Atomic ACID Project Deletion, Error Status Edge Cases & Node Deduplication', () => {
+    // 1. Create a project with attached telemetry
+    const projToDelete = serverStore.addProject({
+      name: `Delete Target ${Date.now()}`,
+      platform: 'nodejs',
+      environment: 'development',
+    });
+
+    serverStore.ingestLog({
+      projectId: projToDelete.id,
+      level: 'WARN',
+      service: 'worker',
+      message: 'Pending deletion log',
+    });
+
+    serverStore.recordSpan({
+      projectId: projToDelete.id,
+      traceId: `tr-del-${Date.now()}`,
+      name: 'job:process',
+      service: 'worker',
+      durationMs: 25,
+    });
+
+    // Delete project with atomic ACID cascade
+    const deleted = serverStore.deleteProject(projToDelete.id);
+    assert.equal(deleted, true);
+
+    // Verify deletion of non-existent project returns false
+    const deletedAgain = serverStore.deleteProject('non-existent-proj-id');
+    assert.equal(deletedAgain, false);
+
+    // 2. Error status update edge case: non-existent error ID
+    const nonExistentErrorUpdated = serverStore.updateErrorStatus('err-invalid-999999', 'resolved');
+    assert.equal(nonExistentErrorUpdated, false);
+
+    // 3. Server Fleet Nodes deduplication and retrieval
+    const nodeName = `node-unit-worker-${Date.now()}`;
+    serverStore.recordServerNode({
+      id: `node-${Date.now()}-1`,
+      projectId: 'proj-1',
+      name: nodeName,
+      role: 'worker',
+      cpuPercent: 32,
+      ramPercent: 48,
+      heapUsedMb: 120,
+      heapTotalMb: 256,
+      eventLoopLagMs: 2.1,
+      diskUsagePercent: 40,
+      networkThroughputMb: 12.5,
+      uptimeHours: 96,
+      status: 'healthy',
+    });
+
+    // Register second heartbeat for same node name with updated metrics
+    serverStore.recordServerNode({
+      id: `node-${Date.now()}-2`,
+      projectId: 'proj-1',
+      name: nodeName,
+      role: 'worker',
+      cpuPercent: 35,
+      ramPercent: 50,
+      heapUsedMb: 130,
+      heapTotalMb: 256,
+      eventLoopLagMs: 2.3,
+      diskUsagePercent: 40,
+      networkThroughputMb: 15.0,
+      uptimeHours: 97,
+      status: 'healthy',
+    });
+
+    const nodes = serverStore.getServerNodes();
+    assert.ok(Array.isArray(nodes));
+    const matchingNodes = nodes.filter((n) => n.name === nodeName);
+    assert.equal(matchingNodes.length, 1);
+    assert.ok(matchingNodes[0].uptimeHours >= 96);
+  });
+
+  test('68. AlertEngine Daemon Lifecycle & Webhook Notification Dispatch Targets', async () => {
+    const engine = AlertEngine.getInstance();
+
+    // Verify synthetic probe execution
+    const probeCount = await engine.executeSyntheticProbes();
+    assert.ok(probeCount >= 0);
+
+    // Set mock webhook environment variables
+    const originalSlack = process.env.SLACK_WEBHOOK_URL;
+    const originalDiscord = process.env.DISCORD_WEBHOOK_URL;
+    process.env.SLACK_WEBHOOK_URL = 'http://localhost:3000/api/mock-slack';
+    process.env.DISCORD_WEBHOOK_URL = 'http://localhost:3000/api/mock-discord';
+
+    // Start Daemon
+    engine.startDaemon();
+    // Subsequent start call should safely return without double-interval
+    engine.startDaemon();
+
+    // Evaluate rules
+    const results = engine.evaluateAlertRules();
+    assert.ok(Array.isArray(results));
+
+    // Stop Daemon cleanly
+    engine.stopDaemon();
+
+    // Restore environment
+    process.env.SLACK_WEBHOOK_URL = originalSlack;
+    process.env.DISCORD_WEBHOOK_URL = originalDiscord;
+  });
 });
