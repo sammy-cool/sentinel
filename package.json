@@ -14,8 +14,9 @@
     "test:unit": "node --import tsx --test tests/sentinel-unit.test.ts",
     "test:ui": "node --import tsx --test tests/sentinel-ui.test.tsx",
     "test:e2e": "node --test tests/sentinel-e2e.test.js",
+    "test:coverage": "node --import tsx --experimental-test-coverage --test tests/sentinel-unit.test.ts",
     "test": "npm run test:unit && npm run test:ui && npm run test:e2e",
-    "check:all": "npm run format:check && npm run typecheck && npm run lint && npm test && npm run build"
+    "check:all": "npm run format:check && npm run typecheck && npm run lint && npm run build && npm test"
   },
   "dependencies": {
     "@types/better-sqlite3": "^9.6.0",

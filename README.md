@@ -223,11 +223,11 @@ npm run typecheck
 # 3. SonarQube Clean Code Linter (0 SonarJS Violations, 0 Warnings)
 npm run lint
 
-# 4. Multi-Tier Test Suites (117 Tests Passing — 100% Pass Rate)
+# 4. Multi-Tier Test Suites (118 Tests Passing — 100% Pass Rate)
 npm run test:unit  # 57 Core Architecture, Security, RBAC & Engine Tests
-npm run test:ui    # 30 React UI, UX, Design Tokens, WCAG 2.1 AAA & Split-Screen Parity Tests
+npm run test:ui    # 31 React UI, UX, Design Tokens, WCAG 2.1 AAA, Browser SDK & Split Parity Tests
 npm run test:e2e   # 30 Enterprise End-to-End API & Ingestion Tests
-npm test           # Runs all 117 tests across all 3 suites
+npm test           # Runs all 118 tests across all 3 suites
 
 # 5. Production Build Gate (Exit Code 0 Across All Static & Dynamic Routes)
 npm run build

@@ -1,4 +1,6 @@
 import './setup-jsdom';
+import fs from 'node:fs';
+import path from 'node:path';
 import { test, describe, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import React from 'react';
@@ -644,5 +646,48 @@ describe('Sentinel UI, UX, Design & Accessibility Test Suite', () => {
 
     assert.ok(screen.getByText('Project Fleet Management') !== null);
     assert.ok(screen.getByText(/Total Applications/i) !== null);
+  });
+
+  test('31. Browser SDK (public/sdk/sentinel.js) Verification and Public API', () => {
+    const sdkPath = path.resolve(process.cwd(), 'public/sdk/sentinel.js');
+    assert.ok(fs.existsSync(sdkPath), 'public/sdk/sentinel.js must exist');
+    const sdkCode = fs.readFileSync(sdkPath, 'utf-8');
+
+    // Create script tag with configuration attributes
+    const script = document.createElement('script');
+    script.setAttribute('data-project-id', 'test-proj-sdk');
+    script.setAttribute('data-ingest-key', 'snt_test_sdk_key');
+    script.setAttribute('data-api-url', 'http://localhost:3000');
+    document.head.appendChild(script);
+
+    // Reset sentinel loaded flag in case already loaded
+    delete (window as any).__SENTINEL_LOADED__;
+    delete (window as any).Sentinel;
+
+    // Execute SDK script in the window context
+    const runSDK = new Function('window', 'document', sdkCode);
+    runSDK(window, document);
+
+    const Sentinel = (window as any).Sentinel;
+    assert.ok(Sentinel !== undefined, 'window.Sentinel must be defined');
+    assert.equal(Sentinel.version, '2.0.0');
+    assert.equal(typeof Sentinel.log, 'function');
+    assert.equal(typeof Sentinel.error, 'function');
+    assert.equal(typeof Sentinel.flush, 'function');
+
+    // Test log invocation with sensitive attributes (PII redaction)
+    Sentinel.log('info', 'Customer login event', {
+      userEmail: 'alice@enterprise.com',
+      authToken: 'Bearer secret_token_xyz',
+    });
+
+    // Test error invocation with error object
+    const testError = new Error('Simulated frontend unhandled exception');
+    Sentinel.error(testError, { component: 'CheckoutModal' });
+
+    // Test flush
+    assert.doesNotThrow(() => {
+      Sentinel.flush();
+    });
   });
 });

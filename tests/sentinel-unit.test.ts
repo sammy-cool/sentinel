@@ -1191,7 +1191,7 @@ describe('Sentinel Core Architecture & Unit Test Suite', () => {
     assert.ok(tableNames.includes('incidents'));
   });
 
-  test('54. Node SDK Process-level Handlers and Heartbeat Tick Evaluation', () => {
+  test('54. Node SDK Process-level Handlers and Heartbeat Tick Evaluation', async () => {
     const sdk = require('../packages/node-sdk/index.js');
     const uncaughtListeners = process.listeners('uncaughtException');
     const rejectionListeners = process.listeners('unhandledRejection');
@@ -1218,9 +1218,15 @@ describe('Sentinel Core Architecture & Unit Test Suite', () => {
       (lastRejection as any)('String rejection reason', Promise.resolve());
     }
 
-    // Call startHeartbeat directly and verify timer
+    // Call startHeartbeat with quick interval to exercise full heartbeat tick execution
+    sdk.instance.config.heartbeatIntervalMs = 20;
     sdk.instance.startHeartbeat();
     assert.ok(sdk.instance.heartbeatTimer !== null);
+    await new Promise((resolve) => setTimeout(resolve, 60));
+    if (sdk.instance.heartbeatTimer) {
+      clearInterval(sdk.instance.heartbeatTimer);
+      sdk.instance.heartbeatTimer = null;
+    }
   });
 
   test('55. AlertEngine Sustained Anomaly Triggering and Webhook Dispatch', async () => {

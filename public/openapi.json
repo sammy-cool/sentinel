@@ -76,6 +76,85 @@
         "summary": "Retrieve Administrative Audit Trail",
         "responses": { "200": { "description": "Array of immutable audit entries" } }
       }
+    },
+    "/api/v1/telemetry/stream": {
+      "get": {
+        "summary": "Unified Live Telemetry Stream",
+        "description": "Returns bounded real-time telemetry snapshot (logs, errors, vitals, traces, probes, incidents).",
+        "parameters": [
+          { "name": "limit", "in": "query", "schema": { "type": "integer", "default": 200 } },
+          { "name": "projectId", "in": "query", "schema": { "type": "string" } },
+          { "name": "service", "in": "query", "schema": { "type": "string" } }
+        ],
+        "responses": { "200": { "description": "Telemetry stream payload" } }
+      }
+    },
+    "/api/v1/ingest/events": {
+      "post": {
+        "summary": "Single Event Ingestion",
+        "description": "Ingests structured log events with automatic PII scrubbing and rate limiting.",
+        "security": [{ "ApiKeyAuth": [] }],
+        "responses": {
+          "200": { "description": "Event accepted" },
+          "400": { "description": "Bad request" }
+        }
+      }
+    },
+    "/api/v1/ingest/errors": {
+      "post": {
+        "summary": "Runtime Exception Ingestion",
+        "description": "Ingests stack traces with symbolication and automatic incident escalation.",
+        "security": [{ "ApiKeyAuth": [] }],
+        "responses": { "200": { "description": "Error recorded" } }
+      }
+    },
+    "/api/v1/ingest/spans": {
+      "post": {
+        "summary": "Distributed Trace Span Ingestion",
+        "description": "Accepts distributed trace spans with W3C Traceparent linkage.",
+        "security": [{ "ApiKeyAuth": [] }],
+        "responses": { "200": { "description": "Span registered" } }
+      }
+    },
+    "/api/v1/ingest/vitals": {
+      "post": {
+        "summary": "Google Core Web Vitals (RUM) Ingestion",
+        "description": "Ingests LCP, INP, CLS, FCP, TTFB measurements from browser agents.",
+        "security": [{ "ApiKeyAuth": [] }],
+        "responses": { "200": { "description": "Vital recorded" } }
+      }
+    },
+    "/api/v1/ingest/heartbeat": {
+      "post": {
+        "summary": "Node Fleet Diagnostic Heartbeat",
+        "description": "Ingests CPU percentage, memory heap, and event loop lag from Node.js runtimes.",
+        "security": [{ "ApiKeyAuth": [] }],
+        "responses": { "200": { "description": "Heartbeat updated" } }
+      }
+    },
+    "/v1/traces": {
+      "post": {
+        "summary": "W3C OpenTelemetry OTLP Traces Ingestion",
+        "description": "Native OpenTelemetry protocol trace endpoint.",
+        "security": [{ "ApiKeyAuth": [] }],
+        "responses": { "200": { "description": "OTLP traces accepted" } }
+      }
+    },
+    "/v1/metrics": {
+      "post": {
+        "summary": "OpenTelemetry OTLP Metrics Ingestion",
+        "description": "Native OpenTelemetry protocol metrics endpoint.",
+        "security": [{ "ApiKeyAuth": [] }],
+        "responses": { "200": { "description": "OTLP metrics accepted" } }
+      }
+    },
+    "/v1/logs": {
+      "post": {
+        "summary": "OpenTelemetry OTLP Logs Ingestion",
+        "description": "Native OpenTelemetry protocol log streaming endpoint.",
+        "security": [{ "ApiKeyAuth": [] }],
+        "responses": { "200": { "description": "OTLP logs accepted" } }
+      }
     }
   },
   "components": {

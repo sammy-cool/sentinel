@@ -5,13 +5,57 @@
  */
 
 const assert = require('node:assert/strict');
-const { test, describe } = require('node:test');
+const { test, describe, before, after } = require('node:test');
+const { spawn } = require('node:child_process');
 
 const BASE_URL = process.env.SENTINEL_URL || 'http://localhost:3000';
 const TEST_KEY = 'snt_live_ecom_7f8a9b2c3d4e';
 const PROJECT_ID = 'proj-1';
 
+let spawnedServer = null;
+
 describe('Sentinel Enterprise Platform Verification Suite', () => {
+  before(async () => {
+    // Check if target server is already healthy
+    try {
+      const check = await fetch(`${BASE_URL}/api/v1/health`, {
+        signal: AbortSignal.timeout(1500),
+      });
+      if (check.ok) return;
+    } catch (_) {}
+
+    // Spawn server in production mode
+    spawnedServer = spawn('npm run start -- -p 3000', {
+      shell: true,
+      stdio: 'ignore',
+      detached: true,
+    });
+    if (spawnedServer.unref) spawnedServer.unref();
+
+    const startTime = Date.now();
+    while (Date.now() - startTime < 30000) {
+      try {
+        const res = await fetch(`${BASE_URL}/api/v1/health`, {
+          signal: AbortSignal.timeout(1000),
+        });
+        if (res.ok) return;
+      } catch (_) {}
+      await new Promise((r) => setTimeout(r, 500));
+    }
+    throw new Error('Timed out waiting for Sentinel server on ' + BASE_URL);
+  });
+
+  after(() => {
+    if (spawnedServer && spawnedServer.pid) {
+      try {
+        process.kill(-spawnedServer.pid, 'SIGKILL');
+      } catch (_) {
+        try {
+          spawnedServer.kill('SIGKILL');
+        } catch (_) {}
+      }
+    }
+  });
   test('1. System Health & Stream Endpoint', async () => {
     const res = await fetch(`${BASE_URL}/api/v1/telemetry/stream?limit=50`);
     assert.equal(res.status, 200, 'Stream must respond with HTTP 200');
