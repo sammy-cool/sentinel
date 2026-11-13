@@ -30,8 +30,8 @@ export async function POST(req: NextRequest) {
     }
     const payload = parsed.data;
 
-    const p95 = payload.p95Latency ?? 42;
-    const errors = payload.openErrorsCount ?? 0;
+    const p95 = payload.p95Latency ?? (payload as any).p95 ?? 42;
+    const errors = payload.openErrorsCount ?? (payload as any).errors ?? 0;
     const degradedNodes = payload.unhealthyNodesCount ?? 0;
     const incidents = payload.activeIncidentsCount ?? 0;
     const slowQueries = payload.slowQueriesCount ?? 0;

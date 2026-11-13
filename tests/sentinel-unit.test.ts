@@ -2295,4 +2295,332 @@ describe('Sentinel Core Architecture & Unit Test Suite', () => {
     // Clean up
     (engine as any).triggerCooldowns.clear();
   });
+
+  test('72. Audit Logging Lifecycle, Defensive Project Mutations & Rule Deletion Validation', async () => {
+    const { POST: postAudit } = await import('../src/app/api/v1/audit/route');
+    const {
+      POST: postProject,
+      PATCH: patchProject,
+      DELETE: deleteProject,
+    } = await import('../src/app/api/v1/projects/route');
+    const { PATCH: patchRule, DELETE: deleteRule } =
+      await import('../src/app/api/v1/alerts/rules/route');
+    const { POST: postRetention } = await import('../src/app/api/v1/settings/retention/route');
+
+    // 1. Audit POST: missing required fields -> 400
+    const reqAuditBad = new NextRequest('http://localhost:3000/api/v1/audit', {
+      method: 'POST',
+      body: JSON.stringify({ actorName: 'Admin' }),
+    });
+    const resAuditBad = await postAudit(reqAuditBad);
+    assert.equal(resAuditBad.status, 400);
+
+    // 2. Audit POST: valid audit record -> 201
+    const reqAuditGood = new NextRequest('http://localhost:3000/api/v1/audit', {
+      method: 'POST',
+      body: JSON.stringify({
+        actorName: 'Security Officer',
+        actorEmail: 'secops@sentinel.dev',
+        actorRole: 'Admin',
+        action: 'api_key_rotated',
+        targetType: 'project',
+        targetId: 'proj-1',
+        details: 'Rotated secondary ingestion credentials',
+      }),
+    });
+    const resAuditGood = await postAudit(reqAuditGood);
+    assert.equal(resAuditGood.status, 201);
+    const jsonAudit = await resAuditGood.json();
+    assert.equal(jsonAudit.success, true);
+    assert.equal(jsonAudit.data.action, 'api_key_rotated');
+
+    // 3. Projects POST with malformed JSON body -> 400
+    const reqProjBad = new NextRequest('http://localhost:3000/api/v1/projects', {
+      method: 'POST',
+      body: 'invalid-json-content-{{{{',
+    });
+    const resProjBad = await postProject(reqProjBad);
+    assert.equal(resProjBad.status, 400);
+
+    // 4. Projects PATCH with missing ID -> 400
+    const reqProjPatchMissing = new NextRequest('http://localhost:3000/api/v1/projects', {
+      method: 'PATCH',
+      body: JSON.stringify({}),
+    });
+    const resProjPatchMissing = await patchProject(reqProjPatchMissing);
+    assert.equal(resProjPatchMissing.status, 400);
+
+    // 5. Projects PATCH with non-existent project ID -> 404
+    const reqProjPatchNotFound = new NextRequest('http://localhost:3000/api/v1/projects', {
+      method: 'PATCH',
+      body: JSON.stringify({ id: 'proj-non-existent-999999' }),
+    });
+    const resProjPatchNotFound = await patchProject(reqProjPatchNotFound);
+    assert.equal(resProjPatchNotFound.status, 404);
+
+    // 6. Projects DELETE with missing ID -> 400
+    const reqProjDelMissing = new NextRequest('http://localhost:3000/api/v1/projects', {
+      method: 'DELETE',
+    });
+    const resProjDelMissing = await deleteProject(reqProjDelMissing);
+    assert.equal(resProjDelMissing.status, 400);
+
+    // 7. Alert Rules PATCH with missing rule ID -> 400
+    const reqRulePatchMissing = new NextRequest('http://localhost:3000/api/v1/alerts/rules', {
+      method: 'PATCH',
+      body: JSON.stringify({}),
+    });
+    const resRulePatchMissing = await patchRule(reqRulePatchMissing);
+    assert.equal(resRulePatchMissing.status, 400);
+
+    // 8. Alert Rules DELETE with missing rule ID -> 400
+    const reqRuleDelMissing = new NextRequest('http://localhost:3000/api/v1/alerts/rules', {
+      method: 'DELETE',
+    });
+    const resRuleDelMissing = await deleteRule(reqRuleDelMissing);
+    assert.equal(resRuleDelMissing.status, 400);
+
+    // 9. Retention POST with malformed JSON -> 400
+    const reqRetBad = new NextRequest('http://localhost:3000/api/v1/settings/retention', {
+      method: 'POST',
+      body: 'malformed-json-payload',
+    });
+    const resRetBad = await postRetention(reqRetBad);
+    assert.equal(resRetBad.status, 400);
+  });
+
+  test('73. TypeSafe AI Triage Multi-Severity Decision Matrix & Synthetic Probe Execution', async () => {
+    const { POST: postTriage } = await import('../src/app/api/v1/ai/triage/route');
+    const { POST: postCheck } = await import('../src/app/api/v1/probes/check/route');
+
+    // 1. P1 Severity: Heavy runtime errors and affected users
+    const resP1 = await postTriage(
+      new NextRequest('http://localhost:3000/api/v1/ai/triage', {
+        method: 'POST',
+        body: JSON.stringify({
+          errors: 12,
+          affectedUsers: 100,
+        }),
+      })
+    );
+    assert.equal(resP1.status, 200);
+    const jsonP1 = await resP1.json();
+    assert.equal(jsonP1.category, 'unhandled_runtime_exception');
+    assert.equal(jsonP1.severity, 'P1');
+    assert.equal(jsonP1.isActionable, true);
+
+    // 2. P2 Severity (Database Saturation): Elevated slow queries
+    const resP2Db = await postTriage(
+      new NextRequest('http://localhost:3000/api/v1/ai/triage', {
+        method: 'POST',
+        body: JSON.stringify({
+          errors: 0,
+          p95: 180,
+          slowQueriesCount: 5,
+        }),
+      })
+    );
+    assert.equal(resP2Db.status, 200);
+    const jsonP2Db = await resP2Db.json();
+    assert.equal(jsonP2Db.category, 'database_saturation');
+    assert.equal(jsonP2Db.severity, 'P2');
+    assert.equal(jsonP2Db.isActionable, true);
+
+    // 3. P2 Severity (Latency Surge): Elevated p95 latency without high errors
+    const resP2Lat = await postTriage(
+      new NextRequest('http://localhost:3000/api/v1/ai/triage', {
+        method: 'POST',
+        body: JSON.stringify({
+          errors: 0,
+          p95: 350,
+          slowQueriesCount: 0,
+        }),
+      })
+    );
+    assert.equal(resP2Lat.status, 200);
+    const jsonP2Lat = await resP2Lat.json();
+    assert.equal(jsonP2Lat.category, 'latency_surge');
+    assert.equal(jsonP2Lat.severity, 'P2');
+
+    // 4. P3 Severity (Node Memory Leak): Degraded cluster nodes
+    const resP3 = await postTriage(
+      new NextRequest('http://localhost:3000/api/v1/ai/triage', {
+        method: 'POST',
+        body: JSON.stringify({
+          errors: 0,
+          p95: 50,
+          unhealthyNodesCount: 2,
+        }),
+      })
+    );
+    assert.equal(resP3.status, 200);
+    const jsonP3 = await resP3.json();
+    assert.equal(jsonP3.category, 'node_memory_leak');
+    assert.equal(jsonP3.severity, 'P3');
+    assert.equal(jsonP3.isActionable, true);
+
+    // 5. P4 Severity: Low-level isolated warning
+    const resP4 = await postTriage(
+      new NextRequest('http://localhost:3000/api/v1/ai/triage', {
+        method: 'POST',
+        body: JSON.stringify({
+          openErrorsCount: 1,
+          p95: 40,
+        }),
+      })
+    );
+    assert.equal(resP4.status, 200);
+    const jsonP4 = await resP4.json();
+    assert.equal(jsonP4.category, 'unhandled_runtime_exception');
+    assert.equal(jsonP4.severity, 'P4');
+    assert.equal(jsonP4.isActionable, false);
+
+    // 6. P5 Severity: Nominal system health
+    const resP5 = await postTriage(
+      new NextRequest('http://localhost:3000/api/v1/ai/triage', {
+        method: 'POST',
+        body: JSON.stringify({
+          errors: 0,
+          p95: 30,
+          unhealthyNodesCount: 0,
+          slowQueriesCount: 0,
+          activeIncidentsCount: 0,
+        }),
+      })
+    );
+    assert.equal(resP5.status, 200);
+    const jsonP5 = await resP5.json();
+    assert.equal(jsonP5.category, 'nominal');
+    assert.equal(jsonP5.severity, 'P5');
+    assert.equal(jsonP5.isActionable, false);
+
+    // 7. Synthetic Probe Check against closed port (verifies catch and down status formatting)
+    const resProbeDown = await postCheck(
+      new NextRequest('http://localhost:3000/api/v1/probes/check', {
+        method: 'POST',
+        body: JSON.stringify({ url: 'http://127.0.0.1:49999/probe-unreachable' }),
+      })
+    );
+    assert.equal(resProbeDown.status, 200);
+    const jsonProbeDown = await resProbeDown.json();
+    assert.equal(jsonProbeDown.success, true);
+    assert.equal(jsonProbeDown.data.status, 'down');
+    assert.equal(jsonProbeDown.data.httpStatus, 0);
+    assert.ok(jsonProbeDown.data.error);
+  });
+
+  test('74. Ingestion Rate Limiting Throttling (HTTP 429) & Ingestion Validation Gates', async () => {
+    const { POST: postErrors } = await import('../src/app/api/v1/ingest/errors/route');
+    const { POST: postEvents } = await import('../src/app/api/v1/ingest/events/route');
+    const { POST: postSpans } = await import('../src/app/api/v1/ingest/spans/route');
+    const { POST: postVitals } = await import('../src/app/api/v1/ingest/vitals/route');
+    const { POST: postHeartbeat } = await import('../src/app/api/v1/ingest/heartbeat/route');
+
+    // Create a temporary project for rate-limit and validation gate tests
+    const throttleProj = serverStore.addProject({
+      name: `Throttle Project ${Date.now()}`,
+      platform: 'nodejs',
+      environment: 'development',
+    });
+    const authHeader = `Bearer ${throttleProj.ingestionKey}`;
+
+    // Artificially saturate the rate limit bucket for this project's key
+    (serverStore as any).rateLimitWindows.set(throttleProj.ingestionKey, {
+      count: 9999,
+      resetAt: Date.now() + 60000,
+    });
+
+    // 1. Errors ingestion throttled -> 429
+    const resErrThrottled = await postErrors(
+      new NextRequest('http://localhost:3000/api/v1/ingest/errors', {
+        method: 'POST',
+        headers: { Authorization: authHeader },
+        body: JSON.stringify({
+          projectId: throttleProj.id,
+          type: 'ThrottledError',
+          message: 'Should be rejected by 429 rate limiter',
+        }),
+      })
+    );
+    assert.equal(resErrThrottled.status, 429);
+    assert.equal(resErrThrottled.headers.get('Retry-After'), '60');
+
+    // 2. Events ingestion throttled -> 429
+    const resEventThrottled = await postEvents(
+      new NextRequest('http://localhost:3000/api/v1/ingest/events', {
+        method: 'POST',
+        headers: { Authorization: authHeader },
+        body: JSON.stringify({
+          projectId: throttleProj.id,
+          message: 'Throttled event',
+        }),
+      })
+    );
+    assert.equal(resEventThrottled.status, 429);
+
+    // 3. Spans ingestion throttled -> 429
+    const resSpanThrottled = await postSpans(
+      new NextRequest('http://localhost:3000/api/v1/ingest/spans', {
+        method: 'POST',
+        headers: { Authorization: authHeader },
+        body: JSON.stringify({
+          projectId: throttleProj.id,
+          traceId: 'tr-throttled',
+          name: 'GET /throttled',
+          durationMs: 10,
+        }),
+      })
+    );
+    assert.equal(resSpanThrottled.status, 429);
+
+    // 4. Vitals ingestion throttled -> 429
+    const resVitalThrottled = await postVitals(
+      new NextRequest('http://localhost:3000/api/v1/ingest/vitals', {
+        method: 'POST',
+        headers: { Authorization: authHeader },
+        body: JSON.stringify({
+          projectId: throttleProj.id,
+          name: 'TTFB',
+          value: 200,
+        }),
+      })
+    );
+    assert.equal(resVitalThrottled.status, 429);
+
+    // Clean up rate-limit saturation bucket
+    (serverStore as any).rateLimitWindows.delete(throttleProj.ingestionKey);
+
+    // 5. Spans ingestion with empty array / missing traceId -> 400
+    const resSpanEmpty = await postSpans(
+      new NextRequest('http://localhost:3000/api/v1/ingest/spans', {
+        method: 'POST',
+        headers: { Authorization: authHeader },
+        body: JSON.stringify([]),
+      })
+    );
+    assert.equal(resSpanEmpty.status, 400);
+
+    // 6. Vitals ingestion missing name -> 400
+    const resVitalMissing = await postVitals(
+      new NextRequest('http://localhost:3000/api/v1/ingest/vitals', {
+        method: 'POST',
+        headers: { Authorization: authHeader },
+        body: JSON.stringify({ projectId: throttleProj.id }),
+      })
+    );
+    assert.equal(resVitalMissing.status, 400);
+
+    // 7. Heartbeat ingestion missing nodeId -> 400
+    const resHeartbeatMissing = await postHeartbeat(
+      new NextRequest('http://localhost:3000/api/v1/ingest/heartbeat', {
+        method: 'POST',
+        headers: { Authorization: authHeader },
+        body: JSON.stringify({ projectId: throttleProj.id }),
+      })
+    );
+    assert.equal(resHeartbeatMissing.status, 400);
+
+    // Clean up test project
+    serverStore.deleteProject(throttleProj.id);
+  });
 });
