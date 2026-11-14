@@ -3453,4 +3453,91 @@ describe('Sentinel Core Architecture & Unit Test Suite', () => {
     const jsonIncBad = await resIncBad.json();
     assert.equal(jsonIncBad.error, 'Missing incident id or status');
   });
+
+  test('85. SQLite Schema Cold-Start Bootstrap, Seed Idempotency & Edge Defense Gates', async () => {
+    const Database = (await import('better-sqlite3')).default;
+    const { initSchema, seedInitialData } = await import('../src/lib/db');
+    const { PATCH: patchProjects, DELETE: deleteProjects } =
+      await import('../src/app/api/v1/projects/route');
+    const { DELETE: deleteAlertRule } = await import('../src/app/api/v1/alerts/rules/route');
+    const { POST: postAudit } = await import('../src/app/api/v1/audit/route');
+
+    // 1. In-Memory SQLite Schema Initialization & Cold-Start Seeding
+    const memDb = new Database(':memory:');
+    initSchema(memDb);
+    seedInitialData(memDb);
+
+    // Assert initial seeds populated in empty in-memory DB
+    const projCount = (memDb.prepare('SELECT count(*) as c FROM projects').get() as any).c;
+    assert.equal(projCount, 1, 'Default enterprise project seeded in cold database');
+
+    const incCount = (memDb.prepare('SELECT count(*) as c FROM incidents').get() as any).c;
+    assert.equal(incCount, 2, 'Default incidents seeded');
+
+    const rulesCount = (memDb.prepare('SELECT count(*) as c FROM alert_rules').get() as any).c;
+    assert.equal(rulesCount, 4, 'Default alert rules seeded');
+
+    const teamCount = (memDb.prepare('SELECT count(*) as c FROM team_members').get() as any).c;
+    assert.equal(teamCount, 4, 'Default team members seeded');
+
+    const probeCount = (memDb.prepare('SELECT count(*) as c FROM synthetic_probes').get() as any).c;
+    assert.equal(probeCount, 4, 'Default synthetic probes seeded');
+
+    const retCount = (memDb.prepare('SELECT count(*) as c FROM retention_policies').get() as any).c;
+    assert.equal(retCount, 4, 'Default retention policies seeded');
+
+    const audCount = (memDb.prepare('SELECT count(*) as c FROM audit_logs').get() as any).c;
+    assert.equal(audCount, 2, 'Default audit trail seeded');
+
+    // 2. Seeding Idempotency Verification (Second invocation does not duplicate or throw)
+    seedInitialData(memDb);
+    const projCount2 = (memDb.prepare('SELECT count(*) as c FROM projects').get() as any).c;
+    assert.equal(projCount2, 1, 'Cold seeding is strictly idempotent');
+    memDb.close();
+
+    // 3. Projects PATCH Nonexistent Project -> HTTP 404
+    const resPatchMissing = await patchProjects(
+      new NextRequest('http://localhost:3000/api/v1/projects', {
+        method: 'PATCH',
+        body: JSON.stringify({ id: 'proj-nonexistent-404' }),
+      })
+    );
+    assert.equal(resPatchMissing.status, 404);
+    const jsonPatchMissing = await resPatchMissing.json();
+    assert.equal(jsonPatchMissing.error, 'Project not found');
+
+    // 4. Projects DELETE Missing ID Parameter -> HTTP 400
+    const resDelNoId = await deleteProjects(
+      new NextRequest('http://localhost:3000/api/v1/projects', { method: 'DELETE' })
+    );
+    assert.equal(resDelNoId.status, 400);
+    const jsonDelNoId = await resDelNoId.json();
+    assert.equal(jsonDelNoId.error, 'Project ID is required');
+
+    // 5. Alert Rules DELETE Missing ID -> HTTP 400
+    const resRuleDelNoId = await deleteAlertRule(
+      new NextRequest('http://localhost:3000/api/v1/alerts/rules', { method: 'DELETE' })
+    );
+    assert.equal(resRuleDelNoId.status, 400);
+    const jsonRuleDelNoId = await resRuleDelNoId.json();
+    assert.equal(jsonRuleDelNoId.error, 'Missing alert rule id for deletion');
+
+    // 6. Audit Route Successful POST Creation -> HTTP 201
+    const resAuditPost = await postAudit(
+      new NextRequest('http://localhost:3000/api/v1/audit', {
+        method: 'POST',
+        body: JSON.stringify({
+          actorName: 'Security Automated Verifier',
+          action: 'project:audit:verify',
+          targetType: 'project',
+          targetId: 'proj-1',
+          details: 'Verified cryptographic audit log persistence in SQLite WAL.',
+        }),
+      })
+    );
+    assert.equal(resAuditPost.status, 201);
+    const jsonAuditPost = await resAuditPost.json();
+    assert.equal(jsonAuditPost.success, true);
+    assert.equal(jsonAuditPost.data.action, 'project:audit:verify');
+  });
 });
