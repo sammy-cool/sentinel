@@ -4056,4 +4056,126 @@ describe('Sentinel Core Architecture & Unit Test Suite', () => {
     });
     assert.ok(ingestedSpanId);
   });
+
+  test('89. Array Batch Type Routing, Ingestion Quota Throttling (429) & Probe Status Mapping', async () => {
+    const { POST: postBatch } = await import('../src/app/api/v1/ingest/batch/route');
+    const { POST: postErrors } = await import('../src/app/api/v1/ingest/errors/route');
+    const { POST: postEvents } = await import('../src/app/api/v1/ingest/events/route');
+    const { POST: postProbeCheck } = await import('../src/app/api/v1/probes/check/route');
+
+    const validProj = serverStore.getProjects()[0];
+    const authHeader = `Bearer ${validProj.ingestionKey}`;
+
+    // 1. Array Batch Ingestion with automatic Vital and Span routing
+    const resArrayBatch = await postBatch(
+      new NextRequest('http://localhost:3000/api/v1/ingest/batch', {
+        method: 'POST',
+        headers: { Authorization: authHeader },
+        body: JSON.stringify([
+          { name: 'FID', value: 18, service: 'frontend' },
+          { traceId: 'tr_arr_span', spanId: 'sp_arr_span', name: 'GET /feed', durationMs: 45 },
+          { level: 'INFO', message: 'Array batch log message' },
+        ]),
+      })
+    );
+    assert.equal(resArrayBatch.status, 200);
+    const jsonArrBatch = await resArrayBatch.json();
+    assert.equal(jsonArrBatch.status, 'success');
+    assert.equal(jsonArrBatch.ingested, 3);
+
+    // 2. Ingestion Rate Limiting Throttling (HTTP 429) across endpoints
+    const originalRateWindows = (serverStore as any).rateLimitWindows;
+    const cleanKey = validProj.ingestionKey;
+    originalRateWindows.set(cleanKey, { count: 2000, resetAt: Date.now() + 60000 });
+
+    try {
+      // Ingest Batch Throttling (HTTP 429)
+      const resBatch429 = await postBatch(
+        new NextRequest('http://localhost:3000/api/v1/ingest/batch', {
+          method: 'POST',
+          headers: { Authorization: authHeader },
+          body: JSON.stringify([{ level: 'INFO', message: 'throttled log' }]),
+        })
+      );
+      assert.equal(resBatch429.status, 429);
+      const jsonBatch429 = await resBatch429.json();
+      assert.equal(jsonBatch429.success, false);
+      assert.equal(jsonBatch429.retryAfter, 60);
+
+      // Ingest Errors Throttling (HTTP 429)
+      const resErrors429 = await postErrors(
+        new NextRequest('http://localhost:3000/api/v1/ingest/errors', {
+          method: 'POST',
+          headers: { Authorization: authHeader },
+          body: JSON.stringify({
+            projectId: validProj.id,
+            type: 'QuotaError',
+            message: 'Too many requests',
+          }),
+        })
+      );
+      assert.equal(resErrors429.status, 429);
+      const jsonErrors429 = await resErrors429.json();
+      assert.equal(jsonErrors429.success, false);
+
+      // Ingest Events Throttling (HTTP 429)
+      const resEvents429 = await postEvents(
+        new NextRequest('http://localhost:3000/api/v1/ingest/events', {
+          method: 'POST',
+          headers: { Authorization: authHeader },
+          body: JSON.stringify({
+            projectId: validProj.id,
+            name: 'throttled.event',
+          }),
+        })
+      );
+      assert.equal(resEvents429.status, 429);
+    } finally {
+      originalRateWindows.delete(cleanKey);
+    }
+
+    // 3. Probes Check Status Mapping: degraded (HTTP 404) vs down (HTTP 500)
+    const originalFetch = global.fetch;
+    try {
+      // Mock 404 -> status: 'degraded'
+      global.fetch = async () =>
+        new Response('Not Found', {
+          status: 404,
+          statusText: 'Not Found',
+          headers: { 'Content-Type': 'text/plain' },
+        });
+
+      const resProbe404 = await postProbeCheck(
+        new NextRequest('http://localhost:3000/api/v1/probes/check', {
+          method: 'POST',
+          body: JSON.stringify({ url: 'https://example.com/missing-page' }),
+        })
+      );
+      assert.equal(resProbe404.status, 200);
+      const jsonProbe404 = await resProbe404.json();
+      assert.equal(jsonProbe404.data.status, 'degraded');
+      assert.equal(jsonProbe404.data.httpStatus, 404);
+
+      // Mock 503 -> status: 'down'
+      global.fetch = async () =>
+        new Response('Service Unavailable', {
+          status: 503,
+          statusText: 'Service Unavailable',
+          headers: { 'Content-Type': 'text/plain' },
+        });
+
+      const resProbe503 = await postProbeCheck(
+        new NextRequest('http://localhost:3000/api/v1/probes/check', {
+          method: 'POST',
+          body: JSON.stringify({ url: 'https://example.com/server-error' }),
+        })
+      );
+      assert.equal(resProbe503.status, 200);
+      const jsonProbe503 = await resProbe503.json();
+      assert.equal(jsonProbe503.data.status, 'down');
+      assert.equal(jsonProbe503.data.httpStatus, 503);
+    } finally {
+      global.fetch = originalFetch;
+    }
+  });
 });
