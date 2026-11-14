@@ -4244,4 +4244,110 @@ describe('Sentinel Core Architecture & Unit Test Suite', () => {
       serverStore.deleteAlertRule(rule.id);
     }
   });
+
+  test('91. Alert Rule Deletion Body Fallback, Multi-Root Span Tree & Probe Default Ingestion', async () => {
+    const { PATCH: patchRules, DELETE: deleteRules } =
+      await import('../src/app/api/v1/alerts/rules/route');
+    const { POST: postRetention } = await import('../src/app/api/v1/settings/retention/route');
+    const { POST: postProbes } = await import('../src/app/api/v1/probes/route');
+
+    const validProj = serverStore.getProjects()[0];
+
+    // 1. Alert Rule PATCH missing id
+    const resBadPatchRule = await patchRules(
+      new NextRequest('http://localhost:3000/api/v1/alerts/rules', {
+        method: 'PATCH',
+        body: JSON.stringify({}),
+      })
+    );
+    assert.equal(resBadPatchRule.status, 400);
+
+    // 2. Alert Rule DELETE with body payload
+    const testRule = serverStore.createAlertRule({
+      projectId: validProj.id,
+      name: `Body-Rule-Delete-${Date.now()}`,
+      metricTarget: 'p99_latency',
+      condition: 'greater_than',
+      threshold: 500,
+      durationWindow: '5m',
+      severity: 'warning',
+    });
+    assert.ok(testRule.id);
+
+    const resDelRuleBody = await deleteRules(
+      new NextRequest('http://localhost:3000/api/v1/alerts/rules', {
+        method: 'DELETE',
+        body: JSON.stringify({ id: testRule.id }),
+      })
+    );
+    assert.equal(resDelRuleBody.status, 200);
+    const jsonDelRule = await resDelRuleBody.json();
+    assert.equal(jsonDelRule.success, true);
+    assert.equal(jsonDelRule.id, testRule.id);
+
+    // 3. Alert Rule DELETE missing id
+    const resDelRuleNoId = await deleteRules(
+      new NextRequest('http://localhost:3000/api/v1/alerts/rules', {
+        method: 'DELETE',
+        body: JSON.stringify({}),
+      })
+    );
+    assert.equal(resDelRuleNoId.status, 400);
+
+    // 4. Retention Policy update retentionMetrics specifically
+    const resRetVitals = await postRetention(
+      new NextRequest('http://localhost:3000/api/v1/settings/retention', {
+        method: 'POST',
+        body: JSON.stringify({ retentionMetrics: 45 }),
+      })
+    );
+    assert.equal(resRetVitals.status, 200);
+    const jsonRetVitals = await resRetVitals.json();
+    const vitalsPolicy = jsonRetVitals.data.find((p: any) => p.tableName === 'telemetry_vitals');
+    assert.ok(vitalsPolicy);
+    assert.equal(vitalsPolicy.retentionDays, 45);
+
+    // 5. Multi-root span tree hierarchy in serverStore
+    const multiRootTraceId = `tr_multi_root_${Date.now()}`;
+    serverStore.recordSpan({
+      traceId: multiRootTraceId,
+      projectId: validProj.id,
+      name: 'Root Span Alpha',
+      service: 'gateway',
+      durationMs: 40,
+    });
+    serverStore.recordSpan({
+      traceId: multiRootTraceId,
+      projectId: validProj.id,
+      name: 'Root Span Beta (Sibling Root)',
+      service: 'auth-svc',
+      durationMs: 25,
+    });
+
+    const multiTraces = serverStore.getTraces(10, validProj.id);
+    const multiTrace = multiTraces.find((t) => t.id === multiRootTraceId);
+    assert.ok(multiTrace, 'Multi-root trace resolved');
+    assert.ok(multiTrace.rootSpan, 'Root span present');
+    assert.ok(
+      multiTrace.rootSpan.children && multiTrace.rootSpan.children.length >= 1,
+      'Sibling root attached cleanly as child of primary root span'
+    );
+
+    // 6. Synthetic Probes POST with default parameters (omitting city, region, intervalSeconds)
+    const resProbeDefaults = await postProbes(
+      new NextRequest('http://localhost:3000/api/v1/probes', {
+        method: 'POST',
+        body: JSON.stringify({
+          name: `Probe-Defaults-${Date.now()}`,
+          url: 'https://defaults.internal.dev',
+          projectId: validProj.id,
+        }),
+      })
+    );
+    assert.equal(resProbeDefaults.status, 201);
+    const jsonProbeDefaults = await resProbeDefaults.json();
+    assert.equal(jsonProbeDefaults.success, true);
+    assert.equal(jsonProbeDefaults.data.city, 'Edge Synthetic Node');
+    assert.equal(jsonProbeDefaults.data.region, 'Global Egress');
+  });
 });
