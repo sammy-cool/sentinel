@@ -15,20 +15,37 @@ import {
 } from '@/types';
 import { RATE_LIMIT_DEFAULTS } from '@/constants';
 
+interface VitalThreshold {
+  good: number;
+  needsImprovement: number;
+}
+
+const VITAL_THRESHOLDS: Record<string, VitalThreshold> = {
+  LCP: { good: 2.5, needsImprovement: 4.0 },
+  INP: { good: 200, needsImprovement: 500 },
+  CLS: { good: 0.1, needsImprovement: 0.25 },
+  FCP: { good: 1.8, needsImprovement: 3.0 },
+  TTFB: { good: 800, needsImprovement: 1800 },
+  FID: { good: 100, needsImprovement: 300 },
+};
+
 /**
  * Classify a Web Vital metric value into a performance tier per Google Core Web Vitals thresholds.
  * @see https://web.dev/articles/vitals
  */
 function classifyVitalStatus(name: string, value: number): 'good' | 'needs-improvement' | 'poor' {
-  if (name === 'LCP') {
-    if (value <= 2.5) return 'good';
-    return value <= 4.0 ? 'needs-improvement' : 'poor';
+  const metric = name.toUpperCase();
+  const threshold = VITAL_THRESHOLDS[metric];
+  if (!threshold) {
+    return value <= 0.1 ? 'good' : 'poor';
   }
-  if (name === 'INP') {
-    if (value <= 200) return 'good';
-    return value <= 500 ? 'needs-improvement' : 'poor';
+  if (value <= threshold.good) {
+    return 'good';
   }
-  return value <= 0.1 ? 'good' : 'poor';
+  if (value <= threshold.needsImprovement) {
+    return 'needs-improvement';
+  }
+  return 'poor';
 }
 
 /**
@@ -878,7 +895,7 @@ class TelemetryStore {
     if (this.isProjectPaused(projectId)) return;
     const status = classifyVitalStatus(name, value);
 
-    const id = `vit-${Date.now()}`;
+    const id = `vit-${Date.now()}-${Math.random().toString(36).substring(2, 9)}`;
     db.prepare(
       `
       INSERT INTO telemetry_vitals (id, project_id, name, value, status, service)

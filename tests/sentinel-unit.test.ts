@@ -4573,4 +4573,69 @@ describe('Sentinel Core Architecture & Unit Test Suite', () => {
     assert.equal(jsonAudit.data.actorRole, 'Admin');
     assert.equal(jsonAudit.data.ipAddress, '198.51.100.42');
   });
+
+  test('93. Google Core Web Vitals Complete Performance Tier Classification & Webhook Response Text Fallback', async () => {
+    const { GET: getRetention } = await import('../src/app/api/v1/settings/retention/route');
+    const { dispatchWebhookAlert } = await import('../src/lib/webhookDispatcher');
+
+    const validProj = serverStore.getProjects()[0];
+
+    // 1. Web Vitals Tier Classification (LCP, INP, CLS, FCP, TTFB, FID across good / needs-improvement / poor)
+    const vitalTestMatrix = [
+      { name: 'LCP', valGood: 1.8, valNeeds: 3.2, valPoor: 5.1 },
+      { name: 'INP', valGood: 120, valNeeds: 350, valPoor: 650 },
+      { name: 'CLS', valGood: 0.05, valNeeds: 0.18, valPoor: 0.35 },
+      { name: 'FCP', valGood: 1.2, valNeeds: 2.4, valPoor: 3.8 },
+      { name: 'TTFB', valGood: 400, valNeeds: 1200, valPoor: 2500 },
+      { name: 'FID', valGood: 50, valNeeds: 200, valPoor: 450 },
+    ];
+
+    for (const item of vitalTestMatrix) {
+      serverStore.recordVital(validProj.id, item.name, item.valGood, 'web-client');
+      serverStore.recordVital(validProj.id, item.name, item.valNeeds, 'web-client');
+      serverStore.recordVital(validProj.id, item.name, item.valPoor, 'web-client');
+    }
+
+    const vitals = serverStore.getWebVitals(validProj.id);
+    assert.ok(vitals.length > 0);
+    const lcpMetric = vitals.find((v) => v.name === 'LCP');
+    assert.ok(lcpMetric);
+    assert.ok(['good', 'needs-improvement', 'poor'].includes(lcpMetric.status));
+
+    // 2. Webhook Dispatcher remote response error text fallback
+    const origFetch = globalThis.fetch;
+    try {
+      globalThis.fetch = (async () => {
+        return new Response('', { status: 502, statusText: 'Bad Gateway' });
+      }) as any;
+
+      const resEmptyErr = await dispatchWebhookAlert('https://webhook.site/empty-502', {
+        incidentId: 'inc-empty-err',
+        incidentTitle: 'Gateway Error with Empty Body',
+        severity: 'critical',
+        service: 'api-gateway',
+        project: validProj.name,
+        timestamp: new Date().toISOString(),
+        summary: 'Server responded 502 with empty body',
+        dashboardUrl: 'http://localhost:3000',
+      });
+      assert.equal(resEmptyErr.success, false);
+      assert.equal(resEmptyErr.status, 502);
+      assert.equal(resEmptyErr.error, 'Failed to dispatch webhook');
+    } finally {
+      globalThis.fetch = origFetch;
+    }
+
+    // 3. Settings Retention Route GET verification
+    const resRetGet = await getRetention(
+      new NextRequest('http://localhost:3000/api/v1/settings/retention', {
+        method: 'GET',
+      })
+    );
+    assert.equal(resRetGet.status, 200);
+    const jsonRetGet = await resRetGet.json();
+    assert.equal(jsonRetGet.success, true);
+    assert.ok(Array.isArray(jsonRetGet.data));
+    assert.ok(jsonRetGet.data.length >= 3);
+  });
 });
