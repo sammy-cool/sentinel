@@ -3767,4 +3767,164 @@ describe('Sentinel Core Architecture & Unit Test Suite', () => {
     assert.ok(droppedSpanId);
     serverStore.toggleProjectPause(validProj.id); // unpause
   });
+
+  test('87. Multi-Route Ingestion Key Rejection, Batch Object Payloads & Retention Policy Gates', async () => {
+    const { POST: postBatch } = await import('../src/app/api/v1/ingest/batch/route');
+    const { POST: postRetention } = await import('../src/app/api/v1/settings/retention/route');
+    const { POST: postErrors } = await import('../src/app/api/v1/ingest/errors/route');
+    const { POST: postEvents } = await import('../src/app/api/v1/ingest/events/route');
+    const { POST: postSpans } = await import('../src/app/api/v1/ingest/spans/route');
+    const { POST: postVitals } = await import('../src/app/api/v1/ingest/vitals/route');
+
+    const validProj = serverStore.getProjects()[0];
+
+    // 1. Ingest Batch Object with Vitals and Spans sub-arrays
+    const resBatchObj = await postBatch(
+      new NextRequest('http://localhost:3000/api/v1/ingest/batch', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${validProj.ingestionKey}` },
+        body: JSON.stringify({
+          projectId: validProj.id,
+          vitals: [
+            {
+              name: 'LCP',
+              value: 1200,
+              rating: 'good',
+              route: '/home',
+              service: 'web',
+            },
+          ],
+          spans: [
+            {
+              traceId: 'tr_batch_obj_test',
+              name: 'GET /api/catalog',
+              service: 'catalog-service',
+              durationMs: 25,
+            },
+          ],
+        }),
+      })
+    );
+    assert.equal(resBatchObj.status, 200);
+    const jsonBatchObj = await resBatchObj.json();
+    assert.equal(jsonBatchObj.status, 'success');
+    assert.equal(jsonBatchObj.ingested, 2);
+
+    // 2. Retention Settings POST Malformed JSON & Valid Multi-Policy Mutation
+    const resRetBadJson = await postRetention(
+      new NextRequest('http://localhost:3000/api/v1/settings/retention', {
+        method: 'POST',
+        body: 'invalid-json{{',
+        headers: { 'Content-Type': 'application/json' },
+      })
+    );
+    assert.equal(resRetBadJson.status, 400);
+
+    const resRetValid = await postRetention(
+      new NextRequest('http://localhost:3000/api/v1/settings/retention', {
+        method: 'POST',
+        body: JSON.stringify({
+          retentionMetrics: 30,
+          retentionLogs: 60,
+          retentionTraces: 90,
+        }),
+      })
+    );
+    assert.equal(resRetValid.status, 200);
+    const jsonRetValid = await resRetValid.json();
+    assert.equal(jsonRetValid.success, true);
+    assert.ok(Array.isArray(jsonRetValid.data));
+
+    // 3. Unauthorized Key Rejection Across Ingest Endpoints (Errors, Events, Spans, Vitals)
+    const badKeyHeaders = { Authorization: 'Bearer snt_invalid_unauth_key_1111' };
+
+    const resErrUnauth = await postErrors(
+      new NextRequest('http://localhost:3000/api/v1/ingest/errors', {
+        method: 'POST',
+        headers: badKeyHeaders,
+        body: JSON.stringify({
+          projectId: validProj.id,
+          type: 'ReferenceError',
+          message: 'x is not defined',
+          service: 'frontend',
+        }),
+      })
+    );
+    assert.equal(resErrUnauth.status, 401);
+
+    const resEvtUnauth = await postEvents(
+      new NextRequest('http://localhost:3000/api/v1/ingest/events', {
+        method: 'POST',
+        headers: badKeyHeaders,
+        body: JSON.stringify({
+          projectId: validProj.id,
+          name: 'user.signup',
+          level: 'INFO',
+        }),
+      })
+    );
+    assert.equal(resEvtUnauth.status, 401);
+
+    const resSpansUnauth = await postSpans(
+      new NextRequest('http://localhost:3000/api/v1/ingest/spans', {
+        method: 'POST',
+        headers: badKeyHeaders,
+        body: JSON.stringify([
+          {
+            projectId: validProj.id,
+            traceId: 'tr_unauth_span',
+            name: 'GET /data',
+            service: 'data-svc',
+            durationMs: 10,
+          },
+        ]),
+      })
+    );
+    assert.equal(resSpansUnauth.status, 401);
+
+    const resVitalsUnauth = await postVitals(
+      new NextRequest('http://localhost:3000/api/v1/ingest/vitals', {
+        method: 'POST',
+        headers: badKeyHeaders,
+        body: JSON.stringify({
+          projectId: validProj.id,
+          name: 'FID',
+          value: 12,
+        }),
+      })
+    );
+    assert.equal(resVitalsUnauth.status, 401);
+
+    // 4. ServerStore Malformed Span Tags Defensive Fallback
+    const dbInstance = (await import('../src/lib/db')).default;
+    const corruptSpanId = `sp_corrupt_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`;
+    const corruptTraceId = `tr_corrupt_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`;
+    dbInstance
+      .prepare(
+        `
+      INSERT INTO telemetry_spans (id, project_id, trace_id, parent_id, name, service, duration_ms, start_offset_ms, status, tags_json)
+      VALUES (?, ?, ?, null, ?, ?, ?, ?, ?, ?)
+    `
+      )
+      .run(
+        corruptSpanId,
+        validProj.id,
+        corruptTraceId,
+        'GET /corrupt',
+        'test-svc',
+        20,
+        0,
+        'ok',
+        'NOT_VALID_JSON{{{'
+      );
+
+    const tracesWithCorrupt = serverStore.getTraces(5, validProj.id);
+    const corruptTrace = tracesWithCorrupt.find((t) => t.id === corruptTraceId);
+    assert.ok(corruptTrace, 'Trace with corrupt tags ingested and parsed defensively');
+    assert.deepEqual(
+      corruptTrace.rootSpan.tags,
+      {},
+      'Corrupt tags fallback cleanly to empty object'
+    );
+  });
 });
