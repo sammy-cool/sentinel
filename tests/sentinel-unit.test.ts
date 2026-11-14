@@ -4350,4 +4350,227 @@ describe('Sentinel Core Architecture & Unit Test Suite', () => {
     assert.equal(jsonProbeDefaults.data.city, 'Edge Synthetic Node');
     assert.equal(jsonProbeDefaults.data.region, 'Global Egress');
   });
+
+  test('92. Webhook Multi-Severity Formats, Heartbeat Ingestion Gates & AI Triage Anomaly Branches', async () => {
+    const { POST: postHeartbeat } = await import('../src/app/api/v1/ingest/heartbeat/route');
+    const { POST: postTriage } = await import('../src/app/api/v1/ai/triage/route');
+    const { POST: postRetention } = await import('../src/app/api/v1/settings/retention/route');
+    const { OPTIONS: optProjects } = await import('../src/app/api/v1/projects/route');
+    const { POST: postAudit } = await import('../src/app/api/v1/audit/route');
+
+    const validProj = serverStore.getProjects()[0];
+
+    // 1. Webhook Dispatcher multi-severity Discord and Slack payload shapes
+    const origFetch = globalThis.fetch;
+    const capturedPayloads: any[] = [];
+    try {
+      globalThis.fetch = (async (_url: string, opts: any) => {
+        capturedPayloads.push(JSON.parse(opts.body));
+        return new Response(JSON.stringify({ ok: true }), { status: 200 });
+      }) as any;
+
+      // Discord Warning (color: 0xf4a783)
+      const resDiscordWarn = await dispatchWebhookAlert(
+        'https://discord.com/api/webhooks/999/warn',
+        {
+          incidentId: 'inc-discord-warn',
+          incidentTitle: 'Elevated Memory Utilization',
+          severity: 'warning',
+          service: 'billing-api',
+          project: validProj.name,
+          timestamp: new Date().toISOString(),
+          summary: 'Memory footprint reached 82%',
+          dashboardUrl: 'http://localhost:3000',
+        }
+      );
+      assert.equal(resDiscordWarn.success, true);
+
+      // Discord Info (color: 0x1b5637)
+      const resDiscordInfo = await dispatchWebhookAlert(
+        'https://discord.com/api/webhooks/999/info',
+        {
+          incidentId: 'inc-discord-info',
+          incidentTitle: 'System Normalization',
+          severity: 'info',
+          service: 'billing-api',
+          project: validProj.name,
+          timestamp: new Date().toISOString(),
+          summary: 'Resource utilization nominal',
+          dashboardUrl: 'http://localhost:3000',
+        }
+      );
+      assert.equal(resDiscordInfo.success, true);
+
+      // Slack Critical (button style: 'danger')
+      const resSlackCrit = await dispatchWebhookAlert(
+        'https://hooks.slack.com/services/T00/B00/CRIT',
+        {
+          incidentId: 'inc-slack-crit',
+          incidentTitle: 'Service Outage',
+          severity: 'critical',
+          service: 'auth-gateway',
+          project: validProj.name,
+          timestamp: new Date().toISOString(),
+          summary: 'Gateway down across all regions',
+          dashboardUrl: 'http://localhost:3000',
+        }
+      );
+      assert.equal(resSlackCrit.success, true);
+
+      assert.equal(capturedPayloads.length, 3);
+      assert.equal(capturedPayloads[0].embeds[0].color, 0xf4a783);
+      assert.equal(capturedPayloads[1].embeds[0].color, 0x1b5637);
+      assert.equal(capturedPayloads[2].blocks[2].elements[0].style, 'danger');
+    } finally {
+      globalThis.fetch = origFetch;
+    }
+
+    // 2. Heartbeat Ingestion Auth Security Gate (401 on bad key)
+    const resBadKeyHeartbeat = await postHeartbeat(
+      new NextRequest('http://localhost:3000/api/v1/ingest/heartbeat', {
+        method: 'POST',
+        headers: {
+          authorization: 'Bearer snt_invalid_key_probe',
+        },
+        body: JSON.stringify({
+          nodeId: 'node-sec-test',
+          projectId: validProj.id,
+          role: 'api',
+          cpuPercent: 12,
+          ramPercent: 44,
+          heapUsedMb: 120,
+          heapTotalMb: 512,
+          eventLoopLagMs: 2.1,
+          diskUsagePercent: 35,
+          networkThroughputMb: 18.5,
+          uptimeHours: 120,
+          status: 'healthy',
+        }),
+      })
+    );
+    assert.equal(resBadKeyHeartbeat.status, 401);
+    const jsonBadKey = await resBadKeyHeartbeat.json();
+    assert.equal(jsonBadKey.success, false);
+
+    // 3. Heartbeat Rate Limiting Throttling (429)
+    const throttleProj = serverStore.addProject({
+      name: `Throttle-Heartbeat-Proj-${Date.now()}`,
+      platform: 'nodejs',
+      environment: 'staging',
+    });
+    const authHeader = `Bearer ${throttleProj.ingestionKey}`;
+    (serverStore as any).rateLimitWindows.set(throttleProj.ingestionKey, {
+      count: 99999,
+      resetAt: Date.now() + 60000,
+    });
+
+    try {
+      const resThrottledHeartbeat = await postHeartbeat(
+        new NextRequest('http://localhost:3000/api/v1/ingest/heartbeat', {
+          method: 'POST',
+          headers: {
+            authorization: authHeader,
+          },
+          body: JSON.stringify({
+            nodeId: 'node-throttle-test',
+            projectId: throttleProj.id,
+            role: 'worker',
+            cpuPercent: 15,
+            ramPercent: 40,
+            heapUsedMb: 100,
+            heapTotalMb: 256,
+            eventLoopLagMs: 1.0,
+            diskUsagePercent: 20,
+            networkThroughputMb: 5,
+            uptimeHours: 50,
+            status: 'healthy',
+          }),
+        })
+      );
+      assert.equal(resThrottledHeartbeat.status, 429);
+      assert.equal(resThrottledHeartbeat.headers.get('Retry-After'), '60');
+    } finally {
+      (serverStore as any).rateLimitWindows.delete(throttleProj.ingestionKey);
+      serverStore.deleteProject(throttleProj.id);
+    }
+
+    // 4. AI Triage Telemetry Anomaly Categorization (node_memory_leak & database_saturation)
+    const resLeakTriage = await postTriage(
+      new NextRequest('http://localhost:3000/api/v1/ai/triage', {
+        method: 'POST',
+        body: JSON.stringify({
+          unhealthyNodesCount: 3,
+          p95Latency: 40,
+        }),
+      })
+    );
+    assert.equal(resLeakTriage.status, 200);
+    const jsonLeak = await resLeakTriage.json();
+    assert.equal(jsonLeak.category, 'node_memory_leak');
+    assert.equal(jsonLeak.severity, 'P3');
+
+    const resDbTriage = await postTriage(
+      new NextRequest('http://localhost:3000/api/v1/ai/triage', {
+        method: 'POST',
+        body: JSON.stringify({
+          p95Latency: 1500,
+          slowQueriesCount: 6,
+        }),
+      })
+    );
+    assert.equal(resDbTriage.status, 200);
+    const jsonDb = await resDbTriage.json();
+    assert.equal(jsonDb.category, 'database_saturation');
+    assert.equal(jsonDb.severity, 'P2');
+
+    // 5. Retention Policies Multi-Table Retention Updates (Logs & Traces)
+    const resRetLogsTraces = await postRetention(
+      new NextRequest('http://localhost:3000/api/v1/settings/retention', {
+        method: 'POST',
+        body: JSON.stringify({
+          retentionLogs: 60,
+          retentionTraces: 90,
+        }),
+      })
+    );
+    assert.equal(resRetLogsTraces.status, 200);
+    const jsonRet = await resRetLogsTraces.json();
+    const logPolicy = jsonRet.data.find((p: any) => p.tableName === 'telemetry_logs');
+    const spanPolicy = jsonRet.data.find((p: any) => p.tableName === 'telemetry_spans');
+    assert.ok(logPolicy && logPolicy.retentionDays === 60);
+    assert.ok(spanPolicy && spanPolicy.retentionDays === 90);
+
+    // 6. Projects Route OPTIONS Preflight Handler
+    const resOptProj = await optProjects(
+      new NextRequest('http://localhost:3000/api/v1/projects', {
+        method: 'OPTIONS',
+      })
+    );
+    assert.equal(resOptProj.status, 204);
+    assert.ok(resOptProj.headers.get('Access-Control-Allow-Methods'));
+
+    // 7. Audit Route Default Fallbacks & IP Forwarding
+    const resAuditDefaults = await postAudit(
+      new NextRequest('http://localhost:3000/api/v1/audit', {
+        method: 'POST',
+        headers: {
+          'x-forwarded-for': '198.51.100.42',
+        },
+        body: JSON.stringify({
+          projectId: validProj.id,
+          actorName: 'Audit Fallback Daemon',
+          action: 'probe:trigger',
+          targetType: 'probe',
+          targetId: 'prb-fallback-1',
+          details: 'Synthetic probe scheduled check triggered',
+        }),
+      })
+    );
+    assert.equal(resAuditDefaults.status, 201);
+    const jsonAudit = await resAuditDefaults.json();
+    assert.equal(jsonAudit.success, true);
+    assert.equal(jsonAudit.data.actorEmail, 'system@sentinel.dev');
+    assert.equal(jsonAudit.data.actorRole, 'Admin');
+    assert.equal(jsonAudit.data.ipAddress, '198.51.100.42');
+  });
 });
