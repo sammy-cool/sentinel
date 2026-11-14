@@ -3927,4 +3927,133 @@ describe('Sentinel Core Architecture & Unit Test Suite', () => {
       'Corrupt tags fallback cleanly to empty object'
     );
   });
+
+  test('88. Advanced Project Bounds, Body Probe Deletion, Audit Fallbacks & Config Dynamic Resolution', async () => {
+    const { POST: postAudit } = await import('../src/app/api/v1/audit/route');
+    const { DELETE: deleteProject, PATCH: patchProject } =
+      await import('../src/app/api/v1/projects/route');
+    const { DELETE: deleteProbe } = await import('../src/app/api/v1/probes/route');
+    const { dispatchWebhookAlert } = await import('../src/lib/webhookDispatcher');
+    const { getSentinelConfig } = await import('../src/config/sentinel.config');
+
+    // 1. Audit Log missing required parameters
+    const resBadAudit = await postAudit(
+      new NextRequest('http://localhost:3000/api/v1/audit', {
+        method: 'POST',
+        body: JSON.stringify({ actorName: 'Only Name' }),
+      })
+    );
+    assert.equal(resBadAudit.status, 400);
+
+    // 2. Project DELETE missing ID
+    const resDelProjBad = await deleteProject(
+      new NextRequest('http://localhost:3000/api/v1/projects', {
+        method: 'DELETE',
+      })
+    );
+    assert.equal(resDelProjBad.status, 400);
+
+    // 3. Project PATCH non-existent ID
+    const resPatchProj404 = await patchProject(
+      new NextRequest('http://localhost:3000/api/v1/projects', {
+        method: 'PATCH',
+        body: JSON.stringify({ id: 'proj-non-existent-99999' }),
+      })
+    );
+    assert.equal(resPatchProj404.status, 404);
+
+    // 4. Probe DELETE with ID passed via JSON body
+    const validProj = serverStore.getProjects()[0];
+    const probe = serverStore.createSyntheticProbe({
+      name: 'Body Deletion Probe',
+      url: 'https://body-delete.test.com',
+      city: 'Paris',
+      region: 'EU West',
+      projectId: validProj.id,
+    });
+    assert.ok(probe.id);
+
+    const resDelProbeBody = await deleteProbe(
+      new NextRequest('http://localhost:3000/api/v1/probes', {
+        method: 'DELETE',
+        body: JSON.stringify({ id: probe.id }),
+      })
+    );
+    assert.equal(resDelProbeBody.status, 200);
+    const jsonDelProbe = await resDelProbeBody.json();
+    assert.equal(jsonDelProbe.success, true);
+    assert.equal(jsonDelProbe.id, probe.id);
+
+    // 5. Probe DELETE without ID returns 400
+    const resDelProbeNoId = await deleteProbe(
+      new NextRequest('http://localhost:3000/api/v1/probes', {
+        method: 'DELETE',
+        body: JSON.stringify({}),
+      })
+    );
+    assert.equal(resDelProbeNoId.status, 400);
+
+    // 6. Webhook Dispatcher invalid URL prefix
+    const resBadWebhook = await dispatchWebhookAlert('ftp://invalid-protocol.domain/hook', {
+      incidentId: 'inc_test',
+      incidentTitle: 'Test',
+      severity: 'info',
+      service: 'web',
+      project: validProj.name,
+      timestamp: new Date().toISOString(),
+      summary: 'Summary test',
+      dashboardUrl: 'http://localhost:3000',
+    });
+    assert.equal(resBadWebhook.success, false);
+    assert.equal(resBadWebhook.error, 'Invalid webhook URL');
+
+    // 7. Dynamic Sentinel Config Resolution & Fallbacks
+    const originalEnv = { ...process.env };
+    try {
+      process.env.SENTINEL_RATE_LIMIT_MAX = '500';
+      process.env.SENTINEL_ALERT_COOLDOWN_MS = '120000';
+      process.env.SENTINEL_DASHBOARD_URL = 'https://custom-sentinel.internal';
+
+      const customConfig = getSentinelConfig();
+      assert.equal(customConfig.rateLimit.maxRequests, 500);
+      assert.equal(customConfig.alerting.cooldownMs, 120000);
+      assert.equal(customConfig.server.dashboardUrl, 'https://custom-sentinel.internal');
+      assert.equal(customConfig.brand.palette.forestDark, '#103623');
+    } finally {
+      process.env = originalEnv;
+    }
+
+    // 8. ServerStore getProjectName defensive fallbacks
+    assert.equal(serverStore.getProjectName(undefined), 'General Fleet');
+    assert.equal(serverStore.getProjectName('proj-unknown-x'), 'proj-unknown-x');
+
+    // 9. Batch & OTLP store ingestion helpers with default fallbacks
+    const ingestedLogId = serverStore.ingestLog({
+      level: 'WARN',
+      message: 'Ingest fallback test',
+    });
+    assert.ok(ingestedLogId);
+
+    const ingestedErrId = serverStore.ingestError({
+      type: 'IngestError',
+      message: 'Fallback error message',
+    });
+    assert.ok(ingestedErrId);
+
+    serverStore.ingestVital({
+      name: 'CLS',
+      value: 0.05,
+      projectId: validProj.id,
+    });
+    const vitalsList = serverStore.getWebVitals(validProj.id);
+    const clsVital = vitalsList.find((v) => v.name === 'CLS');
+    assert.ok(clsVital);
+
+    const ingestedSpanId = serverStore.ingestSpan({
+      traceId: 'tr_ingest_span_fallback',
+      name: 'GET /fallback',
+      durationMs: 15,
+    });
+    assert.ok(ingestedSpanId);
+  });
 });
