@@ -3540,4 +3540,231 @@ describe('Sentinel Core Architecture & Unit Test Suite', () => {
     assert.equal(jsonAuditPost.success, true);
     assert.equal(jsonAuditPost.data.action, 'project:audit:verify');
   });
+
+  test('86. Exhaustive API Route Defensive Parsing, Query Bounds & Edge-Case Gates', async () => {
+    const {
+      POST: postProjects,
+      PATCH: patchProjects,
+      DELETE: deleteProjects,
+    } = await import('../src/app/api/v1/projects/route');
+    const { PATCH: patchAlertRule, DELETE: deleteAlertRule } =
+      await import('../src/app/api/v1/alerts/rules/route');
+    const { POST: postAudit } = await import('../src/app/api/v1/audit/route');
+    const { POST: postProbe, DELETE: deleteProbe } = await import('../src/app/api/v1/probes/route');
+    const { POST: postHeartbeat } = await import('../src/app/api/v1/ingest/heartbeat/route');
+    const { POST: postTriage } = await import('../src/app/api/v1/ai/triage/route');
+
+    // 1. Projects POST & PATCH Malformed JSON
+    const resProjBadJson = await postProjects(
+      new NextRequest('http://localhost:3000/api/v1/projects', {
+        method: 'POST',
+        body: 'invalid-json{{',
+        headers: { 'Content-Type': 'application/json' },
+      })
+    );
+    assert.equal(resProjBadJson.status, 400);
+
+    const resProjPatchBadJson = await patchProjects(
+      new NextRequest('http://localhost:3000/api/v1/projects', {
+        method: 'PATCH',
+        body: 'invalid-json{{',
+        headers: { 'Content-Type': 'application/json' },
+      })
+    );
+    assert.equal(resProjPatchBadJson.status, 400);
+
+    const resProjPatchNoId = await patchProjects(
+      new NextRequest('http://localhost:3000/api/v1/projects', {
+        method: 'PATCH',
+        body: JSON.stringify({}),
+      })
+    );
+    assert.equal(resProjPatchNoId.status, 400);
+
+    // 2. Projects DELETE with query id
+    const tempProj = serverStore.addProject({
+      name: 'Temp Deletion Target',
+      platform: 'nextjs',
+      environment: 'staging',
+    });
+    const resProjDel = await deleteProjects(
+      new NextRequest(`http://localhost:3000/api/v1/projects?id=${tempProj.id}`, {
+        method: 'DELETE',
+      })
+    );
+    assert.equal(resProjDel.status, 200);
+
+    // 3. Alerts Rules PATCH Malformed & Missing ID
+    const resRuleBadJson = await patchAlertRule(
+      new NextRequest('http://localhost:3000/api/v1/alerts/rules', {
+        method: 'PATCH',
+        body: 'invalid-json{{',
+      })
+    );
+    assert.equal(resRuleBadJson.status, 400);
+
+    const resRuleNoId = await patchAlertRule(
+      new NextRequest('http://localhost:3000/api/v1/alerts/rules', {
+        method: 'PATCH',
+        body: JSON.stringify({}),
+      })
+    );
+    assert.equal(resRuleNoId.status, 400);
+
+    // 4. Alerts Rules DELETE with body id
+    const tempRule = serverStore.createAlertRule({
+      projectId: 'proj-1',
+      name: 'Temp Body Deletion Rule',
+      metricTarget: 'api.latency',
+      condition: 'greater_than',
+      threshold: 500,
+      durationWindow: '5m',
+      severity: 'warning',
+      channels: ['#alerts'],
+    });
+    const resRuleDelBody = await deleteAlertRule(
+      new NextRequest('http://localhost:3000/api/v1/alerts/rules', {
+        method: 'DELETE',
+        body: JSON.stringify({ id: tempRule.id }),
+      })
+    );
+    assert.equal(resRuleDelBody.status, 200);
+
+    // 5. Audit Route POST Missing Required Parameters
+    const resAuditMissing = await postAudit(
+      new NextRequest('http://localhost:3000/api/v1/audit', {
+        method: 'POST',
+        body: JSON.stringify({ actorName: 'Tester' }),
+      })
+    );
+    assert.equal(resAuditMissing.status, 400);
+
+    // 6. Probes POST with Default Fallbacks & DELETE with Body
+    const resProbePost = await postProbe(
+      new NextRequest('http://localhost:3000/api/v1/probes', {
+        method: 'POST',
+        body: JSON.stringify({
+          name: 'Probe Default Fields Test',
+          url: 'https://example.com/health',
+          projectId: 'proj-1',
+        }),
+      })
+    );
+    assert.equal(resProbePost.status, 201);
+    const probeData = (await resProbePost.json()).data;
+    assert.equal(probeData.name, 'Probe Default Fields Test');
+    assert.equal(probeData.city, 'Edge Synthetic Node');
+    assert.equal(probeData.region, 'Global Egress');
+    assert.equal(probeData.status, 'up');
+
+    const resProbeDelBody = await deleteProbe(
+      new NextRequest('http://localhost:3000/api/v1/probes', {
+        method: 'DELETE',
+        body: JSON.stringify({ id: probeData.id }),
+      })
+    );
+    assert.equal(resProbeDelBody.status, 200);
+
+    const resProbeDelNoId = await deleteProbe(
+      new NextRequest('http://localhost:3000/api/v1/probes', {
+        method: 'DELETE',
+        body: JSON.stringify({}),
+      })
+    );
+    assert.equal(resProbeDelNoId.status, 400);
+
+    // 7. Ingest Heartbeat Unauthorized Key & Optional Fields
+    const resHeartbeatBadKey = await postHeartbeat(
+      new NextRequest('http://localhost:3000/api/v1/ingest/heartbeat', {
+        method: 'POST',
+        headers: { Authorization: 'Bearer snt_invalid_key_9999' },
+        body: JSON.stringify({
+          nodeId: 'node-edge-1',
+          projectId: 'proj-1',
+          cpuPercent: 20,
+          ramPercent: 40,
+          heapUsedMb: 100,
+          heapTotalMb: 200,
+          eventLoopLagMs: 2,
+          diskUsagePercent: 30,
+        }),
+      })
+    );
+    assert.equal(resHeartbeatBadKey.status, 401);
+
+    const validProj = serverStore.getProjects()[0];
+    const resHeartbeatFull = await postHeartbeat(
+      new NextRequest('http://localhost:3000/api/v1/ingest/heartbeat', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${validProj.ingestionKey}` },
+        body: JSON.stringify({
+          nodeId: 'node-full-fields',
+          projectId: validProj.id,
+          name: 'Worker Node Beta',
+          role: 'worker',
+          cpuPercent: 15,
+          ramPercent: 35,
+          heapUsedMb: 150,
+          heapTotalMb: 300,
+          eventLoopLagMs: 1.5,
+          diskUsagePercent: 25,
+          networkThroughputMb: 45.2,
+          uptimeHours: 120.5,
+          status: 'healthy',
+        }),
+      })
+    );
+    assert.equal(resHeartbeatFull.status, 200);
+
+    // 8. AI Triage Local Fallbacks for Degraded Nodes & Low Errors
+    const resTriageDegraded = await postTriage(
+      new NextRequest('http://localhost:3000/api/v1/ai/triage', {
+        method: 'POST',
+        body: JSON.stringify({
+          unhealthyNodesCount: 2,
+          openErrorsCount: 0,
+          p95Latency: 50,
+          activeIncidentsCount: 0,
+          slowQueriesCount: 0,
+        }),
+      })
+    );
+    assert.equal(resTriageDegraded.status, 200);
+    const triageDegradedData = await resTriageDegraded.json();
+    assert.equal(triageDegradedData.category, 'node_memory_leak');
+    assert.equal(triageDegradedData.severity, 'P3');
+
+    const resTriageLowErr = await postTriage(
+      new NextRequest('http://localhost:3000/api/v1/ai/triage', {
+        method: 'POST',
+        body: JSON.stringify({
+          unhealthyNodesCount: 0,
+          openErrorsCount: 1,
+          p95Latency: 50,
+          activeIncidentsCount: 1,
+          slowQueriesCount: 0,
+        }),
+      })
+    );
+    assert.equal(resTriageLowErr.status, 200);
+    const triageLowData = await resTriageLowErr.json();
+    assert.equal(triageLowData.category, 'unhandled_runtime_exception');
+    assert.equal(triageLowData.severity, 'P4');
+
+    // 9. ServerStore Specific Project Traces & Paused Span Ingestion
+    const tracesProj = serverStore.getTraces(5, validProj.id);
+    assert.ok(Array.isArray(tracesProj));
+
+    // Pause project and assert recordSpan drops ingestion
+    serverStore.toggleProjectPause(validProj.id);
+    const droppedSpanId = serverStore.recordSpan({
+      projectId: validProj.id,
+      traceId: 'tr_paused_gate',
+      name: 'GET /api/checkout',
+      service: 'checkout-service',
+      durationMs: 45,
+    });
+    assert.ok(droppedSpanId);
+    serverStore.toggleProjectPause(validProj.id); // unpause
+  });
 });

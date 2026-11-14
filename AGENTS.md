@@ -56,7 +56,7 @@ Before marking any task, refactor, or bugfix complete, execute the 5-layer quali
 2. **Type Safety Diagnostics**: `npm run typecheck` -> 0 TypeScript diagnostics (`tsc --noEmit`).
 3. **SonarQube Clean Code**: `npm run lint` -> 0 ESLint warnings or errors, Cognitive Complexity <= 15.
 4. **Production Build Gate**: `npm run build` -> Exit code 0 across all static and dynamic routes.
-5. **Full Testing Matrix**: `npm test` -> 100% test pass rate across all test suites (85 Unit, 38 UI, 30 E2E, 5 Stress, 18 A11y, 5 Chaos = 181 Tests).
+5. **Full Testing Matrix**: `npm test` -> 100% test pass rate across all test suites (86 Unit, 38 UI, 30 E2E, 5 Stress, 18 A11y, 5 Chaos = 182 Tests).
 
 ---
 
@@ -65,6 +65,7 @@ Before marking any task, refactor, or bugfix complete, execute the 5-layer quali
 - All git commits must be made exclusively to the Sentinel repository (`/home/smarty/projects/sentinel`).
 - Use atomic conventional commit messages (`feat:`, `fix:`, `refactor:`, `test:`, `chore:`).
 - Postpone Option 4 (standalone NPM packages) until the user explicitly requests it.
+- **Zero Bottlenecks & Exhaustive Completeness**: Nothing should be pending, missed, overlooked, or incomplete across UI, UX, API, database, and telemetry pipelines.
 
 ---
 
@@ -72,6 +73,7 @@ Before marking any task, refactor, or bugfix complete, execute the 5-layer quali
 
 - **AI-Friendly Transformation First**: Every incoming user instruction must first be processed and transformed into an AI-friendly, typed representation using TypeSafe System One judgments (`choice`, `score`, `noul`) before any action is taken.
 - **Zero Misinterpretation & Exhaustive Scope**: Decompose all user requirements into unambiguous, typed constraints to ensure no instructions get missed or misinterpreted.
+- **Zero Bottlenecks & No Over-Engineering**: Address every requirement completely and robustly without creating unnecessary complexity or artificial overhead.
 - **Upfront Tool & Skill Orchestration**: At the transformation stage, systematically determine the exact tools, plugins, and skills to deploy (`software-engineering-efficiency`, `typesafe-ai`, `sonarqube-code-quality`, `ui-ux-responsive-design`, `figma-design-sync`, `indic-i18n-localization`, `reverse-engineer-anything`).
 - **SonarQube & Clean Code Standard**: Enforce 0 code smells, 0 security hotspots, cognitive complexity <= 15, and 100% test coverage verification across all core logic and endpoints.
 - **Empirical Zero-Assumption Verification**: Every claim and completion must be cross-checked with real command outputs, actual data, and zero hallucinations.
