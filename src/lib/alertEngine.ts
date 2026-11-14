@@ -97,7 +97,8 @@ export class AlertEngine {
 
       let actualValue = 0;
       let triggered = false;
-      const numThreshold = parseFloat(rule.threshold) || 100;
+      const parsedThreshold = parseFloat(rule.threshold);
+      const numThreshold = Number.isNaN(parsedThreshold) ? 100 : parsedThreshold;
 
       if (
         rule.signal.toLowerCase().includes('latency') ||

@@ -4178,4 +4178,70 @@ describe('Sentinel Core Architecture & Unit Test Suite', () => {
       global.fetch = originalFetch;
     }
   });
+
+  test('90. Sustained Anomaly Incident Auto-Escalation, Critical Daemon Logs & CORS Origin Matrix', async () => {
+    const { getCorsHeaders } = await import('../src/lib/cors');
+    const { alertEngine } = await import('../src/lib/alertEngine');
+
+    // 1. CORS Origin Headers Matrix
+    const reqWithOrigin = new NextRequest('http://localhost:3000/api/v1/health', {
+      headers: { origin: 'https://sentinel.company.internal' },
+    });
+    const headersWithOrigin = getCorsHeaders(reqWithOrigin);
+    assert.equal(
+      headersWithOrigin['Access-Control-Allow-Origin'],
+      'https://sentinel.company.internal'
+    );
+    assert.equal(headersWithOrigin['Access-Control-Allow-Credentials'], 'true');
+
+    const reqWithoutOrigin = new NextRequest('http://localhost:3000/api/v1/health');
+    const headersWithoutOrigin = getCorsHeaders(reqWithoutOrigin);
+    assert.equal(headersWithoutOrigin['Access-Control-Allow-Origin'], '*');
+    assert.equal(headersWithoutOrigin['Access-Control-Allow-Credentials'], undefined);
+
+    // 2. AlertEngine Sustained Anomaly Triggering Incident Escalation & Critical Logs
+    const validProj = serverStore.getProjects()[0];
+    const uniqueRuleName = `Rule-Escalate-Test-${Date.now()}`;
+    const rule = serverStore.createAlertRule({
+      projectId: validProj.id,
+      name: uniqueRuleName,
+      metricTarget: 'error_count',
+      condition: 'greater_than',
+      threshold: 0,
+      durationWindow: '5m',
+      severity: 'critical',
+      channels: ['webhook'],
+    });
+    assert.ok(rule.id);
+
+    // Ensure at least one error exists to exceed threshold 0
+    serverStore.addError({
+      projectId: validProj.id,
+      type: 'EscalationTestError',
+      message: 'Triggering rule escalation',
+      service: 'test-runner',
+    });
+
+    try {
+      const evalResults = alertEngine.evaluateAlertRules();
+      const targetEval = evalResults.find((r) => r.ruleId === rule.id);
+      assert.ok(targetEval, 'Target evaluation rule found');
+      assert.equal(targetEval.triggered, true);
+
+      // Verify incident was created
+      const allIncidents = serverStore.getIncidents();
+      const createdIncident = allIncidents.find((inc) => inc.title.includes(uniqueRuleName));
+      assert.ok(createdIncident, 'Escalated incident recorded in SQLite database');
+      assert.equal(createdIncident.status, 'investigating');
+
+      // Verify critical log entry was emitted by the alert daemon
+      const allLogs = serverStore.getLogs(100);
+      const daemonLog = allLogs.find(
+        (l) => l.service === 'sentinel-alert-daemon' && l.message.includes(uniqueRuleName)
+      );
+      assert.ok(daemonLog, 'Alert daemon emitted critical escalation log entry');
+    } finally {
+      serverStore.deleteAlertRule(rule.id);
+    }
+  });
 });
