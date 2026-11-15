@@ -4759,4 +4759,140 @@ describe('Sentinel Core Architecture & Unit Test Suite', () => {
     assert.equal(jsonPrune.success, true);
     assert.equal(jsonPrune.data.retentionDays, 14);
   });
+
+  test('95. Spans & Vitals Rate-Limit Throttling (429), Trace Span Fallback Tree & Dynamic Database Diagnostics', async () => {
+    const { POST: postSpans } = await import('../src/app/api/v1/ingest/spans/route');
+    const { POST: postVitals } = await import('../src/app/api/v1/ingest/vitals/route');
+    const { POST: postProbeCheck } = await import('../src/app/api/v1/probes/check/route');
+
+    const validProj = serverStore.getProjects()[0];
+
+    // 1. Spans Ingestion Unauthorized (401)
+    const resBadSpanAuth = await postSpans(
+      new NextRequest('http://localhost:3000/api/v1/ingest/spans', {
+        method: 'POST',
+        headers: {
+          authorization: 'Bearer snt_invalid_span_key',
+        },
+        body: JSON.stringify([
+          {
+            projectId: validProj.id,
+            traceId: 'tr_span_401',
+            name: 'Span Bad Auth',
+            service: 'gateway',
+            durationMs: 10,
+          },
+        ]),
+      })
+    );
+    assert.equal(resBadSpanAuth.status, 401);
+
+    // 2. Spans Ingestion Rate Limiting Throttling (429)
+    const throttleProjSpans = serverStore.addProject({
+      name: `Throttle-Spans-Proj-${Date.now()}`,
+      platform: 'nodejs',
+      environment: 'staging',
+    });
+    const spanAuth = `Bearer ${throttleProjSpans.ingestionKey}`;
+    (serverStore as any).rateLimitWindows.set(throttleProjSpans.ingestionKey, {
+      count: 99999,
+      resetAt: Date.now() + 60000,
+    });
+
+    try {
+      const resThrottledSpans = await postSpans(
+        new NextRequest('http://localhost:3000/api/v1/ingest/spans', {
+          method: 'POST',
+          headers: {
+            authorization: spanAuth,
+          },
+          body: JSON.stringify([
+            {
+              projectId: throttleProjSpans.id,
+              traceId: 'tr_span_429',
+              name: 'Span Throttled',
+              service: 'gateway',
+              durationMs: 10,
+            },
+          ]),
+        })
+      );
+      assert.equal(resThrottledSpans.status, 429);
+      assert.equal(resThrottledSpans.headers.get('Retry-After'), '60');
+    } finally {
+      (serverStore as any).rateLimitWindows.delete(throttleProjSpans.ingestionKey);
+      serverStore.deleteProject(throttleProjSpans.id);
+    }
+
+    // 3. Web Vitals Ingestion Unauthorized (401)
+    const resBadVitalAuth = await postVitals(
+      new NextRequest('http://localhost:3000/api/v1/ingest/vitals', {
+        method: 'POST',
+        headers: {
+          authorization: 'Bearer snt_invalid_vital_key',
+        },
+        body: JSON.stringify({
+          projectId: validProj.id,
+          name: 'LCP',
+          value: 1.5,
+          service: 'frontend',
+        }),
+      })
+    );
+    assert.equal(resBadVitalAuth.status, 401);
+
+    // 4. Web Vitals Ingestion Rate Limiting Throttling (429)
+    const throttleProjVitals = serverStore.addProject({
+      name: `Throttle-Vitals-Proj-${Date.now()}`,
+      platform: 'nextjs',
+      environment: 'staging',
+    });
+    const vitalAuth = `Bearer ${throttleProjVitals.ingestionKey}`;
+    (serverStore as any).rateLimitWindows.set(throttleProjVitals.ingestionKey, {
+      count: 99999,
+      resetAt: Date.now() + 60000,
+    });
+
+    try {
+      const resThrottledVitals = await postVitals(
+        new NextRequest('http://localhost:3000/api/v1/ingest/vitals', {
+          method: 'POST',
+          headers: {
+            authorization: vitalAuth,
+          },
+          body: JSON.stringify({
+            projectId: throttleProjVitals.id,
+            name: 'FID',
+            value: 45,
+            service: 'frontend',
+          }),
+        })
+      );
+      assert.equal(resThrottledVitals.status, 429);
+      assert.equal(resThrottledVitals.headers.get('Retry-After'), '60');
+    } finally {
+      (serverStore as any).rateLimitWindows.delete(throttleProjVitals.ingestionKey);
+      serverStore.deleteProject(throttleProjVitals.id);
+    }
+
+    // 5. Probes Check Missing URL (400)
+    const resBadCheck = await postProbeCheck(
+      new NextRequest('http://localhost:3000/api/v1/probes/check', {
+        method: 'POST',
+        body: JSON.stringify({}),
+      })
+    );
+    assert.equal(resBadCheck.status, 400);
+
+    // 6. ServerStore Dynamic Diagnostics & First Project Fallback
+    const firstProjId = serverStore.getFirstProjectId();
+    assert.ok(typeof firstProjId === 'string' && firstProjId.length > 0);
+
+    const defaultProjName = serverStore.getProjectName();
+    assert.equal(defaultProjName, 'General Fleet');
+
+    const stats = serverStore.getStats();
+    assert.ok(typeof stats.totalLogs === 'number');
+    assert.ok(typeof stats.totalErrors === 'number');
+  });
 });
