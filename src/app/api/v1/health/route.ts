@@ -5,6 +5,9 @@ import { getAutonomousHeartbeatStatus } from '@/lib/autonomousHeartbeat';
 
 export const dynamic = 'force-dynamic';
 
+let _cachedDbDiag: any = null;
+let _lastDbDiagTime = 0;
+
 export async function OPTIONS(req: NextRequest) {
   return handleCorsPreflight(req);
 }
@@ -13,7 +16,13 @@ export async function GET(req: NextRequest) {
   const cors = getCorsHeaders(req);
 
   try {
-    const database = serverStore.getDbDiagnostics();
+    const now = Date.now();
+    let database = _cachedDbDiag;
+    if (!database || now - _lastDbDiagTime > 5000) {
+      database = serverStore.getDbDiagnostics();
+      _cachedDbDiag = database;
+      _lastDbDiagTime = now;
+    }
     const mem = process.memoryUsage();
     const heartbeat = getAutonomousHeartbeatStatus();
 

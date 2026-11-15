@@ -537,7 +537,7 @@ export function getDb(): any {
     _dbInstance = new Database(dbPath);
     _dbInstance.pragma('journal_mode = WAL');
     _dbInstance.pragma('synchronous = NORMAL');
-    _dbInstance.pragma('cache_size = -32000');
+    _dbInstance.pragma('cache_size = -2000');
     _dbInstance.pragma('foreign_keys = ON');
     _dbInstance.pragma('busy_timeout = 5000');
 

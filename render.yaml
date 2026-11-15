@@ -5,7 +5,7 @@ services:
     plan: free
     region: oregon
     buildCommand: npm install --include=dev && npm rebuild better-sqlite3 && npm run build
-    startCommand: npm run start
+    startCommand: ./node_modules/.bin/next start
     healthCheckPath: /api/v1/health
     envVars:
       - key: NODE_ENV
@@ -15,4 +15,4 @@ services:
       - key: NODE_VERSION
         value: 20.18.0
       - key: NODE_OPTIONS
-        value: --max-old-space-size=450
+        value: --max-old-space-size=300

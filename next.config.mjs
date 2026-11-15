@@ -14,6 +14,9 @@ const nextConfig = {
     // Skip eslint during next build to save memory in 512MB RAM container
     ignoreDuringBuilds: true,
   },
+  images: {
+    unoptimized: true,
+  },
   async headers() {
     return [
       {
