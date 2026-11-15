@@ -239,14 +239,15 @@ export class AlertEngine {
   /**
    * Start headless daemon loop (Probe runner every 30s + Alert evaluator + Retention pruning every 24h)
    */
-  public startDaemon() {
+  public startDaemon(runImmediately = false) {
     if (this.isRunning) return;
     this.isRunning = true;
 
-    // Run immediately on boot
-    this.executeSyntheticProbes().catch(() => {});
-    this.evaluateAlertRules();
-    serverStore.pruneOldData(30);
+    if (runImmediately) {
+      this.executeSyntheticProbes().catch(() => {});
+      this.evaluateAlertRules();
+      serverStore.pruneOldData(30);
+    }
 
     // Periodic probe & alert loop every 30 seconds
     this.timer = setInterval(async () => {
@@ -295,5 +296,11 @@ const isTest =
 
 if (!globalThis.__sentinel_daemon_started && typeof window === 'undefined' && !isBuild && !isTest) {
   globalThis.__sentinel_daemon_started = true;
-  alertEngine.startDaemon();
+  // Delay daemon loop start by 5 seconds so server is fully listening and Render health checks succeed cleanly
+  const startupTimer = setTimeout(() => {
+    alertEngine.startDaemon(false);
+  }, 5000);
+  if (typeof startupTimer.unref === 'function') {
+    startupTimer.unref();
+  }
 }

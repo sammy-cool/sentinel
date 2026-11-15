@@ -4,6 +4,12 @@ const nextConfig = {
     // Mark native C++ binary better-sqlite3 as external so webpack does not bundle it
     serverComponentsExternalPackages: ['better-sqlite3'],
   },
+  webpack: (config, { isServer }) => {
+    if (isServer) {
+      config.externals = [...(config.externals || []), 'better-sqlite3'];
+    }
+    return config;
+  },
   eslint: {
     // Skip eslint during next build to save memory in 512MB RAM container
     ignoreDuringBuilds: true,
