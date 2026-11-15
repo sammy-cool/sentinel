@@ -102,6 +102,14 @@ interface TelemetryContextType {
     environment: Project['environment']
   ) => Project;
   toggleProjectPause: (id: string) => Promise<void>;
+  rotateProjectKey: (id: string, retainSecondary?: boolean) => Promise<boolean>;
+  updateProjectRotationPolicy: (
+    id: string,
+    policy: {
+      rotationSchedule: 'none' | 'daily' | 'weekly' | 'monthly' | '90days';
+      autoRotate?: boolean;
+    }
+  ) => Promise<boolean>;
   deleteProject: (id: string) => Promise<boolean>;
   resolveIncident: (id: string) => void;
   acknowledgeIncident: (id: string) => void;
@@ -325,6 +333,94 @@ export function TelemetryProvider({ children }: { children: ReactNode }) {
         });
       }
     } catch (_) {}
+  };
+
+  const rotateProjectKey = async (id: string, retainSecondary = true): Promise<boolean> => {
+    try {
+      const res = await fetch('/api/v1/projects', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id, action: 'rotate-key', retainSecondary }),
+      });
+      const json = await res.json();
+      if (json.success && json.data) {
+        setProjects((prev) =>
+          prev.map((p) => {
+            if (p.id === id) {
+              return {
+                ...p,
+                ingestionKey: json.data.newKey,
+                secondaryKey: json.data.secondaryKey,
+                lastRotatedAt: new Date().toISOString(),
+              };
+            }
+            return p;
+          })
+        );
+        recordAuditAction(
+          'project:rotate_key',
+          'project',
+          id,
+          `Rotated ingestionKey with grace-period secondary key active`
+        );
+        addToast({
+          type: 'success',
+          title: 'Ingestion Key Rotated',
+          message: `New key active. Secondary key preserved for zero-downtime transition.`,
+        });
+        return true;
+      }
+    } catch (_) {}
+    return false;
+  };
+
+  const updateProjectRotationPolicy = async (
+    id: string,
+    policy: {
+      rotationSchedule: 'none' | 'daily' | 'weekly' | 'monthly' | '90days';
+      autoRotate?: boolean;
+    }
+  ): Promise<boolean> => {
+    try {
+      const res = await fetch('/api/v1/projects', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          id,
+          action: 'update-rotation-policy',
+          rotationSchedule: policy.rotationSchedule,
+          autoRotate: policy.autoRotate,
+        }),
+      });
+      const json = await res.json();
+      if (json.success) {
+        setProjects((prev) =>
+          prev.map((p) => {
+            if (p.id === id) {
+              return {
+                ...p,
+                rotationSchedule: policy.rotationSchedule,
+                autoRotate: policy.autoRotate ?? true,
+              };
+            }
+            return p;
+          })
+        );
+        recordAuditAction(
+          'project:update_rotation_policy',
+          'project',
+          id,
+          `Configured automated rotation policy: ${policy.rotationSchedule}`
+        );
+        addToast({
+          type: 'success',
+          title: 'Rotation Schedule Updated',
+          message: `Ingestion key scheduled for automatic rotation: ${policy.rotationSchedule}.`,
+        });
+        return true;
+      }
+    } catch (_) {}
+    return false;
   };
 
   const deleteProject = async (id: string): Promise<boolean> => {
@@ -789,6 +885,8 @@ export function TelemetryProvider({ children }: { children: ReactNode }) {
         recordAuditAction,
         createProject,
         toggleProjectPause,
+        rotateProjectKey,
+        updateProjectRotationPolicy,
         deleteProject,
         resolveIncident,
         acknowledgeIncident,

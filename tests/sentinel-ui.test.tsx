@@ -839,4 +839,33 @@ describe('Sentinel UI, UX, Design & Accessibility Test Suite', () => {
     const demoModeBtn = screen.getByText(/Demo Mode/i);
     assert.ok(demoModeBtn !== null);
   });
+
+  test('41. ProjectsView Key Rotation Schedule Selector & Immediate Rotate Trigger', async () => {
+    const { ProjectsView } = await import('../src/components/views/ProjectsView');
+
+    render(
+      <TelemetryProvider>
+        <ProjectsView />
+      </TelemetryProvider>
+    );
+
+    // Verify Ingestion Key, Rotation controls, and Rotate Key button
+    assert.ok(screen.getAllByText(/Ingestion API Key/i).length > 0);
+    assert.ok(screen.getAllByText(/Rotate Key/i).length > 0);
+    assert.ok(screen.getAllByText(/Rotation:/i).length > 0);
+  });
+
+  test('42. DatabaseView Zero-Downtime Hot Backup (VACUUM INTO) Card & Trigger Button', async () => {
+    const { DatabaseView } = await import('../src/components/views/DatabaseView');
+
+    render(
+      <TelemetryProvider>
+        <DatabaseView />
+      </TelemetryProvider>
+    );
+
+    // Verify Hot Backup card header and trigger button
+    assert.ok(screen.getByText(/Zero-Downtime Hot Backups/i) !== null);
+    assert.ok(screen.getByText(/Trigger Hot Backup Now/i) !== null);
+  });
 });

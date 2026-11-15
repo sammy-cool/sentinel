@@ -278,6 +278,31 @@ export function SettingsView() {
             <span className="text-[10px] text-ink-400 mt-1 block">Distributed waterfall spans</span>
           </div>
         </div>
+
+        {/* Hot Backup Hook Status */}
+        <div className="mt-4 pt-4 border-t border-border-subtle flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+          <div className="flex items-center gap-2">
+            <CheckCircle2 className="w-4 h-4 text-forest-600" />
+            <span className="text-ink-800 font-medium">
+              SQLite WAL Atomic Hot Backup Hook: Active
+            </span>
+            <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-forest-50 text-forest-800 border border-forest-200">
+              VACUUM INTO Enabled
+            </span>
+          </div>
+          <span className="text-ink-500 text-[11px]">
+            Manage snapshots in{' '}
+            <button
+              onClick={() => {
+                const { setActiveTab } = (window as any).__sentinel_tabs || {};
+                if (setActiveTab) setActiveTab('database');
+              }}
+              className="text-forest-700 font-semibold underline hover:text-forest-900"
+            >
+              Database Diagnostics
+            </button>
+          </span>
+        </div>
       </div>
 
       {/* Allowed Domain Whitelist */}

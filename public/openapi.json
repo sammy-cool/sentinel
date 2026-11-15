@@ -25,6 +25,34 @@
         }
       }
     },
+    "/api/v1/admin/backup": {
+      "get": {
+        "summary": "List SQLite WAL Hot Backups",
+        "description": "Returns all available zero-lock database snapshots and storage diagnostics.",
+        "responses": {
+          "200": { "description": "Backups list retrieved" }
+        }
+      },
+      "post": {
+        "summary": "Trigger Zero-Downtime Hot Backup",
+        "description": "Executes SQLite VACUUM INTO to create an atomic point-in-time database snapshot while writes continue.",
+        "responses": {
+          "201": { "description": "Hot backup created successfully" },
+          "500": { "description": "Backup execution error" }
+        }
+      },
+      "delete": {
+        "summary": "Delete Hot Backup Snapshot",
+        "description": "Removes a specified backup file from storage.",
+        "parameters": [
+          { "name": "filename", "in": "query", "required": true, "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": { "description": "Backup deleted successfully" },
+          "404": { "description": "Backup not found" }
+        }
+      }
+    },
     "/api/v1/projects": {
       "get": {
         "summary": "List Monitored Projects",
@@ -42,10 +70,11 @@
         }
       },
       "patch": {
-        "summary": "Toggle Project Pause / Resume",
-        "description": "Pauses or resumes telemetry ingestion for the specified project.",
+        "summary": "Mutate Project / Key Rotation / Schedule Policy",
+        "description": "Pauses or resumes ingestion, triggers zero-downtime key rotation with grace period, or updates automated rotation schedules.",
         "responses": {
-          "200": { "description": "Project status mutated" },
+          "200": { "description": "Project or rotation policy successfully updated" },
+          "400": { "description": "Missing project ID or invalid payload" },
           "404": { "description": "Project not found" }
         }
       },

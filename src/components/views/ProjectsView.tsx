@@ -21,6 +21,9 @@ import {
   Pause,
   Play,
   Trash2,
+  RefreshCw,
+  Key,
+  Calendar,
 } from 'lucide-react';
 
 export function ProjectsView() {
@@ -31,6 +34,8 @@ export function ProjectsView() {
     setActiveTab,
     setOnboardingOpen,
     toggleProjectPause,
+    rotateProjectKey,
+    updateProjectRotationPolicy,
     deleteProject,
     addToast,
   } = useTelemetry();
@@ -38,12 +43,37 @@ export function ProjectsView() {
   const canCreate = hasPermission(currentUser.role, 'project:create');
   const canDelete = hasPermission(currentUser.role, 'project:delete');
   const canPause = hasPermission(currentUser.role, 'project:pause');
+  const canRotate = hasPermission(currentUser.role, 'settings:save') || canCreate;
 
   const [envFilter, setEnvFilter] = useState<string>('all');
   const [copiedKeyId, setCopiedKeyId] = useState<string | null>(null);
+  const [rotatingId, setRotatingId] = useState<string | null>(null);
 
   const handleTogglePause = async (id: string) => {
     await toggleProjectPause(id);
+  };
+
+  const handleRotateKey = async (id: string, name: string) => {
+    if (
+      !confirm(
+        `Rotate ingestion key for "${name}"? A new cryptographically secure key will be generated immediately, and the existing key will be preserved as a secondary key during the grace period for zero downtime.`
+      )
+    ) {
+      return;
+    }
+    setRotatingId(id);
+    await rotateProjectKey(id, true);
+    setRotatingId(null);
+  };
+
+  const handleScheduleChange = async (
+    id: string,
+    schedule: 'none' | 'daily' | 'weekly' | 'monthly' | '90days'
+  ) => {
+    await updateProjectRotationPolicy(id, {
+      rotationSchedule: schedule,
+      autoRotate: schedule !== 'none',
+    });
   };
 
   const handleDeleteProject = async (id: string, name: string) => {
@@ -247,11 +277,16 @@ export function ProjectsView() {
                     </div>
                   </div>
 
-                  {/* Ingestion Key copy bar */}
-                  <div className="mt-4 pt-3 border-t border-border-subtle">
-                    <div className="flex items-center justify-between text-[11px] text-ink-500 mb-1">
-                      <span>Ingestion API Key</span>
-                      <span className="font-mono text-[10px]">Active</span>
+                  {/* Ingestion Key & Automated Rotation Schedule */}
+                  <div className="mt-4 pt-3 border-t border-border-subtle space-y-2">
+                    <div className="flex items-center justify-between text-[11px] text-ink-500">
+                      <span className="flex items-center gap-1 font-medium">
+                        <Key className="w-3 h-3 text-forest-700" />
+                        <span>Ingestion API Key</span>
+                      </span>
+                      <span className="font-mono text-[10px] text-forest-700 bg-forest-50 border border-forest-200 px-1.5 py-0.5 rounded">
+                        Active
+                      </span>
                     </div>
                     <div className="flex items-center gap-1.5 p-1.5 bg-paper-100 rounded-lg border border-border">
                       <span className="font-mono text-[10px] text-ink-600 truncate flex-1 px-1">
@@ -268,6 +303,64 @@ export function ProjectsView() {
                           <Copy className="w-3.5 h-3.5" />
                         )}
                       </button>
+                    </div>
+
+                    {/* Secondary Grace-Period Key if Present */}
+                    {proj.secondaryKey && (
+                      <div className="flex items-center justify-between p-1.5 bg-sage-50/60 rounded-lg border border-sage-200 text-[10px] text-forest-800">
+                        <span className="truncate flex-1 font-mono">
+                          Grace Key: {proj.secondaryKey.substring(0, 14)}••••
+                        </span>
+                        <button
+                          onClick={() => handleCopyKey(proj.secondaryKey!, `${proj.id}-secondary`)}
+                          className="p-0.5 text-forest-700 hover:text-forest-900"
+                          title="Copy Secondary Key"
+                        >
+                          {copiedKeyId === `${proj.id}-secondary` ? (
+                            <Check className="w-3 h-3" />
+                          ) : (
+                            <Copy className="w-3 h-3" />
+                          )}
+                        </button>
+                      </div>
+                    )}
+
+                    {/* Key Rotation Policy Controls */}
+                    <div className="flex items-center justify-between pt-1.5 text-[11px]">
+                      <div className="flex items-center gap-1 text-ink-600">
+                        <Calendar className="w-3 h-3 text-ink-400" />
+                        <span className="text-[10px] font-medium">Rotation:</span>
+                        <select
+                          value={proj.rotationSchedule || 'none'}
+                          disabled={!canRotate}
+                          onChange={(e) =>
+                            handleScheduleChange(
+                              proj.id,
+                              e.target.value as 'none' | 'daily' | 'weekly' | 'monthly' | '90days'
+                            )
+                          }
+                          className="text-[10px] font-mono bg-paper-50 border border-border rounded px-1.5 py-0.5 text-ink-800 focus:outline-none focus:border-forest-600"
+                        >
+                          <option value="none">Manual</option>
+                          <option value="weekly">Weekly (7d)</option>
+                          <option value="monthly">Monthly (30d)</option>
+                          <option value="90days">Quarterly (90d)</option>
+                        </select>
+                      </div>
+
+                      {canRotate && (
+                        <button
+                          onClick={() => handleRotateKey(proj.id, proj.name)}
+                          disabled={rotatingId === proj.id}
+                          className="flex items-center gap-1 text-[10px] font-semibold text-forest-800 hover:text-forest-950 px-2 py-0.5 rounded bg-forest-50 border border-forest-200 hover:bg-forest-100 transition-colors"
+                          title="Rotate key immediately (with secondary grace period)"
+                        >
+                          <RefreshCw
+                            className={`w-2.5 h-2.5 ${rotatingId === proj.id ? 'animate-spin' : ''}`}
+                          />
+                          <span>Rotate Key</span>
+                        </button>
+                      )}
                     </div>
                   </div>
                 </div>

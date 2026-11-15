@@ -15,11 +15,27 @@ import {
   HardDrive,
   FileText,
   Server,
+  RefreshCw,
+  Archive,
+  Trash2,
 } from 'lucide-react';
 
 export function DatabaseView() {
-  const { database, setActiveTab } = useTelemetry();
+  const { database, setActiveTab, addToast, currentUser } = useTelemetry();
   const [dbDiag, setDbDiag] = useState<any>(null);
+  const [backups, setBackups] = useState<any[]>([]);
+  const [isBackingUp, setIsBackingUp] = useState(false);
+
+  const fetchBackups = () => {
+    fetch('/api/v1/admin/backup')
+      .then((r) => r.json())
+      .then((data) => {
+        if (data.success && data.data && Array.isArray(data.data.backups)) {
+          setBackups(data.data.backups);
+        }
+      })
+      .catch(() => {});
+  };
 
   useEffect(() => {
     fetch('/api/v1/health')
@@ -30,7 +46,59 @@ export function DatabaseView() {
         }
       })
       .catch(() => {});
+
+    fetchBackups();
   }, []);
+
+  const handleTriggerHotBackup = async () => {
+    setIsBackingUp(true);
+    try {
+      const res = await fetch('/api/v1/admin/backup', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+      });
+      const data = await res.json();
+      if (data.success) {
+        addToast({
+          type: 'success',
+          title: 'Hot Backup Completed',
+          message: `Created WAL snapshot ${data.data.filename} (${data.data.sizeFormatted}) with zero write lock.`,
+        });
+        fetchBackups();
+      } else {
+        addToast({
+          type: 'error',
+          title: 'Backup Failed',
+          message: data.error || 'Failed to execute VACUUM INTO',
+        });
+      }
+    } catch (err: any) {
+      addToast({
+        type: 'error',
+        title: 'Backup Error',
+        message: err.message || 'Network error executing backup',
+      });
+    } finally {
+      setIsBackingUp(false);
+    }
+  };
+
+  const handleDeleteBackup = async (filename: string) => {
+    try {
+      const res = await fetch(`/api/v1/admin/backup?filename=${encodeURIComponent(filename)}`, {
+        method: 'DELETE',
+      });
+      const data = await res.json();
+      if (data.success) {
+        addToast({
+          type: 'info',
+          title: 'Backup Pruned',
+          message: `Removed ${filename} from storage.`,
+        });
+        fetchBackups();
+      }
+    } catch (_) {}
+  };
 
   const activeConns = database?.activeConnections ?? 0;
   const maxConns = database?.maxConnections ?? 1;
@@ -203,6 +271,93 @@ export function DatabaseView() {
             <span>Active Projects: {dbDiag?.counts?.projects ?? 1}</span>
             <span className="font-mono text-ink-700">Page Size: {dbDiag?.pageSize ?? 4096}B</span>
           </div>
+        </div>
+      </div>
+
+      {/* Hot Backup (SQLite WAL VACUUM INTO) Card */}
+      <div className="p-6 bg-white rounded-2xl border border-border shadow-soft space-y-4">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-4 border-b border-border-subtle">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-xl bg-forest-50 border border-forest-200/80 flex items-center justify-center text-forest-800">
+              <Archive className="w-5 h-5 text-forest-700" />
+            </div>
+            <div>
+              <div className="flex items-center gap-2">
+                <h3 className="font-display text-base font-bold text-ink-900">
+                  Zero-Downtime Hot Backups (SQLite WAL `VACUUM INTO`)
+                </h3>
+                <span className="text-[10px] font-mono font-semibold px-2 py-0.5 rounded bg-forest-50 text-forest-800 border border-forest-200">
+                  ACID Atomic Snapshot
+                </span>
+              </div>
+              <p className="text-xs text-ink-500 mt-0.5">
+                Takes a live checkpoint of all WAL transactions into an isolated database snapshot
+                without acquiring write locks or interrupting active telemetry ingestion.
+              </p>
+            </div>
+          </div>
+
+          <button
+            onClick={handleTriggerHotBackup}
+            disabled={isBackingUp}
+            className="flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-forest-800 text-paper-50 text-xs font-semibold hover:bg-forest-900 transition-colors shadow-soft disabled:opacity-50 min-h-[44px]"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${isBackingUp ? 'animate-spin' : ''}`} />
+            <span>{isBackingUp ? 'Executing VACUUM INTO...' : 'Trigger Hot Backup Now'}</span>
+          </button>
+        </div>
+
+        {/* Backups Table */}
+        <div className="overflow-x-auto">
+          <table className="w-full text-xs text-left">
+            <thead className="bg-paper-100 text-ink-500 font-semibold border-b border-border">
+              <tr>
+                <th className="py-2.5 px-3">Snapshot Filename</th>
+                <th className="py-2.5 px-3">Size</th>
+                <th className="py-2.5 px-3">Created</th>
+                <th className="py-2.5 px-3">Lock Status</th>
+                <th className="py-2.5 px-3 text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-border-subtle">
+              {backups.length === 0 ? (
+                <tr>
+                  <td colSpan={5} className="py-6 text-center text-ink-500">
+                    <CheckCircle2 className="w-4 h-4 text-forest-600 mx-auto mb-1" />
+                    <span>
+                      No backups on disk. Click above to trigger your first WAL hot snapshot.
+                    </span>
+                  </td>
+                </tr>
+              ) : (
+                backups.map((b: any) => (
+                  <tr key={b.id} className="hover:bg-paper-50 transition-colors">
+                    <td className="py-2.5 px-3 font-mono text-[11px] text-ink-900 max-w-xs truncate">
+                      {b.filename}
+                    </td>
+                    <td className="py-2.5 px-3 font-mono text-ink-700">{b.sizeFormatted}</td>
+                    <td className="py-2.5 px-3 text-ink-500">
+                      {new Date(b.createdAt).toLocaleString()}
+                    </td>
+                    <td className="py-2.5 px-3">
+                      <span className="text-[10px] font-semibold px-2 py-0.5 rounded bg-forest-50 text-forest-800 border border-forest-200">
+                        Zero Lock Contention
+                      </span>
+                    </td>
+                    <td className="py-2.5 px-3 text-right">
+                      <button
+                        onClick={() => handleDeleteBackup(b.filename)}
+                        className="p-1 rounded text-ink-400 hover:text-coral-600 hover:bg-coral-50 transition-colors"
+                        title="Delete snapshot"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
         </div>
       </div>
 

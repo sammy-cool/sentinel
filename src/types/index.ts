@@ -2,6 +2,8 @@ export type Environment = 'production' | 'staging' | 'development';
 
 export type HealthStatus = 'healthy' | 'degraded' | 'critical' | 'maintenance' | 'paused';
 
+export type RotationSchedule = 'none' | 'daily' | 'weekly' | 'monthly' | '90days';
+
 export type Project = {
   id: string;
   name: string;
@@ -16,6 +18,19 @@ export type Project = {
   ingestionKey: string;
   domain: string;
   lastActive: string;
+  rotationSchedule?: RotationSchedule;
+  lastRotatedAt?: string;
+  secondaryKey?: string | null;
+  autoRotate?: boolean;
+};
+
+export type DatabaseBackup = {
+  id: string;
+  filename: string;
+  path: string;
+  sizeBytes: number;
+  sizeFormatted: string;
+  createdAt: string;
 };
 
 export type MetricPoint = {

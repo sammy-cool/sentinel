@@ -793,4 +793,125 @@ describe('Sentinel Enterprise Platform Verification Suite', () => {
     assert.equal(jsonNeg.success, true);
     assert.ok(jsonNeg.data.logs.length <= 1);
   });
+
+  test('31. Key Rotation via /api/v1/projects PATCH & Dual-Key Ingestion Grace Period', async () => {
+    // 1. Create a dedicated project
+    const createRes = await fetch(`${BASE_URL}/api/v1/projects`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        name: 'E2E Rotation Grace Service',
+        platform: 'nodejs',
+        environment: 'staging',
+        rotationSchedule: 'weekly',
+        autoRotate: true,
+      }),
+    });
+    assert.equal(createRes.status, 200);
+    const createJson = await createRes.json();
+    assert.equal(createJson.success, true);
+    const projId = createJson.data.id;
+    const initialKey = createJson.data.ingestionKey;
+
+    try {
+      // 2. Test ingestion with initial key
+      const ing1 = await fetch(`${BASE_URL}/api/v1/ingest/events`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${initialKey}`,
+        },
+        body: JSON.stringify({
+          projectId: projId,
+          type: 'InitialKeyTest',
+          message: 'Initial key event',
+          service: 'e2e-service',
+        }),
+      });
+      assert.equal(ing1.status, 200);
+
+      // 3. Trigger key rotation
+      const rotRes = await fetch(`${BASE_URL}/api/v1/projects`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          id: projId,
+          action: 'rotate-key',
+          retainSecondary: true,
+        }),
+      });
+      assert.equal(rotRes.status, 200);
+      const rotJson = await rotRes.json();
+      assert.equal(rotJson.success, true);
+      const newKey = rotJson.data.newKey;
+      assert.notEqual(newKey, initialKey);
+      assert.equal(rotJson.data.secondaryKey, initialKey);
+
+      // 4. Ingest with new key (primary)
+      const ingPrimary = await fetch(`${BASE_URL}/api/v1/ingest/events`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${newKey}`,
+        },
+        body: JSON.stringify({
+          projectId: projId,
+          type: 'NewKeyTest',
+          message: 'New primary key event',
+          service: 'e2e-service',
+        }),
+      });
+      assert.equal(ingPrimary.status, 200);
+
+      // 5. Ingest with old key (secondary grace period) - MUST SUCCEED (Zero Downtime)
+      const ingSecondary = await fetch(`${BASE_URL}/api/v1/ingest/events`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${initialKey}`,
+        },
+        body: JSON.stringify({
+          projectId: projId,
+          type: 'SecondaryGraceKeyTest',
+          message: 'Secondary grace period key event',
+          service: 'e2e-service',
+        }),
+      });
+      assert.equal(ingSecondary.status, 200);
+    } finally {
+      // Cleanup
+      await fetch(`${BASE_URL}/api/v1/projects?id=${projId}`, { method: 'DELETE' });
+    }
+  });
+
+  test('32. Zero-Downtime Hot Backup via /api/v1/admin/backup POST, GET & DELETE', async () => {
+    // 1. Trigger hot backup
+    const backupRes = await fetch(`${BASE_URL}/api/v1/admin/backup`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ retentionCount: 10 }),
+    });
+    assert.equal(backupRes.status, 201);
+    const backupJson = await backupRes.json();
+    assert.equal(backupJson.success, true);
+    assert.ok(backupJson.data.filename.includes('sentinel-hotbackup-'));
+    assert.ok(backupJson.data.sizeBytes > 0);
+    const backupId = backupJson.data.id;
+
+    // 2. List backups
+    const listRes = await fetch(`${BASE_URL}/api/v1/admin/backup`);
+    assert.equal(listRes.status, 200);
+    const listJson = await listRes.json();
+    assert.equal(listJson.success, true);
+    assert.ok(listJson.data.backups.length > 0);
+    assert.equal(listJson.data.atomicMethod, 'VACUUM INTO');
+
+    // 3. Delete backup
+    const delRes = await fetch(`${BASE_URL}/api/v1/admin/backup?id=${backupId}`, {
+      method: 'DELETE',
+    });
+    assert.equal(delRes.status, 200);
+    const delJson = await delRes.json();
+    assert.equal(delJson.success, true);
+  });
 });

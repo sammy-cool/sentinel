@@ -22,7 +22,15 @@ export async function POST(req: NextRequest) {
       );
     }
     const body = parsed.data;
-    const { id, name, platform = 'nextjs', environment = 'production', ingestionKey } = body;
+    const {
+      id,
+      name,
+      platform = 'nextjs',
+      environment = 'production',
+      ingestionKey,
+      rotationSchedule = 'none',
+      autoRotate = false,
+    } = body;
 
     if (!name || !name.trim()) {
       return NextResponse.json(
@@ -37,6 +45,8 @@ export async function POST(req: NextRequest) {
       platform,
       environment,
       ingestionKey,
+      rotationSchedule,
+      autoRotate,
     });
 
     return NextResponse.json({ success: true, data: project }, { headers: corsHeaders });
@@ -51,20 +61,85 @@ export async function POST(req: NextRequest) {
 export async function PATCH(req: NextRequest) {
   const corsHeaders = getCorsHeaders(req);
   try {
-    const parsed = await parseJsonRequest<{ id?: string }>(req);
+    const parsed = await parseJsonRequest<{
+      id?: string;
+      action?: 'rotate-key' | 'update-rotation-policy' | 'check-rotations' | 'toggle-pause';
+      rotationSchedule?: 'none' | 'daily' | 'weekly' | 'monthly' | '90days';
+      autoRotate?: boolean;
+      retainSecondary?: boolean;
+    }>(req);
     if (!parsed.ok) {
       return NextResponse.json(
         { success: false, error: parsed.error },
         { status: 400, headers: corsHeaders }
       );
     }
-    const { id } = parsed.data;
+    const { id, action, rotationSchedule, autoRotate, retainSecondary } = parsed.data;
+
+    // Background or on-demand automated rotation evaluation
+    if (action === 'check-rotations') {
+      const rotated = serverStore.checkAndRotateDueKeys();
+      return NextResponse.json(
+        { success: true, count: rotated.length, data: rotated },
+        { headers: corsHeaders }
+      );
+    }
+
     if (!id) {
       return NextResponse.json(
         { success: false, error: 'Project ID is required' },
         { status: 400, headers: corsHeaders }
       );
     }
+
+    // Explicit Key Rotation Action
+    if (action === 'rotate-key') {
+      const result = serverStore.rotateProjectKey(id, { retainSecondary });
+      if (!result) {
+        return NextResponse.json(
+          { success: false, error: 'Project not found' },
+          { status: 404, headers: corsHeaders }
+        );
+      }
+      return NextResponse.json(
+        {
+          success: true,
+          message: 'Ingestion key successfully rotated with secondary grace period active',
+          data: result,
+        },
+        { headers: corsHeaders }
+      );
+    }
+
+    // Update Automated Rotation Policy Schedule
+    if (action === 'update-rotation-policy') {
+      if (!rotationSchedule) {
+        return NextResponse.json(
+          { success: false, error: 'rotationSchedule is required' },
+          { status: 400, headers: corsHeaders }
+        );
+      }
+      const updated = serverStore.updateProjectRotationPolicy(id, {
+        rotationSchedule,
+        autoRotate: autoRotate ?? true,
+      });
+      if (!updated) {
+        return NextResponse.json(
+          { success: false, error: 'Project not found or policy unchanged' },
+          { status: 404, headers: corsHeaders }
+        );
+      }
+      return NextResponse.json(
+        {
+          success: true,
+          message: `Rotation policy updated to ${rotationSchedule}`,
+          data: { id, rotationSchedule, autoRotate: autoRotate ?? true },
+        },
+        { headers: corsHeaders }
+      );
+    }
+
+    // Default: Toggle Pause / Resume
     const result = serverStore.toggleProjectPause(id);
     if (!result) {
       return NextResponse.json(

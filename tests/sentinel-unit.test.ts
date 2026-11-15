@@ -5002,4 +5002,117 @@ describe('Sentinel Core Architecture & Unit Test Suite', () => {
     assert.equal(typeof diag.dbSizeFormatted, 'string');
     assert.ok(diag.dbSizeFormatted.includes('B'));
   });
+
+  test('98. Project Ingestion Key Rotation & Dual-Key Zero-Downtime Validation', async () => {
+    // 1. Create a dedicated test project
+    const testProj = serverStore.addProject({
+      name: 'Key Rotation Test Service',
+      platform: 'nodejs',
+      environment: 'staging',
+      rotationSchedule: 'monthly',
+      autoRotate: true,
+    });
+    const originalKey = testProj.ingestionKey;
+    assert.ok(originalKey.startsWith('snt_staging_'));
+
+    // Verify initial key validates
+    assert.equal(serverStore.validateKey(testProj.id, originalKey), true);
+
+    // 2. Rotate key with secondary grace period
+    const rotation = serverStore.rotateProjectKey(testProj.id, {
+      retainSecondary: true,
+      actor: { name: 'Security Admin', email: 'sec@sentinel.dev', role: 'Admin' },
+    });
+    assert.ok(rotation !== null);
+    assert.notEqual(rotation.newKey, originalKey);
+    assert.equal(rotation.secondaryKey, originalKey);
+
+    // 3. Dual-key validation: Both new primary key AND secondary grace key must authenticate
+    assert.equal(serverStore.validateKey(testProj.id, rotation.newKey), true);
+    assert.equal(serverStore.validateKey(testProj.id, originalKey), true);
+
+    // Check project resolution by secondary key
+    const resolvedBySec = serverStore.resolveProjectByKey(originalKey);
+    assert.ok(resolvedBySec !== null);
+    assert.equal(resolvedBySec.id, testProj.id);
+
+    // 4. Verify audit log entry was recorded
+    const audits = serverStore.getAuditLogs(10);
+    const rotationAudit = audits.find(
+      (a) => a.targetId === testProj.id && a.action === 'project:rotate_key'
+    );
+    assert.ok(rotationAudit !== undefined);
+    assert.equal(rotationAudit.actorRole, 'Admin');
+
+    // Cleanup
+    serverStore.deleteProject(testProj.id);
+  });
+
+  test('99. Project Automated Key Rotation Policy & Overdue Scheduler', async () => {
+    const { db } = await import('../src/lib/db');
+    // 1. Create project with daily schedule
+    const testProj = serverStore.addProject({
+      name: 'Overdue Policy Service',
+      platform: 'go',
+      environment: 'production',
+      rotationSchedule: 'daily',
+      autoRotate: true,
+    });
+
+    // 2. Update rotation policy
+    const policyUpdated = serverStore.updateProjectRotationPolicy(testProj.id, {
+      rotationSchedule: 'weekly',
+      autoRotate: true,
+      actor: { name: 'Platform Lead', email: 'lead@sentinel.dev', role: 'Owner' },
+    });
+    assert.equal(policyUpdated, true);
+
+    // 3. Manually age the last_rotated_at timestamp to simulate 10 days ago (overdue for weekly)
+    const tenDaysAgo = new Date(Date.now() - 10 * 24 * 3600 * 1000).toISOString();
+    db.prepare('UPDATE projects SET last_rotated_at = ? WHERE id = ?').run(tenDaysAgo, testProj.id);
+
+    // 4. Execute scheduled check
+    const rotated = serverStore.checkAndRotateDueKeys();
+    const match = rotated.find((r) => r.projectId === testProj.id);
+    assert.ok(match !== undefined);
+    assert.equal(match.schedule, 'weekly');
+    assert.ok(match.newKey.startsWith('snt_production_'));
+
+    // Cleanup
+    serverStore.deleteProject(testProj.id);
+  });
+
+  test('100. SQLite WAL Hot Backup Engine (Atomic VACUUM INTO, Zero Locks & Pruning)', async () => {
+    const fs = await import('node:fs');
+    // 1. Create hot backup
+    const backup = serverStore.createHotBackup(undefined, {
+      name: 'Backup Daemon',
+      email: 'cron@sentinel.dev',
+      role: 'Owner',
+    });
+
+    assert.ok(backup.id.startsWith('bkp-'));
+    assert.ok(backup.filename.includes('sentinel-hotbackup-'));
+    assert.equal(typeof backup.sizeBytes, 'number');
+    assert.ok(backup.sizeBytes > 0);
+    assert.equal(fs.existsSync(backup.path), true);
+
+    // 2. List backups
+    const list = serverStore.listHotBackups();
+    assert.ok(list.length > 0);
+    const found = list.find((b) => b.id === backup.id);
+    assert.ok(found !== undefined);
+
+    // 3. Verify audit log entry
+    const audits = serverStore.getAuditLogs(10);
+    const backupAudit = audits.find(
+      (a) => a.action === 'database:hot_backup' && a.targetId === backup.id
+    );
+    assert.ok(backupAudit !== undefined);
+
+    // 4. Delete backup
+    const deleted = serverStore.deleteHotBackup(backup.id);
+    assert.equal(deleted, true);
+    assert.equal(fs.existsSync(backup.path), false);
+  });
 });

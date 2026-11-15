@@ -31,6 +31,10 @@ function initSchema(targetDb: any = db) {
     uptime REAL NOT NULL DEFAULT 100.0,
     ingestion_key TEXT NOT NULL UNIQUE,
     domain TEXT NOT NULL,
+    rotation_schedule TEXT DEFAULT 'none',
+    last_rotated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    secondary_key TEXT,
+    auto_rotate INTEGER DEFAULT 0,
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP
   );
 
@@ -194,6 +198,14 @@ function initSchema(targetDb: any = db) {
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP
   );
 
+  CREATE TABLE IF NOT EXISTS database_backups (
+    id TEXT PRIMARY KEY,
+    filename TEXT NOT NULL UNIQUE,
+    path TEXT NOT NULL,
+    size_bytes INTEGER NOT NULL,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+  );
+
   -- High-Performance Composite Indices for Sub-Millisecond Telemetry Queries
   CREATE INDEX IF NOT EXISTS idx_logs_proj_created ON telemetry_logs (project_id, created_at DESC);
   CREATE INDEX IF NOT EXISTS idx_logs_trace ON telemetry_logs (trace_id);
@@ -205,7 +217,25 @@ function initSchema(targetDb: any = db) {
   CREATE INDEX IF NOT EXISTS idx_audit_created ON audit_logs (created_at DESC);
   CREATE INDEX IF NOT EXISTS idx_probes_proj ON synthetic_probes (project_id, enabled);
   CREATE INDEX IF NOT EXISTS idx_nodes_proj ON server_nodes (project_id, status);
+  CREATE INDEX IF NOT EXISTS idx_backups_created ON database_backups (created_at DESC);
   `);
+
+  // Non-destructive schema migrations for existing tables
+  try {
+    targetDb.exec("ALTER TABLE projects ADD COLUMN rotation_schedule TEXT DEFAULT 'none'");
+  } catch (_) {}
+  try {
+    targetDb.exec('ALTER TABLE projects ADD COLUMN last_rotated_at DATETIME');
+    targetDb.exec(
+      'UPDATE projects SET last_rotated_at = CURRENT_TIMESTAMP WHERE last_rotated_at IS NULL'
+    );
+  } catch (_) {}
+  try {
+    targetDb.exec('ALTER TABLE projects ADD COLUMN secondary_key TEXT');
+  } catch (_) {}
+  try {
+    targetDb.exec('ALTER TABLE projects ADD COLUMN auto_rotate INTEGER DEFAULT 0');
+  } catch (_) {}
 }
 
 // Seed initial baseline telemetry & metadata if tables are empty

@@ -1,4 +1,6 @@
 import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
 import db from './db';
 import {
   LogEntry,
@@ -14,6 +16,7 @@ import {
   AuditLogEntry,
   RateLimitStatus,
   MetricPoint,
+  DatabaseBackup,
 } from '@/types';
 import { RATE_LIMIT_DEFAULTS } from '@/constants';
 
@@ -162,12 +165,14 @@ class TelemetryStore {
     return { allowed, limit, remaining, resetAt: current.resetAt };
   }
 
-  // Resolve Project from Ingestion Key directly
+  // Resolve Project from Ingestion Key directly (supports primary & secondary grace-period keys)
   public resolveProjectByKey(key?: string | null): Project | null {
     if (!key) return null;
     const cleanKey = key.replace(/^Bearer\s+/i, '').trim();
     try {
-      const row = db.prepare('SELECT * FROM projects WHERE ingestion_key = ?').get(cleanKey) as any;
+      const row = db
+        .prepare('SELECT * FROM projects WHERE ingestion_key = ? OR secondary_key = ?')
+        .get(cleanKey, cleanKey) as any;
       if (!row) return null;
       return {
         id: row.id,
@@ -183,6 +188,10 @@ class TelemetryStore {
         ingestionKey: row.ingestion_key,
         domain: row.domain || 'localhost',
         lastActive: 'Active now',
+        rotationSchedule: row.rotation_schedule || 'none',
+        lastRotatedAt: row.last_rotated_at,
+        secondaryKey: row.secondary_key || null,
+        autoRotate: Boolean(row.auto_rotate),
       };
     } catch (_) {
       return null;
@@ -297,16 +306,149 @@ class TelemetryStore {
     }
   }
 
-  // Validate Project Key from Database
+  // Validate Project Key from Database (supports primary & secondary grace-period keys)
   public validateKey(projectId: string, key?: string | null): boolean {
     if (!key) return false;
     const cleanKey = key.replace(/^Bearer\s+/i, '').trim();
     const row = db
-      .prepare('SELECT id, status FROM projects WHERE id = ? AND ingestion_key = ?')
-      .get(projectId, cleanKey) as { id: string; status: string } | undefined;
+      .prepare(
+        'SELECT id, status FROM projects WHERE id = ? AND (ingestion_key = ? OR secondary_key = ?)'
+      )
+      .get(projectId, cleanKey, cleanKey) as { id: string; status: string } | undefined;
     if (!row) return false;
     if (row.status === 'paused') return false; // Drops telemetry when service is paused
     return true;
+  }
+
+  // Rotate Project Ingestion Key with Grace-Period Secondary Key Support
+  public rotateProjectKey(
+    projectId: string,
+    options?: {
+      retainSecondary?: boolean;
+      actor?: { name: string; email: string; role: string };
+    }
+  ): {
+    projectId: string;
+    newKey: string;
+    previousKey: string;
+    secondaryKey: string | null;
+  } | null {
+    const row = db
+      .prepare('SELECT id, environment, ingestion_key, name FROM projects WHERE id = ?')
+      .get(projectId) as
+      { id: string; environment: string; ingestion_key: string; name: string } | undefined;
+
+    if (!row) return null;
+
+    const previousKey = row.ingestion_key;
+    const newKey = `snt_${row.environment}_${crypto.randomBytes(8).toString('hex')}`;
+    const retainSecondary = options?.retainSecondary !== false;
+    const secondaryKey = retainSecondary ? previousKey : null;
+
+    db.prepare(
+      `UPDATE projects 
+       SET ingestion_key = ?, secondary_key = ?, last_rotated_at = CURRENT_TIMESTAMP 
+       WHERE id = ?`
+    ).run(newKey, secondaryKey, projectId);
+
+    this.recordAuditLog({
+      projectId,
+      actorName: options?.actor?.name || 'Automated Policy',
+      actorEmail: options?.actor?.email || 'system@sentinel.dev',
+      actorRole: options?.actor?.role || 'Admin',
+      action: 'project:rotate_key',
+      targetType: 'project',
+      targetId: projectId,
+      details: `Rotated ingestionKey. Secondary key active: ${retainSecondary ? 'yes' : 'no'}.`,
+    });
+
+    return {
+      projectId,
+      newKey,
+      previousKey,
+      secondaryKey,
+    };
+  }
+
+  // Update Automated Key Rotation Schedule Policy
+  public updateProjectRotationPolicy(
+    projectId: string,
+    policy: {
+      rotationSchedule: 'none' | 'daily' | 'weekly' | 'monthly' | '90days';
+      autoRotate?: boolean;
+      actor?: { name: string; email: string; role: string };
+    }
+  ): boolean {
+    const autoRotateInt = policy.autoRotate ? 1 : 0;
+    const res = db
+      .prepare(
+        `UPDATE projects 
+         SET rotation_schedule = ?, auto_rotate = ? 
+         WHERE id = ?`
+      )
+      .run(policy.rotationSchedule, autoRotateInt, projectId);
+
+    if (res.changes > 0) {
+      this.recordAuditLog({
+        projectId,
+        actorName: policy.actor?.name || 'Administrator',
+        actorEmail: policy.actor?.email || 'admin@sentinel.dev',
+        actorRole: policy.actor?.role || 'Admin',
+        action: 'project:update_rotation_policy',
+        targetType: 'project',
+        targetId: projectId,
+        details: `Configured key rotation policy: ${policy.rotationSchedule}, auto-rotate: ${policy.autoRotate ? 'enabled' : 'disabled'}.`,
+      });
+      return true;
+    }
+    return false;
+  }
+
+  // Scan and Rotate Overdue Project Ingestion Keys
+  public checkAndRotateDueKeys(): Array<{ projectId: string; newKey: string; schedule: string }> {
+    const projects = db
+      .prepare(
+        `SELECT id, rotation_schedule, last_rotated_at 
+         FROM projects 
+         WHERE auto_rotate = 1 AND rotation_schedule != 'none'`
+      )
+      .all() as Array<{ id: string; rotation_schedule: string; last_rotated_at: string | null }>;
+
+    const now = Date.now();
+    const rotated: Array<{ projectId: string; newKey: string; schedule: string }> = [];
+
+    const scheduleIntervals: Record<string, number> = {
+      daily: 24 * 3600 * 1000,
+      weekly: 7 * 24 * 3600 * 1000,
+      monthly: 30 * 24 * 3600 * 1000,
+      '90days': 90 * 24 * 3600 * 1000,
+    };
+
+    for (const p of projects) {
+      const intervalMs = scheduleIntervals[p.rotation_schedule];
+      if (!intervalMs) continue;
+
+      const lastRotatedTime = p.last_rotated_at ? new Date(p.last_rotated_at).getTime() : 0;
+      if (now - lastRotatedTime >= intervalMs) {
+        const result = this.rotateProjectKey(p.id, {
+          retainSecondary: true,
+          actor: {
+            name: 'Sentinel Cron Daemon',
+            email: 'cron@sentinel.dev',
+            role: 'System',
+          },
+        });
+        if (result) {
+          rotated.push({
+            projectId: p.id,
+            newKey: result.newKey,
+            schedule: p.rotation_schedule,
+          });
+        }
+      }
+    }
+
+    return rotated;
   }
 
   // Toggle Project Pause / Resume
@@ -359,6 +501,8 @@ class TelemetryStore {
     platform: Project['platform'];
     environment: Project['environment'];
     ingestionKey?: string;
+    rotationSchedule?: Project['rotationSchedule'];
+    autoRotate?: boolean;
   }): Project {
     const slug = p.name
       .toLowerCase()
@@ -368,13 +512,15 @@ class TelemetryStore {
     const ingestionKey =
       p.ingestionKey || `snt_${p.environment}_${crypto.randomBytes(8).toString('hex')}`;
     const domain = `${slug}.internal`;
+    const schedule = p.rotationSchedule || 'none';
+    const autoRot = p.autoRotate ? 1 : 0;
 
     db.prepare(
       `
-      INSERT INTO projects (id, name, slug, platform, environment, status, uptime, ingestion_key, domain)
-      VALUES (?, ?, ?, ?, ?, 'healthy', 100.0, ?, ?)
+      INSERT INTO projects (id, name, slug, platform, environment, status, uptime, ingestion_key, domain, rotation_schedule, auto_rotate, last_rotated_at)
+      VALUES (?, ?, ?, ?, ?, 'healthy', 100.0, ?, ?, ?, ?, CURRENT_TIMESTAMP)
     `
-    ).run(id, p.name, slug, p.platform, p.environment, ingestionKey, domain);
+    ).run(id, p.name, slug, p.platform, p.environment, ingestionKey, domain, schedule, autoRot);
 
     return {
       id,
@@ -390,6 +536,10 @@ class TelemetryStore {
       ingestionKey,
       domain,
       lastActive: 'Just registered',
+      rotationSchedule: schedule,
+      lastRotatedAt: new Date().toISOString(),
+      secondaryKey: null,
+      autoRotate: Boolean(p.autoRotate),
     };
   }
 
@@ -646,6 +796,10 @@ class TelemetryStore {
         domain: r.domain,
         lastActive:
           logCount > 0 ? 'Active' : r.id === 'proj-1' ? 'Just now' : 'Waiting for telemetry',
+        rotationSchedule: (r.rotation_schedule || 'none') as any,
+        lastRotatedAt: r.last_rotated_at || undefined,
+        secondaryKey: r.secondary_key || null,
+        autoRotate: Boolean(r.auto_rotate),
       };
     });
   }
@@ -1579,6 +1733,140 @@ class TelemetryStore {
       status: span.status || 'ok',
       tags: span.tags || {},
     });
+  }
+
+  // Hot Backup using SQLite 3 WAL Atomic 'VACUUM INTO' (Zero Downtime, Concurrent Read/Write Safe)
+  public createHotBackup(
+    destinationPath?: string,
+    actor?: { name: string; email: string; role: string }
+  ): DatabaseBackup {
+    const backupsDir = path.join(process.cwd(), 'data', 'backups');
+    if (!fs.existsSync(backupsDir)) {
+      fs.mkdirSync(backupsDir, { recursive: true });
+    }
+
+    const id = `bkp-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`;
+    const filename = `sentinel-hotbackup-${new Date().toISOString().replace(/[:.]/g, '-')}-${crypto.randomBytes(2).toString('hex')}.db`;
+    const targetPath = destinationPath || path.join(backupsDir, filename);
+
+    // If destination file already exists, remove it first as SQLite VACUUM INTO requires a non-existent file
+    if (fs.existsSync(targetPath)) {
+      try {
+        fs.unlinkSync(targetPath);
+      } catch (_) {}
+    }
+
+    // SQLite WAL Zero-Downtime Hot Backup
+    db.prepare('VACUUM INTO ?').run(targetPath);
+
+    const stats = fs.statSync(targetPath);
+    const sizeBytes = stats.size;
+    const sizeKb = Math.round(sizeBytes / 1024);
+    const sizeFormatted = sizeKb > 1024 ? `${(sizeKb / 1024).toFixed(2)} MB` : `${sizeKb} KB`;
+    const createdAt = new Date().toISOString();
+
+    db.prepare(
+      `INSERT INTO database_backups (id, filename, path, size_bytes, created_at)
+       VALUES (?, ?, ?, ?, ?)`
+    ).run(id, filename, targetPath, sizeBytes, createdAt);
+
+    this.recordAuditLog({
+      actorName: actor?.name || 'Database Administrator',
+      actorEmail: actor?.email || 'admin@sentinel.dev',
+      actorRole: actor?.role || 'Admin',
+      action: 'database:hot_backup',
+      targetType: 'database',
+      targetId: id,
+      details: `Created zero-downtime WAL hot backup via VACUUM INTO: ${filename} (${sizeFormatted}).`,
+    });
+
+    // Auto-prune old backups to keep last 10 snapshots
+    this.pruneOldBackups(10);
+
+    return {
+      id,
+      filename,
+      path: targetPath,
+      sizeBytes,
+      sizeFormatted,
+      createdAt,
+    };
+  }
+
+  // Auto-prune older hot backups beyond retention count
+  public pruneOldBackups(retentionCount = 10): number {
+    try {
+      const rows = db
+        .prepare('SELECT id, filename, path FROM database_backups ORDER BY created_at DESC')
+        .all() as Array<{ id: string; filename: string; path: string }>;
+
+      if (rows.length <= retentionCount) return 0;
+
+      const toPrune = rows.slice(retentionCount);
+      let prunedCount = 0;
+
+      for (const b of toPrune) {
+        try {
+          if (fs.existsSync(b.path)) {
+            fs.unlinkSync(b.path);
+          }
+        } catch (_) {}
+        db.prepare('DELETE FROM database_backups WHERE id = ?').run(b.id);
+        prunedCount++;
+      }
+
+      return prunedCount;
+    } catch (_) {
+      return 0;
+    }
+  }
+
+  // Retrieve list of Hot Backups
+  public listHotBackups(): DatabaseBackup[] {
+    try {
+      const rows = db
+        .prepare(
+          'SELECT id, filename, path, size_bytes, created_at FROM database_backups ORDER BY created_at DESC'
+        )
+        .all() as any[];
+
+      return rows.map((r) => {
+        const sizeKb = Math.round(r.size_bytes / 1024);
+        return {
+          id: r.id,
+          filename: r.filename,
+          path: r.path,
+          sizeBytes: r.size_bytes,
+          sizeFormatted: sizeKb > 1024 ? `${(sizeKb / 1024).toFixed(2)} MB` : `${sizeKb} KB`,
+          createdAt: r.created_at,
+        };
+      });
+    } catch (_) {
+      return [];
+    }
+  }
+
+  // Delete Hot Backup by ID or Filename
+  public deleteHotBackup(idOrFilename: string): boolean {
+    try {
+      const row = db
+        .prepare('SELECT id, filename, path FROM database_backups WHERE id = ? OR filename = ?')
+        .get(idOrFilename, idOrFilename) as
+        { id: string; filename: string; path: string } | undefined;
+
+      if (!row) return false;
+
+      if (fs.existsSync(row.path)) {
+        try {
+          fs.unlinkSync(row.path);
+        } catch (_) {}
+      }
+
+      const res = db.prepare('DELETE FROM database_backups WHERE id = ?').run(row.id);
+      return res.changes > 0;
+    } catch (_) {
+      return false;
+    }
   }
 
   private sanitizePii(text: string): string {

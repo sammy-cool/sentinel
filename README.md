@@ -222,14 +222,14 @@ npm run typecheck
 # 3. SonarQube Clean Code Linter (0 SonarJS Violations, 0 Warnings)
 npm run lint
 
-# 4. Comprehensive 12-Testing-Type Suites (195 Tests Passing — 100% Pass Rate)
-npm run test:unit    # 97 Core Architecture, Centralized Config & Barrel Exports, Security, RBAC, Defensive Parsing & Bounds
-npm run test:ui      # 40 React UI, UX, Design Tokens, WCAG 2.1 AAA, Sub-Barrel Exports, All 20 Views, Modals & SDK Parity
-npm run test:e2e     # 30 Enterprise End-to-End API & Ingestion Tests
+# 4. Comprehensive 12-Testing-Type Suites (202 Tests Passing — 100% Pass Rate)
+npm run test:unit    # 100 Core Architecture, Centralized Config & Barrel Exports, Security, RBAC, Defensive Parsing, Key Rotation & SQLite WAL Hot Backups
+npm run test:ui      # 42 React UI, UX, Design Tokens, WCAG 2.1 AAA, Sub-Barrel Exports, All 20 Views, Key Rotation & Backup Modals
+npm run test:e2e     # 32 Enterprise End-to-End API, Dual-Key Ingestion Grace Period & Hot Backup Tests
 npm run test:stress  # 5 High-Concurrency Burst (2,500 logs/s, 1,000 spans) & Heap Stability Tests
 npm run test:a11y    # 18 Automated Axe-Core Runtime Accessibility & WCAG 2.1 AAA Compliance Tests
 npm run test:chaos   # 5 Resilience Tests (Dead Webhooks, Port Refusal, Truncated Streams, Zero-Deadlock Pruning)
-npm test             # Runs all 195 tests across all 6 test suites
+npm test             # Runs all 202 tests across all 6 test suites
 
 # 5. Production Build Gate (Exit Code 0 Across All Static & Dynamic Routes)
 npm run build
