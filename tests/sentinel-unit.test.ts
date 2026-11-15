@@ -4638,4 +4638,125 @@ describe('Sentinel Core Architecture & Unit Test Suite', () => {
     assert.ok(Array.isArray(jsonRetGet.data));
     assert.ok(jsonRetGet.data.length >= 3);
   });
+
+  test('94. Alert Test-Webhook Full Lifecycle, Headless Alert Evaluation Route & Admin Prune Route Verification', async () => {
+    const { POST: postTestWebhook, OPTIONS: optTestWebhook } =
+      await import('../src/app/api/v1/alerts/test-webhook/route');
+    const {
+      GET: getAlertEvaluate,
+      POST: postAlertEvaluate,
+      OPTIONS: optAlertEvaluate,
+    } = await import('../src/app/api/v1/alerts/evaluate/route');
+    const { POST: postAdminPrune, OPTIONS: optAdminPrune } =
+      await import('../src/app/api/v1/admin/prune/route');
+
+    // 1. Alerts Test-Webhook Route
+    const resOptWebhook = await optTestWebhook(
+      new NextRequest('http://localhost:3000/api/v1/alerts/test-webhook', { method: 'OPTIONS' })
+    );
+    assert.equal(resOptWebhook.status, 204);
+
+    const resMissingUrl = await postTestWebhook(
+      new NextRequest('http://localhost:3000/api/v1/alerts/test-webhook', {
+        method: 'POST',
+        body: JSON.stringify({ title: 'No Webhook URL' }),
+      })
+    );
+    assert.equal(resMissingUrl.status, 400);
+
+    const resBadJsonWebhook = await postTestWebhook(
+      new NextRequest('http://localhost:3000/api/v1/alerts/test-webhook', {
+        method: 'POST',
+        body: '{ malformed json payload',
+      })
+    );
+    assert.equal(resBadJsonWebhook.status, 400);
+
+    const origFetch = globalThis.fetch;
+    try {
+      globalThis.fetch = (async () =>
+        new Response(JSON.stringify({ ok: true }), { status: 200 })) as any;
+
+      const resSuccessWebhook = await postTestWebhook(
+        new NextRequest('http://localhost:3000/api/v1/alerts/test-webhook', {
+          method: 'POST',
+          body: JSON.stringify({
+            webhookUrl: 'https://webhook.site/test-route-success',
+            title: 'Test Route Notification',
+            severity: 'critical',
+          }),
+        })
+      );
+      assert.equal(resSuccessWebhook.status, 200);
+      const jsonSuccess = await resSuccessWebhook.json();
+      assert.equal(jsonSuccess.success, true);
+      assert.equal(jsonSuccess.data.payload.severity, 'critical');
+
+      // Failure branch when remote endpoint fails
+      globalThis.fetch = (async () =>
+        new Response('Internal Webhook Error', { status: 500 })) as any;
+
+      const resFailWebhook = await postTestWebhook(
+        new NextRequest('http://localhost:3000/api/v1/alerts/test-webhook', {
+          method: 'POST',
+          body: JSON.stringify({
+            webhookUrl: 'https://webhook.site/test-route-fail',
+          }),
+        })
+      );
+      assert.equal(resFailWebhook.status, 400);
+      const jsonFail = await resFailWebhook.json();
+      assert.equal(jsonFail.success, false);
+    } finally {
+      globalThis.fetch = origFetch;
+    }
+
+    // 2. Alerts Evaluate Route
+    const resOptEval = await optAlertEvaluate(
+      new NextRequest('http://localhost:3000/api/v1/alerts/evaluate', { method: 'OPTIONS' })
+    );
+    assert.equal(resOptEval.status, 204);
+
+    const resGetEval = await getAlertEvaluate(
+      new NextRequest('http://localhost:3000/api/v1/alerts/evaluate', { method: 'GET' })
+    );
+    assert.equal(resGetEval.status, 200);
+    const jsonGetEval = await resGetEval.json();
+    assert.equal(jsonGetEval.status, 'success');
+    assert.ok(Array.isArray(jsonGetEval.evaluations));
+
+    const resPostEval = await postAlertEvaluate(
+      new NextRequest('http://localhost:3000/api/v1/alerts/evaluate', { method: 'POST' })
+    );
+    assert.equal(resPostEval.status, 200);
+    const jsonPostEval = await resPostEval.json();
+    assert.equal(jsonPostEval.status, 'success');
+    assert.ok(typeof jsonPostEval.probesExecuted === 'number');
+    assert.ok(Array.isArray(jsonPostEval.evaluations));
+
+    // 3. Admin Prune Route
+    const resOptPrune = await optAdminPrune(
+      new NextRequest('http://localhost:3000/api/v1/admin/prune', { method: 'OPTIONS' })
+    );
+    assert.equal(resOptPrune.status, 204);
+
+    const resBadJsonPrune = await postAdminPrune(
+      new NextRequest('http://localhost:3000/api/v1/admin/prune', {
+        method: 'POST',
+        body: '{ malformed json prune',
+      })
+    );
+    assert.equal(resBadJsonPrune.status, 400);
+
+    const resSuccessPrune = await postAdminPrune(
+      new NextRequest('http://localhost:3000/api/v1/admin/prune', {
+        method: 'POST',
+        body: JSON.stringify({ retentionDays: 14 }),
+      })
+    );
+    assert.equal(resSuccessPrune.status, 200);
+    const jsonPrune = await resSuccessPrune.json();
+    assert.equal(jsonPrune.success, true);
+    assert.equal(jsonPrune.data.retentionDays, 14);
+  });
 });

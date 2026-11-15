@@ -74,8 +74,7 @@ Sentinel follows a deterministic 3-tier hierarchy documented in [wireframe_archi
 
 Sentinel is powered by TypeSafe System One thinking (`choice`, `score`, `noul`):
 
-- **Structured Incident Triage**: Converts complex multimodal telemetry payloads (P95 latency, error spikes, saturations) into typed judgments without brittle regex or hallucinated prose.
-- **Intent Transformation Engine**: Translates high-level operator directives into deterministic verification constraints and tool deployments (`src/lib/typesafeIntent.ts`).
+- **Structured Incident Triage**: Converts complex multimodal telemetry payloads (P95 latency, error spikes, saturations) into typed judgments without brittle regex or hallucinated prose (`src/app/api/v1/ai/triage/route.ts`).
 
 ```typescript
 // TypeSafe System One Telemetry Triage Primitive
@@ -223,14 +222,14 @@ npm run typecheck
 # 3. SonarQube Clean Code Linter (0 SonarJS Violations, 0 Warnings)
 npm run lint
 
-# 4. Comprehensive 12-Testing-Type Suites (189 Tests Passing — 100% Pass Rate)
-npm run test:unit    # 93 Core Architecture, Centralized Config & Barrel Exports, Security, RBAC, Defensive Parsing & Bounds
+# 4. Comprehensive 12-Testing-Type Suites (190 Tests Passing — 100% Pass Rate)
+npm run test:unit    # 94 Core Architecture, Centralized Config & Barrel Exports, Security, RBAC, Defensive Parsing & Bounds
 npm run test:ui      # 38 React UI, UX, Design Tokens, WCAG 2.1 AAA, Sub-Barrel Exports, All 20 Views, Modals & SDK Parity
 npm run test:e2e     # 30 Enterprise End-to-End API & Ingestion Tests
 npm run test:stress  # 5 High-Concurrency Burst (2,500 logs/s, 1,000 spans) & Heap Stability Tests
 npm run test:a11y    # 18 Automated Axe-Core Runtime Accessibility & WCAG 2.1 AAA Compliance Tests
 npm run test:chaos   # 5 Resilience Tests (Dead Webhooks, Port Refusal, Truncated Streams, Zero-Deadlock Pruning)
-npm test             # Runs all 189 tests across all 6 test suites
+npm test             # Runs all 190 tests across all 6 test suites
 
 # 5. Production Build Gate (Exit Code 0 Across All Static & Dynamic Routes)
 npm run build
