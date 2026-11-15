@@ -15,7 +15,8 @@ import {
 } from 'lucide-react';
 
 export function ApiView() {
-  const { apiEndpoints, ingestCustomTelemetry, addToast } = useTelemetry();
+  const { apiEndpoints, ingestCustomTelemetry, addToast, isSandboxMode, loadDemoSandbox } =
+    useTelemetry();
   const [selectedEndpoint, setSelectedEndpoint] = useState<ApiEndpointMetric | null>(
     apiEndpoints && apiEndpoints.length > 0 ? apiEndpoints[0] : null
   );
@@ -140,6 +141,17 @@ export function ApiView() {
                       No active HTTP routes recorded. Ingest spans or traces to view latency
                       distributions.
                     </span>
+                    {!isSandboxMode && loadDemoSandbox && (
+                      <div className="mt-3">
+                        <button
+                          onClick={loadDemoSandbox}
+                          className="px-3 py-1.5 rounded-lg bg-forest-50 border border-forest-200 text-forest-800 text-[11px] font-semibold hover:bg-forest-100 transition-colors inline-flex items-center gap-1.5 cursor-pointer shadow-2xs"
+                        >
+                          <Sparkles className="w-3 h-3 text-forest-600" />
+                          <span>Load Demo Routes</span>
+                        </button>
+                      </div>
+                    )}
                   </td>
                 </tr>
               ) : (

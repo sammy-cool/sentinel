@@ -19,8 +19,15 @@ import {
 } from 'lucide-react';
 
 export function IncidentsView() {
-  const { incidents, currentUser, acknowledgeIncident, resolveIncident, setActiveTab } =
-    useTelemetry();
+  const {
+    incidents,
+    currentUser,
+    acknowledgeIncident,
+    resolveIncident,
+    setActiveTab,
+    isSandboxMode,
+    loadDemoSandbox,
+  } = useTelemetry();
   const [selectedIncident, setSelectedIncident] = useState<Incident | null>(
     incidents && incidents.length > 0 ? incidents[0] : null
   );
@@ -105,6 +112,15 @@ export function IncidentsView() {
             <p className="text-[11px] text-ink-400 mt-0.5">
               All monitored endpoints and services operating within nominal SLA.
             </p>
+            {!isSandboxMode && loadDemoSandbox && (
+              <button
+                onClick={loadDemoSandbox}
+                className="mt-3 px-3 py-1.5 rounded-lg bg-forest-50 border border-forest-200 text-forest-800 text-[11px] font-semibold hover:bg-forest-100 transition-colors inline-flex items-center gap-1.5 cursor-pointer shadow-2xs"
+              >
+                <Sparkles className="w-3 h-3 text-forest-600" />
+                <span>Load Demo Incident</span>
+              </button>
+            )}
           </div>
         ) : (
           incidents.map((inc) => {

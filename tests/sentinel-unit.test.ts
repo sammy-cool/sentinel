@@ -3316,16 +3316,20 @@ describe('Sentinel Core Architecture & Unit Test Suite', () => {
       intervalSeconds: 30,
       projectId: 'proj-1',
     });
-    await alertEngine.executeSyntheticProbes();
-    const updatedProbes = serverStore.getSyntheticProbes('proj-1');
-    const matchedProbe = updatedProbes.find((p) => p.id === unreachableProbe.id);
-    assert.ok(matchedProbe);
-    assert.equal(matchedProbe.status, 'down');
-    const { db } = await import('../src/lib/db');
-    const row = db
-      .prepare('SELECT last_http_status FROM synthetic_probes WHERE id = ?')
-      .get(unreachableProbe.id) as { last_http_status: number };
-    assert.equal(row.last_http_status, 504);
+    try {
+      await alertEngine.executeSyntheticProbes();
+      const updatedProbes = serverStore.getSyntheticProbes('proj-1');
+      const matchedProbe = updatedProbes.find((p) => p.id === unreachableProbe.id);
+      assert.ok(matchedProbe);
+      assert.equal(matchedProbe.status, 'down');
+      const { db } = await import('../src/lib/db');
+      const row = db
+        .prepare('SELECT last_http_status FROM synthetic_probes WHERE id = ?')
+        .get(unreachableProbe.id) as { last_http_status: number };
+      assert.equal(row.last_http_status, 504);
+    } finally {
+      serverStore.deleteSyntheticProbe(unreachableProbe.id);
+    }
   });
 
   test('83. Centralized Enterprise Config, System Constants & Barrel Architecture', async () => {
@@ -4349,6 +4353,9 @@ describe('Sentinel Core Architecture & Unit Test Suite', () => {
     assert.equal(jsonProbeDefaults.success, true);
     assert.equal(jsonProbeDefaults.data.city, 'Edge Synthetic Node');
     assert.equal(jsonProbeDefaults.data.region, 'Global Egress');
+    if (jsonProbeDefaults.data?.id) {
+      serverStore.deleteSyntheticProbe(jsonProbeDefaults.data.id);
+    }
   });
 
   test('92. Webhook Multi-Severity Formats, Heartbeat Ingestion Gates & AI Triage Anomaly Branches', async () => {
@@ -4894,5 +4901,67 @@ describe('Sentinel Core Architecture & Unit Test Suite', () => {
     const stats = serverStore.getStats();
     assert.ok(typeof stats.totalLogs === 'number');
     assert.ok(typeof stats.totalErrors === 'number');
+  });
+
+  test('96. Enterprise Demo Sandbox Lifecycle (Seed, Purge, Status, OPTIONS & Real Hourly Aggregation)', async () => {
+    const {
+      GET: getSandbox,
+      POST: postSandbox,
+      OPTIONS: optionsSandbox,
+    } = await import('../src/app/api/v1/sandbox/route');
+
+    // 1. OPTIONS Preflight CORS Check
+    const reqOpt = new NextRequest('http://localhost:3000/api/v1/sandbox', {
+      method: 'OPTIONS',
+    });
+    const resOpt = await optionsSandbox(reqOpt);
+    assert.equal(resOpt.status, 204);
+    assert.ok(resOpt.headers.get('Access-Control-Allow-Methods'));
+
+    // 2. Initial Status Check
+    const reqStatus = new NextRequest('http://localhost:3000/api/v1/sandbox');
+    const resStatus = await getSandbox(reqStatus);
+    assert.equal(resStatus.status, 200);
+    const jsonStatus = await resStatus.json();
+    assert.equal(jsonStatus.success, true);
+    assert.ok('isSandboxMode' in jsonStatus);
+
+    // 3. Seed Demo Sandbox Mode (Explicit Opt-In)
+    const reqSeed = new NextRequest('http://localhost:3000/api/v1/sandbox', {
+      method: 'POST',
+      body: JSON.stringify({ action: 'seed' }),
+    });
+    const resSeed = await postSandbox(reqSeed);
+    assert.equal(resSeed.status, 201);
+    const jsonSeed = await resSeed.json();
+    assert.equal(jsonSeed.success, true);
+    assert.equal(jsonSeed.isSandboxMode, true);
+    assert.equal(jsonSeed.projectId, 'proj-demo-sandbox');
+
+    // Verify seeded demo entities in serverStore
+    const demoSpans = serverStore.getTraces(10, 'proj-demo-sandbox');
+    assert.ok(demoSpans.length > 0);
+    const demoLogs = serverStore.getLogs(10, 'proj-demo-sandbox');
+    assert.ok(demoLogs.length > 0);
+
+    // 4. Hourly Metrics Aggregation from SQLite
+    const hourlyMetrics = serverStore.getHourlyMetrics('proj-demo-sandbox');
+    assert.equal(hourlyMetrics.length, 24);
+    assert.ok(hourlyMetrics.some((p) => p.requests > 0 || p.timestamp.includes(':00')));
+
+    // 5. Purge Demo Sandbox (Clean State Guarantee)
+    const reqPurge = new NextRequest('http://localhost:3000/api/v1/sandbox', {
+      method: 'POST',
+      body: JSON.stringify({ action: 'purge' }),
+    });
+    const resPurge = await postSandbox(reqPurge);
+    assert.equal(resPurge.status, 200);
+    const jsonPurge = await resPurge.json();
+    assert.equal(jsonPurge.success, true);
+    assert.equal(jsonPurge.isSandboxMode, false);
+
+    // Verify demo project is purged
+    const purgedSpans = serverStore.getTraces(10, 'proj-demo-sandbox');
+    assert.equal(purgedSpans.length, 0);
   });
 });

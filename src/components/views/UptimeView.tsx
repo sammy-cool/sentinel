@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { useTelemetry } from '@/lib/telemetryContext';
+import { EmptyStateCard } from '@/components/ui/EmptyStateCard';
 import {
   Radio,
   Globe,
@@ -26,6 +27,8 @@ export function UptimeView() {
     createSyntheticProbe,
     deleteSyntheticProbe,
     addToast,
+    isSandboxMode,
+    loadDemoSandbox,
   } = useTelemetry();
   const [probeUrl, setProbeUrl] = useState('http://localhost:4200/');
   const [probing, setProbing] = useState(false);
@@ -336,40 +339,55 @@ export function UptimeView() {
           Response latency and certificate health as observed from international edge locations.
         </p>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
-          {probes.map((probe) => (
-            <div
-              key={probe.id}
-              className="p-3.5 rounded-xl border border-border bg-paper-50 flex flex-col justify-between"
-            >
-              <div className="flex items-center justify-between">
-                <div>
-                  <div className="text-xs font-bold text-ink-900">{probe.city}</div>
-                  <div className="text-[11px] text-ink-500">{probe.region}</div>
+        {probes.length === 0 ? (
+          <EmptyStateCard
+            icon={Globe}
+            title="No Synthetic Probes Configured"
+            description="Continuously monitor your APIs, web applications, and endpoints with automated HTTP synthetic health checks every 30 seconds."
+            primaryAction={{
+              label: 'Add Synthetic Probe',
+              onClick: () => setNewProbeModalOpen(true),
+              icon: Plus,
+            }}
+            onLoadDemo={loadDemoSandbox}
+            showDemoButton={!isSandboxMode}
+          />
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
+            {probes.map((probe) => (
+              <div
+                key={probe.id}
+                className="p-3.5 rounded-xl border border-border bg-paper-50 flex flex-col justify-between"
+              >
+                <div className="flex items-center justify-between">
+                  <div>
+                    <div className="text-xs font-bold text-ink-900">{probe.city}</div>
+                    <div className="text-[11px] text-ink-500">{probe.region}</div>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <span className="w-2.5 h-2.5 rounded-full bg-forest-600" />
+                    <button
+                      onClick={() => deleteSyntheticProbe?.(probe.id)}
+                      className="p-1 rounded text-ink-400 hover:text-coral-700 hover:bg-coral-50 transition-colors ml-1"
+                      title="Delete probe"
+                    >
+                      <Trash2 className="w-3 h-3" />
+                    </button>
+                  </div>
                 </div>
-                <div className="flex items-center gap-1.5">
-                  <span className="w-2.5 h-2.5 rounded-full bg-forest-600" />
-                  <button
-                    onClick={() => deleteSyntheticProbe?.(probe.id)}
-                    className="p-1 rounded text-ink-400 hover:text-coral-700 hover:bg-coral-50 transition-colors ml-1"
-                    title="Delete probe"
-                  >
-                    <Trash2 className="w-3 h-3" />
-                  </button>
-                </div>
-              </div>
 
-              <div className="mt-4 flex items-baseline justify-between pt-3 border-t border-border-subtle">
-                <span className="font-display text-lg font-bold text-ink-900 font-mono tabular-nums">
-                  {probe.latencyMs}ms
-                </span>
-                <span className="text-[10px] text-ink-400 font-mono">
-                  Checked {probe.lastChecked}
-                </span>
+                <div className="mt-4 flex items-baseline justify-between pt-3 border-t border-border-subtle">
+                  <span className="font-display text-lg font-bold text-ink-900 font-mono tabular-nums">
+                    {probe.latencyMs}ms
+                  </span>
+                  <span className="text-[10px] text-ink-400 font-mono">
+                    Checked {probe.lastChecked}
+                  </span>
+                </div>
               </div>
-            </div>
-          ))}
-        </div>
+            ))}
+          </div>
+        )}
       </div>
 
       {/* Register Synthetic Probe Modal */}

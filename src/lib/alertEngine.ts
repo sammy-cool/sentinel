@@ -31,30 +31,30 @@ export class AlertEngine {
    * Run synthetic probe checks across registered probe targets
    */
   public async executeSyntheticProbes(): Promise<number> {
-    const probes = serverStore.getSyntheticProbes();
-    let checkedCount = 0;
+    const probes = serverStore.getSyntheticProbes().filter((p) => (p as any).enabled !== false);
+    if (probes.length === 0) return 0;
 
-    for (const probe of probes) {
-      // For local testing & synthetic checks, probe URL or fallback to localhost health
-      const targetUrl = (probe as any).url || 'http://localhost:3000/api/v1/health';
-      const start = Date.now();
-      const controller = new AbortController();
-      const timeout = setTimeout(() => controller.abort(), ALERT_DEFAULTS.probeTimeoutMs);
-      try {
-        const res = await fetch(targetUrl, { signal: controller.signal });
-        const latency = Date.now() - start;
-        const status = res.ok ? 'operational' : 'degraded';
-        serverStore.updateProbeResult(probe.id, res.status, latency, status);
-      } catch (e: any) {
-        const latency = Date.now() - start;
-        serverStore.updateProbeResult(probe.id, 504, latency, 'down');
-      } finally {
-        clearTimeout(timeout);
-      }
-      checkedCount++;
-    }
+    await Promise.allSettled(
+      probes.map(async (probe) => {
+        const targetUrl = (probe as any).url || 'http://localhost:3000/api/v1/health';
+        const start = Date.now();
+        const controller = new AbortController();
+        const timeout = setTimeout(() => controller.abort(), ALERT_DEFAULTS.probeTimeoutMs);
+        try {
+          const res = await fetch(targetUrl, { signal: controller.signal });
+          const latency = Date.now() - start;
+          const status = res.ok ? 'operational' : 'degraded';
+          serverStore.updateProbeResult(probe.id, res.status, latency, status);
+        } catch {
+          const latency = Date.now() - start;
+          serverStore.updateProbeResult(probe.id, 504, latency, 'down');
+        } finally {
+          clearTimeout(timeout);
+        }
+      })
+    );
 
-    return checkedCount;
+    return probes.length;
   }
 
   /**

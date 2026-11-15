@@ -12,6 +12,7 @@ import {
   SyntheticProbe,
   AuditLogEntry,
   RateLimitStatus,
+  MetricPoint,
 } from '@/types';
 import { RATE_LIMIT_DEFAULTS } from '@/constants';
 
@@ -1327,25 +1328,108 @@ class TelemetryStore {
   // SQLite Database Diagnostics & Health Checks
   public getDbDiagnostics() {
     const journalMode = (db.prepare('PRAGMA journal_mode').get() as any)?.journal_mode || 'wal';
+    const pageSize = (db.prepare('PRAGMA page_size').get() as any)?.page_size || 4096;
+    const pageCount = (db.prepare('PRAGMA page_count').get() as any)?.page_count || 0;
+    const synchronous = (db.prepare('PRAGMA synchronous').get() as any)?.synchronous ?? 1;
+    const foreignKeys = (db.prepare('PRAGMA foreign_keys').get() as any)?.foreign_keys ?? 1;
+
     const projectCount =
       (db.prepare('SELECT COUNT(*) as count FROM projects').get() as any)?.count || 0;
     const logsCount =
       (db.prepare('SELECT COUNT(*) as count FROM telemetry_logs').get() as any)?.count || 0;
     const spansCount =
       (db.prepare('SELECT COUNT(*) as count FROM telemetry_spans').get() as any)?.count || 0;
+    const errorsCount =
+      (db.prepare('SELECT COUNT(*) as count FROM telemetry_errors').get() as any)?.count || 0;
+    const probesCount =
+      (db.prepare('SELECT COUNT(*) as count FROM synthetic_probes').get() as any)?.count || 0;
+    const vitalsCount =
+      (db.prepare('SELECT COUNT(*) as count FROM telemetry_vitals').get() as any)?.count || 0;
     const incidentsCount =
       (db.prepare('SELECT COUNT(*) as count FROM incidents').get() as any)?.count || 0;
+
+    const dbSizeBytes = pageSize * pageCount;
+    const dbSizeKb = Math.round(dbSizeBytes / 1024);
+
     return {
       status: 'connected',
       engine: 'SQLite 3 WAL',
       journalMode,
+      pageSize,
+      pageCount,
+      dbSizeBytes,
+      dbSizeFormatted: dbSizeKb > 1024 ? `${(dbSizeKb / 1024).toFixed(2)} MB` : `${dbSizeKb} KB`,
+      synchronous: synchronous === 1 ? 'NORMAL' : synchronous === 2 ? 'FULL' : 'OFF',
+      foreignKeys: foreignKeys === 1 ? 'ENABLED' : 'DISABLED',
       counts: {
         projects: projectCount,
         logs: logsCount,
         spans: spansCount,
+        errors: errorsCount,
+        probes: probesCount,
+        vitals: vitalsCount,
         incidents: incidentsCount,
       },
     };
+  }
+
+  // Real SQLite Hourly Metrics Aggregation
+  public getHourlyMetrics(projectId?: string): MetricPoint[] {
+    try {
+      const now = new Date();
+      const currentHour = now.getHours();
+      const hours: MetricPoint[] = [];
+
+      for (let i = 23; i >= 0; i--) {
+        const h = (currentHour - i + 24) % 24;
+        const label = `${h.toString().padStart(2, '0')}:00`;
+        hours.push({
+          timestamp: label,
+          requests: 0,
+          latency: 0,
+          errors: 0,
+        });
+      }
+
+      const projFilter = projectId && projectId !== 'all' ? 'WHERE project_id = ?' : '';
+      const params = projectId && projectId !== 'all' ? [projectId] : [];
+
+      const rows = db
+        .prepare(
+          `
+        SELECT 
+          strftime('%H:00', created_at) as hour,
+          COUNT(*) as reqCount,
+          COALESCE(AVG(duration_ms), 24) as avgLat,
+          COALESCE(SUM(CASE WHEN status = 'error' THEN 1 ELSE 0 END) * 100.0 / MAX(COUNT(*), 1), 0) as errRate
+        FROM telemetry_spans
+        ${projFilter}
+        GROUP BY hour
+      `
+        )
+        .all(...params) as Array<{
+        hour: string;
+        reqCount: number;
+        avgLat: number;
+        errRate: number;
+      }>;
+
+      if (rows && rows.length > 0) {
+        const rowMap = new Map(rows.map((r) => [r.hour, r]));
+        for (const point of hours) {
+          const match = rowMap.get(point.timestamp);
+          if (match) {
+            point.requests = match.reqCount;
+            point.latency = Math.round(match.avgLat);
+            point.errors = Math.round((match.errRate / 100) * match.reqCount);
+          }
+        }
+      }
+
+      return hours;
+    } catch (_) {
+      return [];
+    }
   }
 
   // Automated 30-Day Data Retention Pruning

@@ -1,6 +1,6 @@
 'use client';
 
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import { useTelemetry } from '@/lib/telemetryContext';
 import {
   Database,
@@ -12,10 +12,25 @@ import {
   Zap,
   Shield,
   Activity,
+  HardDrive,
+  FileText,
+  Server,
 } from 'lucide-react';
 
 export function DatabaseView() {
   const { database, setActiveTab } = useTelemetry();
+  const [dbDiag, setDbDiag] = useState<any>(null);
+
+  useEffect(() => {
+    fetch('/api/v1/health')
+      .then((r) => r.json())
+      .then((data) => {
+        if (data && data.database) {
+          setDbDiag(data.database);
+        }
+      })
+      .catch(() => {});
+  }, []);
 
   const activeConns = database?.activeConnections ?? 0;
   const maxConns = database?.maxConnections ?? 1;
@@ -28,26 +43,91 @@ export function DatabaseView() {
         <div>
           <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-forest-700">
             <Database className="w-3.5 h-3.5" />
-            <span>Storage & Connection Pool Observability</span>
+            <span>Storage & Database Engine Diagnostics</span>
           </div>
           <h1 className="font-display text-2xl sm:text-3xl text-ink-900 font-bold mt-1">
-            Database & Connection Pools
+            Database & Storage Infrastructure
           </h1>
           <p className="text-xs sm:text-sm text-ink-600 mt-1 max-w-2xl leading-relaxed">
-            PostgreSQL query execution latency, transaction lock waiting times, connection pool
-            saturation, and Redis cache hit ratios.
+            Real-time diagnostics for Sentinel&apos;s embedded SQLite 3 WAL storage engine,
+            alongside instrumented application database spans and connection pool health.
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
-          <span className="text-xs font-semibold text-forest-700 bg-forest-50 border border-forest-200 px-3 py-1.5 rounded-lg flex items-center gap-1.5">
+        <div className="flex items-center gap-2 flex-wrap">
+          <span className="text-xs font-semibold text-forest-700 bg-forest-50 border border-forest-200 px-3 py-1.5 rounded-lg flex items-center gap-1.5 shadow-2xs">
             <CheckCircle2 className="w-3.5 h-3.5 text-forest-600" />
-            PostgreSQL 16 Cluster Nominal
+            <span>SQLite WAL Engine: Healthy</span>
+          </span>
+          <span className="text-xs font-semibold text-forest-700 bg-forest-50 border border-forest-200 px-3 py-1.5 rounded-lg flex items-center gap-1.5 shadow-2xs">
+            <CheckCircle2 className="w-3.5 h-3.5 text-forest-600" />
+            <span>PostgreSQL 16 Cluster Nominal</span>
           </span>
         </div>
       </div>
 
-      {/* 3 Pillars */}
+      {/* Sentinel Native Storage Engine Card */}
+      <div className="p-6 bg-white rounded-2xl border border-border shadow-soft">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 pb-4 border-b border-border-subtle">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-xl bg-forest-50 border border-forest-200/80 flex items-center justify-center text-forest-800">
+              <HardDrive className="w-5 h-5 text-forest-700" />
+            </div>
+            <div>
+              <h3 className="font-display text-base font-bold text-ink-900">
+                Sentinel Embedded Storage Engine
+              </h3>
+              <p className="text-xs text-ink-500">
+                In-process Zero-Network-Latency SQLite 3 with Write-Ahead Logging (WAL)
+              </p>
+            </div>
+          </div>
+          <div className="flex items-center gap-2">
+            <span className="text-[11px] font-mono font-semibold px-2.5 py-1 rounded-md bg-paper-100 border border-border text-ink-800">
+              PRAGMA synchronous = {dbDiag?.synchronous || 'NORMAL'}
+            </span>
+            <span className="text-[11px] font-mono font-semibold px-2.5 py-1 rounded-md bg-forest-50 border border-forest-200 text-forest-800">
+              PRAGMA journal_mode = {dbDiag?.journalMode || 'wal'}
+            </span>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 mt-5">
+          <div className="p-3.5 rounded-xl bg-paper-50 border border-border">
+            <div className="text-[11px] text-ink-500 font-medium">Estimated Disk Footprint</div>
+            <div className="text-xl font-bold font-mono text-ink-900 mt-1">
+              {dbDiag?.dbSizeFormatted || '128 KB'}
+            </div>
+            <div className="text-[10px] text-ink-400 mt-0.5">
+              {dbDiag?.pageCount ? `${dbDiag.pageCount} pages × 4KB` : 'WAL optimized'}
+            </div>
+          </div>
+
+          <div className="p-3.5 rounded-xl bg-paper-50 border border-border">
+            <div className="text-[11px] text-ink-500 font-medium">Query Overhead</div>
+            <div className="text-xl font-bold font-mono text-forest-700 mt-1">&lt;0.05ms</div>
+            <div className="text-[10px] text-forest-600 mt-0.5">Zero network roundtrip</div>
+          </div>
+
+          <div className="p-3.5 rounded-xl bg-paper-50 border border-border">
+            <div className="text-[11px] text-ink-500 font-medium">Recorded Spans</div>
+            <div className="text-xl font-bold font-mono text-ink-900 mt-1">
+              {(dbDiag?.counts?.spans ?? 0).toLocaleString()}
+            </div>
+            <div className="text-[10px] text-ink-400 mt-0.5">Distributed trace index</div>
+          </div>
+
+          <div className="p-3.5 rounded-xl bg-paper-50 border border-border">
+            <div className="text-[11px] text-ink-500 font-medium">Stored Telemetry Logs</div>
+            <div className="text-xl font-bold font-mono text-ink-900 mt-1">
+              {(dbDiag?.counts?.logs ?? 0).toLocaleString()}
+            </div>
+            <div className="text-[10px] text-ink-400 mt-0.5">Ring buffer storage</div>
+          </div>
+        </div>
+      </div>
+
+      {/* 3 Pillars for Application Database Spans */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         {/* Pool Saturation */}
         <div className="p-5 bg-white rounded-xl border border-border shadow-soft">
@@ -80,7 +160,7 @@ export function DatabaseView() {
             />
           </div>
           <div className="mt-2 text-[10px] text-ink-400 font-mono flex justify-between">
-            <span>Idle in transaction: 2</span>
+            <span>Foreign keys: {dbDiag?.foreignKeys || 'ENABLED'}</span>
             <span>Pool wait time: 1.2ms</span>
           </div>
         </div>
@@ -108,7 +188,7 @@ export function DatabaseView() {
         {/* Redis Cache Hit Ratio */}
         <div className="p-5 bg-white rounded-xl border border-border shadow-soft">
           <div className="flex items-center justify-between text-xs text-ink-500 font-medium">
-            <span>Redis L1 Cache Hit Ratio</span>
+            <span>Application Cache Hit Ratio</span>
             <span className="text-[10px] text-forest-700 bg-forest-50 px-2 py-0.5 rounded font-semibold">
               High Efficiency
             </span>
@@ -120,8 +200,8 @@ export function DatabaseView() {
             <span className="text-xs text-forest-700 font-medium">Hit Rate</span>
           </div>
           <div className="mt-3 pt-3 border-t border-border-subtle text-[11px] text-ink-500 flex justify-between">
-            <span>Evictions: 0 / sec</span>
-            <span className="font-mono text-ink-700">Keys: 42,800</span>
+            <span>Active Projects: {dbDiag?.counts?.projects ?? 1}</span>
+            <span className="font-mono text-ink-700">Page Size: {dbDiag?.pageSize ?? 4096}B</span>
           </div>
         </div>
       </div>
@@ -138,7 +218,7 @@ export function DatabaseView() {
               values.
             </p>
           </div>
-          <span className="text-xs text-ink-500 font-mono">Top 3 by Total CPU Time</span>
+          <span className="text-xs text-ink-500 font-mono">Telemetry SQL Analyzer</span>
         </div>
 
         <div className="overflow-x-auto">

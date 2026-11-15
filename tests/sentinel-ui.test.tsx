@@ -787,4 +787,42 @@ describe('Sentinel UI, UX, Design & Accessibility Test Suite', () => {
     assert.ok(rootComponents.TracesView && viewComponents.TracesView);
     assert.ok(rootComponents.RumView && viewComponents.RumView);
   });
+
+  test('39. EmptyStateCard Component & Demo Sandbox Controls Rendering', async () => {
+    const { EmptyStateCard } = await import('../src/components/ui/EmptyStateCard');
+    const { Activity } = await import('lucide-react');
+
+    let demoTriggered = false;
+    let primaryTriggered = false;
+
+    render(
+      <EmptyStateCard
+        icon={Activity}
+        title="Zero Monitored Applications"
+        description="No applications connected yet. Register a service or explore demo data."
+        codeSnippet="npm install @sentinel/node"
+        primaryAction={{
+          label: 'Register Project',
+          onClick: () => {
+            primaryTriggered = true;
+          },
+        }}
+        onLoadDemo={() => {
+          demoTriggered = true;
+        }}
+        showDemoButton={true}
+      />
+    );
+
+    assert.ok(screen.getByText(/Zero Monitored Applications/i) !== null);
+    assert.ok(screen.getByText(/npm install @sentinel\/node/i) !== null);
+
+    const primaryBtn = screen.getByText(/Register Project/i);
+    fireEvent.click(primaryBtn);
+    assert.equal(primaryTriggered, true);
+
+    const demoBtn = screen.getByText(/Load Demo Sandbox/i);
+    fireEvent.click(demoBtn);
+    assert.equal(demoTriggered, true);
+  });
 });

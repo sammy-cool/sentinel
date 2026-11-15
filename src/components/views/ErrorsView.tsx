@@ -19,7 +19,8 @@ import {
 } from 'lucide-react';
 
 export function ErrorsView() {
-  const { errors, setActiveTab, addToast, recordAuditAction } = useTelemetry();
+  const { errors, setActiveTab, addToast, recordAuditAction, isSandboxMode, loadDemoSandbox } =
+    useTelemetry();
   const [selectedError, setSelectedError] = useState<ErrorEvent | undefined>(errors[0]);
   const [copiedStack, setCopiedStack] = useState(false);
   const [localErrors, setLocalErrors] = useState<ErrorEvent[]>(errors);
@@ -112,6 +113,15 @@ export function ErrorsView() {
               <p className="text-[11px] text-ink-500 mt-1">
                 Your application fleet is running error-free with clean crash-free session rates.
               </p>
+              {!isSandboxMode && loadDemoSandbox && (
+                <button
+                  onClick={loadDemoSandbox}
+                  className="mt-4 px-3 py-1.5 rounded-lg bg-forest-50 border border-forest-200 text-forest-800 text-[11px] font-semibold hover:bg-forest-100 transition-colors inline-flex items-center gap-1.5 cursor-pointer shadow-2xs"
+                >
+                  <Sparkles className="w-3 h-3 text-forest-600" />
+                  <span>Load Demo Errors</span>
+                </button>
+              )}
             </div>
           ) : (
             localErrors.map((err) => {

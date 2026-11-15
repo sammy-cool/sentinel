@@ -188,6 +188,9 @@ function DashboardNavbar({ onToggleMobileNav, setIsLanding }: NavbarProps) {
     setCurrentUser,
     team,
     addToast,
+    isSandboxMode,
+    loadDemoSandbox,
+    purgeDemoSandbox,
   } = useTelemetry();
 
   const [projectDropdownOpen, setProjectDropdownOpen] = useState(false);
@@ -379,6 +382,30 @@ function DashboardNavbar({ onToggleMobileNav, setIsLanding }: NavbarProps) {
               {isLive ? 'Live Ingestion' : 'Paused'}
             </span>
           </button>
+
+          {/* Demo Sandbox Mode Badge or Activation Trigger */}
+          {isSandboxMode ? (
+            <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-sand-200/90 border border-sand-300 text-forest-900 shadow-2xs">
+              <Sparkles className="w-3.5 h-3.5 text-sand-700" />
+              <span className="hidden sm:inline font-sans">Sandbox Mode</span>
+              <button
+                onClick={purgeDemoSandbox}
+                className="ml-1 text-[10px] text-coral-700 hover:text-coral-900 underline font-medium cursor-pointer"
+                title="Purge all evaluation data and return to clean production"
+              >
+                Clear
+              </button>
+            </div>
+          ) : (
+            <button
+              onClick={loadDemoSandbox}
+              className="hidden lg:flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium border border-border bg-paper-50 hover:bg-forest-50 hover:border-forest-300 text-ink-700 hover:text-forest-900 transition-all cursor-pointer shadow-2xs"
+              title="Load realistic demo traces, errors & metrics to explore Sentinel"
+            >
+              <Sparkles className="w-3 h-3 text-forest-600" />
+              <span>Demo Mode</span>
+            </button>
+          )}
 
           {/* Platform Health Status Pill & Popover */}
           <div className="relative">

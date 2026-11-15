@@ -19,7 +19,16 @@ import {
 } from 'lucide-react';
 
 export function LogsView() {
-  const { logs, isLive, setIsLive, ingestCustomTelemetry, setActiveTab, addToast } = useTelemetry();
+  const {
+    logs,
+    isLive,
+    setIsLive,
+    ingestCustomTelemetry,
+    setActiveTab,
+    addToast,
+    isSandboxMode,
+    loadDemoSandbox,
+  } = useTelemetry();
   const [levelFilter, setLevelFilter] = useState<string>('ALL');
   const [serviceFilter, setServiceFilter] = useState<string>('ALL');
   const [searchFilter, setSearchFilter] = useState<string>('');
@@ -186,6 +195,15 @@ export function LogsView() {
                 <p className="text-xs text-ink-400 mt-1">
                   Try adjusting your filters or click Emit Test Log
                 </p>
+                {!isSandboxMode && loadDemoSandbox && (
+                  <button
+                    onClick={loadDemoSandbox}
+                    className="mt-4 px-3 py-1.5 rounded-lg bg-forest-50 border border-forest-200 text-forest-800 text-[11px] font-semibold hover:bg-forest-100 transition-colors inline-flex items-center gap-1.5 cursor-pointer shadow-2xs"
+                  >
+                    <Sparkles className="w-3 h-3 text-forest-600" />
+                    <span>Load Demo Logs</span>
+                  </button>
+                )}
               </div>
             ) : (
               filteredLogs.map((log) => {

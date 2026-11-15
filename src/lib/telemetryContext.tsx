@@ -128,6 +128,9 @@ interface TelemetryContextType {
     level: LogEntry['level'];
   }) => void;
   triggerSimulatedAnomaly: () => void;
+  isSandboxMode: boolean;
+  loadDemoSandbox: () => Promise<void>;
+  purgeDemoSandbox: () => Promise<void>;
 }
 
 const TelemetryContext = createContext<TelemetryContextType | undefined>(undefined);
@@ -151,6 +154,7 @@ export function TelemetryProvider({ children }: { children: ReactNode }) {
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [commandPaletteOpen, setCommandPaletteOpen] = useState<boolean>(false);
   const [onboardingOpen, setOnboardingOpen] = useState<boolean>(false);
+  const [isSandboxMode, setIsSandboxMode] = useState<boolean>(false);
 
   const [projects, setProjects] = useState<Project[]>(INITIAL_PROJECTS);
   const [metrics, setMetrics] = useState<MetricPoint[]>(INITIAL_METRICS);
@@ -586,6 +590,95 @@ export function TelemetryProvider({ children }: { children: ReactNode }) {
     );
   };
 
+  // Initial check for demo sandbox mode
+  useEffect(() => {
+    fetch('/api/v1/sandbox')
+      .then((r) => r.json())
+      .then((j) => {
+        if (j.success && j.isSandboxMode) {
+          setIsSandboxMode(true);
+        }
+      })
+      .catch(() => {});
+  }, []);
+
+  const loadDemoSandbox = async () => {
+    try {
+      const res = await fetch('/api/v1/sandbox', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'seed' }),
+      });
+      if (res.ok) {
+        setIsSandboxMode(true);
+        // Refresh server events immediately
+        const streamRes = await fetch('/api/v1/telemetry/stream?limit=100');
+        if (streamRes.ok) {
+          const json = await streamRes.json();
+          if (json.data) {
+            applyStreamSyncData(json.data, {
+              logs: setLogs,
+              errors: setErrors,
+              servers: setServers,
+              vitals: setWebVitals,
+              traces: setTraces,
+              projects: setProjects,
+              incidents: setIncidents,
+              alertRules: setAlertRules,
+              team: setTeam,
+              probes: setProbes,
+              auditLogs: setAuditLogs,
+              metrics: setMetrics,
+            });
+          }
+        }
+        addToast({
+          type: 'success',
+          title: 'Demo Sandbox Activated',
+          message: 'Loaded realistic traces, errors, and vitals for evaluation.',
+        });
+      }
+    } catch (_) {
+      addToast({
+        type: 'error',
+        title: 'Error Loading Sandbox',
+        message: 'Could not initialize demo sandbox data.',
+      });
+    }
+  };
+
+  const purgeDemoSandbox = async () => {
+    try {
+      const res = await fetch('/api/v1/sandbox', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'purge' }),
+      });
+      if (res.ok) {
+        setIsSandboxMode(false);
+        // Filter out demo entities from local state
+        setProjects((prev) => prev.filter((p) => p.id !== 'proj-demo-sandbox'));
+        setLogs((prev) => prev.filter((l) => (l as any).projectId !== 'proj-demo-sandbox'));
+        setErrors((prev) => prev.filter((e) => (e as any).projectId !== 'proj-demo-sandbox'));
+        setTraces((prev) => prev.filter((t) => (t as any).projectId !== 'proj-demo-sandbox'));
+        setWebVitals((prev) => prev.filter((v) => (v as any).projectId !== 'proj-demo-sandbox'));
+        setProbes((prev) => prev.filter((p) => (p as any).projectId !== 'proj-demo-sandbox'));
+
+        addToast({
+          type: 'info',
+          title: 'Demo Sandbox Purged',
+          message: 'All demo evaluation data removed. Sentinel is in pristine production mode.',
+        });
+      }
+    } catch (_) {
+      addToast({
+        type: 'error',
+        title: 'Purge Failed',
+        message: 'Could not purge sandbox data.',
+      });
+    }
+  };
+
   // Keyboard shortcut listener for Command Palette (Cmd+K / Ctrl+K)
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -626,6 +719,7 @@ export function TelemetryProvider({ children }: { children: ReactNode }) {
               team: setTeam,
               probes: setProbes,
               auditLogs: setAuditLogs,
+              metrics: setMetrics,
             });
           }
         }
@@ -713,6 +807,9 @@ export function TelemetryProvider({ children }: { children: ReactNode }) {
         deleteSyntheticProbe,
         ingestCustomTelemetry,
         triggerSimulatedAnomaly,
+        isSandboxMode,
+        loadDemoSandbox,
+        purgeDemoSandbox,
       }}
     >
       {children}

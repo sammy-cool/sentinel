@@ -29,6 +29,7 @@ export async function GET(req: NextRequest) {
     const team = serverStore.getTeamMembers();
     const probes = serverStore.getSyntheticProbes(projectId);
     const auditLogs = serverStore.getAuditLogs(30);
+    const metrics = serverStore.getHourlyMetrics(projectId);
 
     return NextResponse.json(
       {
@@ -45,6 +46,7 @@ export async function GET(req: NextRequest) {
           team,
           probes,
           auditLogs,
+          metrics,
           totalEvents: stats.totalLogs,
           openErrorsCount: stats.totalErrors,
         },
