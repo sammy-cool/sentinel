@@ -1,0 +1,45 @@
+# ==============================================================================
+# Sentinel Enterprise APM Platform - Production Multi-Container Deployment Stack
+# Edge Nginx Gateway (Port 80/443) + Sentinel Next.js 14 Engine (Port 3000)
+# ==============================================================================
+
+version: '3.8'
+
+services:
+  gateway:
+    image: nginx:1.27-alpine
+    container_name: sentinel-edge-gateway
+    restart: unless-stopped
+    ports:
+      - '80:80'
+      - '443:443'
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+    depends_on:
+      - app
+    networks:
+      - sentinel_internal_net
+
+  app:
+    build:
+      context: ..
+      dockerfile: Dockerfile
+    container_name: sentinel-engine
+    restart: unless-stopped
+    environment:
+      - NODE_ENV=production
+      - PORT=3000
+      - NODE_OPTIONS=--max-old-space-size=450
+    volumes:
+      - sentinel_db_data:/app/data
+    networks:
+      - sentinel_internal_net
+    expose:
+      - '3000'
+
+volumes:
+  sentinel_db_data:
+
+networks:
+  sentinel_internal_net:
+    driver: bridge

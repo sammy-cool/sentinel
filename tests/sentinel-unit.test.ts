@@ -5115,4 +5115,48 @@ describe('Sentinel Core Architecture & Unit Test Suite', () => {
     assert.equal(deleted, true);
     assert.equal(fs.existsSync(backup.path), false);
   });
+
+  test('101. Autonomous Keep-Alive Heartbeat Daemon & Render URL Resolution', async () => {
+    const {
+      resolvePublicExternalUrl,
+      startAutonomousHeartbeat,
+      stopAutonomousHeartbeat,
+      getAutonomousHeartbeatStatus,
+    } = await import('../src/lib/autonomousHeartbeat');
+
+    // 1. Initial status check
+    const initialStatus = getAutonomousHeartbeatStatus();
+    assert.equal(typeof initialStatus.intervalMs, 'number');
+
+    // 2. Test URL resolution with simulated environment variables
+    const origUrl = process.env.RENDER_EXTERNAL_URL;
+    try {
+      process.env.RENDER_EXTERNAL_URL = 'sentinel-prod.onrender.com';
+      const resolved = resolvePublicExternalUrl();
+      assert.equal(resolved, 'https://sentinel-prod.onrender.com');
+
+      // 3. Start heartbeat
+      const started = startAutonomousHeartbeat({
+        targetUrl: 'http://localhost:3000',
+        intervalMs: 60000,
+      });
+      assert.equal(started.started, true);
+
+      // Verify active status
+      const activeStatus = getAutonomousHeartbeatStatus();
+      assert.equal(activeStatus.active, true);
+
+      // 4. Stop heartbeat
+      const stopped = stopAutonomousHeartbeat();
+      assert.equal(stopped, true);
+      assert.equal(getAutonomousHeartbeatStatus().active, false);
+    } finally {
+      if (origUrl) {
+        process.env.RENDER_EXTERNAL_URL = origUrl;
+      } else {
+        delete process.env.RENDER_EXTERNAL_URL;
+      }
+      stopAutonomousHeartbeat();
+    }
+  });
 });

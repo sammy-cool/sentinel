@@ -222,18 +222,62 @@ npm run typecheck
 # 3. SonarQube Clean Code Linter (0 SonarJS Violations, 0 Warnings)
 npm run lint
 
-# 4. Comprehensive 12-Testing-Type Suites (202 Tests Passing — 100% Pass Rate)
-npm run test:unit    # 100 Core Architecture, Centralized Config & Barrel Exports, Security, RBAC, Defensive Parsing, Key Rotation & SQLite WAL Hot Backups
+# 4. Comprehensive 12-Testing-Type Suites (203 Tests Passing — 100% Pass Rate)
+npm run test:unit    # 101 Core Architecture, Centralized Config & Barrel Exports, Security, RBAC, Defensive Parsing, Key Rotation, SQLite WAL Hot Backups & Autonomous Keepalive
 npm run test:ui      # 42 React UI, UX, Design Tokens, WCAG 2.1 AAA, Sub-Barrel Exports, All 20 Views, Key Rotation & Backup Modals
 npm run test:e2e     # 32 Enterprise End-to-End API, Dual-Key Ingestion Grace Period & Hot Backup Tests
 npm run test:stress  # 5 High-Concurrency Burst (2,500 logs/s, 1,000 spans) & Heap Stability Tests
 npm run test:a11y    # 18 Automated Axe-Core Runtime Accessibility & WCAG 2.1 AAA Compliance Tests
 npm run test:chaos   # 5 Resilience Tests (Dead Webhooks, Port Refusal, Truncated Streams, Zero-Deadlock Pruning)
-npm test             # Runs all 202 tests across all 6 test suites
+npm test             # Runs all 203 tests across all 6 test suites
 
 # 5. Production Build Gate (Exit Code 0 Across All Static & Dynamic Routes)
 npm run build
 ```
+
+---
+
+## ✦ Production Deployment & Infra Strategies
+
+### 1. 100% Free Live Deployment on Render (Zero CC / Zero Bill)
+
+Sentinel comes pre-configured with a Render Blueprint [`render.yaml`](render.yaml) for 100% free deployment with zero credit card required:
+
+1. Push your repository to your GitHub account.
+2. Sign in to [Render.com](https://render.com) using your GitHub account (No CC required).
+3. Click **New +** -> **Blueprint** -> Select your `sentinel` repository.
+4. Render automatically provisions the web service, mounts the persistent 1GB `/app/data` volume for SQLite WAL, and launches Sentinel.
+
+#### 24/7 Self-Sovereign Live Uptime (Zero Spin-Down / Anti-Cooldown Engine)
+
+Render free tier services spin down after 15 minutes of inactivity. Sentinel includes built-in, 100% private mechanisms to stay awake 24/7 without exposing your endpoints to third-party services:
+
+- **Tier 1: Built-in In-Process Autonomous Heartbeat (Automatic)**:
+  The Node.js server lifecycle daemon ([src/lib/autonomousHeartbeat.ts](src/lib/autonomousHeartbeat.ts)) detects `RENDER_EXTERNAL_URL` and automatically pings its own public URL (`RENDER_EXTERNAL_URL/api/v1/health`) every 8 minutes. This traverses Render's ingress load balancer, resetting the 15-minute inactivity counter directly from within the container.
+- **Tier 2: Local Workstation CLI Heartbeat**:
+  Run directly from your terminal or crontab:
+  ```bash
+  # Single execution (ideal for user crontab: */10 * * * *)
+  npm run keepalive:local
+
+  # Continuous local background daemon (every 8 mins)
+  npm run keepalive:local:daemon
+  ```
+- **Tier 3: GitHub Actions Heartbeat Workflow**:
+  The included workflow [`.github/workflows/keepalive.yml`](.github/workflows/keepalive.yml) runs on a schedule inside your private repository to maintain continuous health.
+
+---
+
+### 2. On-Premise / VPS Multi-Container Stack (Nginx Edge Gateway)
+
+For enterprise self-hosted VPS (Hetzner, DigitalOcean) and bare-metal environments, Sentinel includes a production-hardened multi-container stack in [`deploy/`](deploy/):
+
+- **Nginx Edge Gateway**: Terminates TLS/SSL, enforces L7 rate-limiting (`limit_req_zone`), offloads static assets, and bypasses SSE streaming buffers (`proxy_buffering off;` on `/api/v1/telemetry/stream`).
+- **Start Multi-Container Stack**:
+  ```bash
+  cd deploy
+  docker compose up -d
+  ```
 
 ---
 

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { serverStore } from '@/lib/serverStore';
 import { getCorsHeaders, handleCorsPreflight } from '@/lib/cors';
+import { getAutonomousHeartbeatStatus } from '@/lib/autonomousHeartbeat';
 
 export const dynamic = 'force-dynamic';
 
@@ -14,6 +15,7 @@ export async function GET(req: NextRequest) {
   try {
     const database = serverStore.getDbDiagnostics();
     const mem = process.memoryUsage();
+    const heartbeat = getAutonomousHeartbeatStatus();
 
     return NextResponse.json(
       {
@@ -28,6 +30,7 @@ export async function GET(req: NextRequest) {
           heapTotalMb: Math.round(mem.heapTotal / (1024 * 1024)),
         },
         database,
+        heartbeat,
       },
       { headers: cors }
     );

@@ -80,20 +80,20 @@ flowchart LR
 
 Sentinel enforces an automated 12-dimension software engineering testing matrix across all layers:
 
-| Dimension                    | Scope & Framework                                                                           | Test Suite File                 | Coverage Target           |
-| ---------------------------- | ------------------------------------------------------------------------------------------- | ------------------------------- | ------------------------- |
-| **1. Unit Testing**          | RBAC, PII redaction, sliding-window rate limit, anti-flap cooldown, W3C traceparent parsing | `tests/sentinel-unit.test.ts`   | 65 passing tests (100%)   |
-| **2. Component / UI**        | JSDOM React 18 component rendering across all 20 views, modal lifecycle, touch targets      | `tests/sentinel-ui.test.tsx`    | 31 passing tests (100%)   |
-| **3. Integration**           | Multi-table SQLite transactions, micro-batch buffer, background alert daemon evaluation     | `tests/sentinel-e2e.test.js`    | 30 passing tests (100%)   |
-| **4. End-to-End (E2E)**      | Full user lifecycle: project registration -> ingestion key -> telemetry -> live query       | `tests/sentinel-e2e.test.js`    | Full system lifecycle     |
-| **5. API & Contract**        | OpenAPI 3.1.0 specification adherence, RFC 7231 status codes, OTLP HTTP compliance          | `public/openapi.json`           | 25 documented paths       |
-| **6. Regression**            | Automated CI quality gate preventing regressions across previous patches                    | `npm test` (all 6 suites)       | 149 passing tests         |
-| **7. Smoke & Sanity**        | Fast control-plane health checks and SQLite `PRAGMA quick_check` integrity                  | `tests/sentinel-e2e.test.js`    | Sub-50ms smoke execution  |
-| **8. SAST & SonarQube**      | Strict Clean Code checks (`eslint-plugin-sonarjs`), cognitive complexity <= 15              | `npm run lint`                  | 0 warnings, 0 code smells |
-| **9. Security & Pen**        | ReDoS regex boundary testing, token forgery rejection, route access controls                | `tests/sentinel-unit.test.ts`   | OWASP ASVS 4.0 aligned    |
-| **10. Concurrency & Stress** | 2,500 concurrent logs/sec, 1,000 trace spans in parallel, 5,000 rate limit buckets          | `tests/sentinel-stress.test.ts` | 5 passing tests (100%)    |
-| **11. Resilience & Chaos**   | Downstream webhook connection refusal, dead port probe handling, truncated stream injection | `tests/sentinel-chaos.test.ts`  | 5 passing tests (100%)    |
-| **12. Accessibility (a11y)** | Automated `axe-core` scan on every view & modal, 0 violations, >= 44x44px touch targets     | `tests/sentinel-a11y.test.tsx`  | 13 passing tests (100%)   |
+| Dimension                    | Scope & Framework                                                                                                                                   | Test Suite File                 | Coverage Target           |
+| ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------- | ------------------------- |
+| **1. Unit Testing**          | RBAC, PII redaction, sliding-window rate limit, anti-flap cooldown, W3C traceparent parsing, Key Rotation, SQLite Hot Backups, Autonomous Keepalive | `tests/sentinel-unit.test.ts`   | 101 passing tests (100%)  |
+| **2. Component / UI**        | JSDOM React 18 component rendering across all 20 views, modal lifecycle, touch targets, Key Rotation & Hot Backup Cards                             | `tests/sentinel-ui.test.tsx`    | 42 passing tests (100%)   |
+| **3. Integration**           | Multi-table SQLite transactions, micro-batch buffer, background alert daemon evaluation                                                             | `tests/sentinel-e2e.test.js`    | 32 passing tests (100%)   |
+| **4. End-to-End (E2E)**      | Full user lifecycle: project registration -> ingestion key -> telemetry -> live query                                                               | `tests/sentinel-e2e.test.js`    | Full system lifecycle     |
+| **5. API & Contract**        | OpenAPI 3.1.0 specification adherence, RFC 7231 status codes, OTLP HTTP compliance                                                                  | `public/openapi.json`           | 26 documented paths       |
+| **6. Regression**            | Automated CI quality gate preventing regressions across previous patches                                                                            | `npm test` (all 6 suites)       | 203 passing tests         |
+| **7. Smoke & Sanity**        | Fast control-plane health checks and SQLite `PRAGMA quick_check` integrity                                                                          | `tests/sentinel-e2e.test.js`    | Sub-50ms smoke execution  |
+| **8. SAST & SonarQube**      | Strict Clean Code checks (`eslint-plugin-sonarjs`), cognitive complexity <= 15                                                                      | `npm run lint`                  | 0 warnings, 0 code smells |
+| **9. Security & Pen**        | ReDoS regex boundary testing, token forgery rejection, route access controls                                                                        | `tests/sentinel-unit.test.ts`   | OWASP ASVS 4.0 aligned    |
+| **10. Concurrency & Stress** | 2,500 concurrent logs/sec, 1,000 trace spans in parallel, 5,000 rate limit buckets                                                                  | `tests/sentinel-stress.test.ts` | 5 passing tests (100%)    |
+| **11. Resilience & Chaos**   | Downstream webhook connection refusal, dead port probe handling, truncated stream injection                                                         | `tests/sentinel-chaos.test.ts`  | 5 passing tests (100%)    |
+| **12. Accessibility (a11y)** | Automated `axe-core` scan on every view & modal, 0 violations, >= 44x44px touch targets                                                             | `tests/sentinel-a11y.test.tsx`  | 18 passing tests (100%)   |
 
 ---
 
@@ -122,3 +122,57 @@ Sentinel enforces an automated 12-dimension software engineering testing matrix 
   - `score`: Produces calibrated severity ratings (P1 to P5) and actionability probabilities.
   - `noul`: Eliminates LLM hallucinations and open-ended parsing risks.
 - **Calibrated Local Fallback**: When `TYPESAFE_API_KEY` is not present in local test environments, the engine falls back to a deterministic heuristics matrix ensuring zero crashes and continuous operation.
+
+---
+
+## 8. Dual-Key Ingestion Rotation & Zero Downtime
+
+Sentinel resolves the credential lifecycle trade-off through a dual-key architecture:
+
+- Every project maintains both `ingestion_key` (primary) and `secondary_key` (grace-period secondary).
+- When a key rotates manually or via automated policy (`weekly`, `monthly`, `90days`), the active key seamlessly transitions to `secondary_key`.
+- Ingestion gateways authenticate incoming requests against both keys, ensuring distributed edge agents and microservices continue streaming telemetry without experiencing dropped connections during cutover windows.
+
+---
+
+## 9. Disaster Recovery & SQLite WAL Hot Backups (`VACUUM INTO`)
+
+In high-throughput environments with Write-Ahead Logging (WAL):
+
+- Copying database files directly from disk produces corrupted snapshots due to uncheckpointed pages in the WAL file.
+- Sentinel invokes SQLite 3’s atomic `VACUUM INTO ?` command via `/api/v1/admin/backup`.
+- `VACUUM INTO` flushes dirty pages in memory, checkpoints transactions, and outputs a clean, defragmented point-in-time snapshot with **zero write locks** on active ingestion transactions.
+- Automated retention limits snapshot history to the 10 most recent files, preventing disk exhaustion.
+
+---
+
+## 10. Production Deployment: Render 1-Click Free Tier & 24/7 Anti-Spin-Down
+
+Sentinel is packaged with a native Render Blueprint ([`render.yaml`](../render.yaml)):
+
+- **Free Tier Constraints**: Render free tier web services spin down after 15 minutes of inactivity and offer 512MB RAM.
+- **Memory Bounding**: Node is initiated with `NODE_OPTIONS=--max-old-space-size=450` to prevent OOM errors while maximizing SQLite cache efficiency.
+- **Persistent Storage**: Mounts an isolated 1GB persistent disk at `/app/data` to ensure SQLite database persistence across redeploys.
+- **Anti-Spin-Down Engine**:
+  - **Tier 1 (In-Process Autonomous Heartbeat)**: Inspects `RENDER_EXTERNAL_URL` and issues an outbound ping to `${RENDER_EXTERNAL_URL}/api/v1/health` every 8 minutes. This traverses Render's ingress load balancer, resetting the 15-minute inactivity counter directly from within the container with zero third-party dependencies.
+  - **Tier 2 (Workstation CLI)**: `scripts/keepalive-local.sh` runs as a local daemon or cron entry (`*/10 * * * *`).
+  - **Tier 3 (GitHub Actions)**: `.github/workflows/keepalive.yml` pings the instance on a 10-minute cron.
+
+---
+
+## 11. Production Edge Gateway: Nginx Reverse Proxy Architecture
+
+For on-premise and VPS multi-container deployments ([`deploy/`](../deploy/)):
+
+```mermaid
+flowchart LR
+    Client[Telemetry Agents & Browsers] -->|Port 80/443 TLS| Nginx[Nginx Edge Gateway]
+    Nginx -->|L7 Token Bucket Rate Limit: 100r/s| Next[Sentinel Engine: Port 3000]
+    Nginx -->|proxy_buffering off| SSE[Live Telemetry Stream SSE]
+    Nginx -->|Max Payload: 25M| Ingest[Batch Ingestion Route]
+    Next --> DB[(SQLite 3 WAL Engine)]
+```
+
+- **SSE Stream Buffering Bypass**: Disables Nginx response buffering (`proxy_buffering off;` and `proxy_read_timeout 3600s;`) on `/api/v1/telemetry/stream` so Server-Sent Events stream to the dashboard in real time without lag.
+- **High-Throughput Payloads**: Elevates `client_max_body_size` to `25M` to accommodate compressed micro-batches of thousands of spans and logs.
+- **Network Edge Rate Limiting**: Drops rogue IP storms at the Linux kernel level via `limit_req_zone` before they reach the Node.js event loop.

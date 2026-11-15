@@ -1,0 +1,32 @@
+name: Sentinel Keep-Alive Heartbeat
+
+on:
+  schedule:
+    # Ping every 10 minutes to reset Render's 15-minute inactivity counter
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+
+jobs:
+  heartbeat:
+    name: Ping Health Endpoint
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Send Heartbeat Ping
+        run: |
+          TARGET_URL="${{ secrets.RENDER_APP_URL || vars.RENDER_APP_URL }}"
+          if [ -z "$TARGET_URL" ]; then
+            echo "::notice ::RENDER_APP_URL secret or variable is not set. Skipping keepalive ping."
+            exit 0
+          fi
+          TARGET_URL="${TARGET_URL%/}"
+          echo "Pinging health endpoint at ${TARGET_URL}/api/v1/health"
+          HTTP_CODE=$(curl -s -L -o /dev/null -w "%{http_code}" --max-time 45 \
+            -H "User-Agent: Sentinel-GitHub-Actions-Keepalive/1.0" \
+            "${TARGET_URL}/api/v1/health" || echo "000")
+          echo "HTTP Response Status Code: $HTTP_CODE"
+          if [ "$HTTP_CODE" -ge 200 ] && [ "$HTTP_CODE" -lt 400 ]; then
+            echo "Sentinel instance is warm and active."
+          else
+            echo "Warning: Health endpoint returned $HTTP_CODE"
+          fi
