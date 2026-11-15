@@ -15,4 +15,6 @@ services:
       - key: NODE_VERSION
         value: 20.18.0
       - key: NODE_OPTIONS
-        value: --max-old-space-size=450
+        value: --max-old-space-size=384
+      - key: NEXT_TELEMETRY_DISABLED
+        value: '1'
