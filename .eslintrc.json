@@ -5,7 +5,7 @@
     "@typescript-eslint/no-explicit-any": "off",
     "sonarjs/no-nested-conditional": "off",
     "sonarjs/cognitive-complexity": ["warn", 15],
-    "sonarjs/pseudo-random": "off",
+    "sonarjs/pseudo-random": "error",
     "sonarjs/no-ignored-exceptions": "off",
     "sonarjs/no-unused-vars": "off",
     "sonarjs/no-dead-store": "off",

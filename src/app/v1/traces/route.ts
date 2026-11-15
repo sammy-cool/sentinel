@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import { serverStore } from '@/lib/serverStore';
 import { getCorsHeaders, handleCorsPreflight, parseJsonRequest } from '@/lib/cors';
@@ -53,9 +54,9 @@ function processResourceSpans(resourceSpans: any[], fallbackProjectId: string): 
         serverStore.ingestSpan(
           {
             projectId: spanAttrs['sentinel.project_id'] || fallbackProjectId,
-            traceId: span.traceId || `tr_${Math.random().toString(36).substring(2, 12)}`,
+            traceId: span.traceId || `tr_${crypto.randomBytes(6).toString('hex')}`,
             parentId: span.parentSpanId || null,
-            id: span.spanId || `sp_${Math.random().toString(36).substring(2, 10)}`,
+            id: span.spanId || `sp_${crypto.randomBytes(4).toString('hex')}`,
             name: span.name || 'OTLP Span',
             service: serviceName,
             durationMs: Math.max(1, durationMs),

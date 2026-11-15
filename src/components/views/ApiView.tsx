@@ -24,19 +24,37 @@ export function ApiView() {
   const [testPath, setTestPath] = useState<string>('/api/v1/products');
   const [testLatency, setTestLatency] = useState<number | null>(null);
 
-  const handleRunApiTest = () => {
-    const lat = Math.floor(Math.random() * 80) + 24;
+  const handleRunApiTest = async () => {
+    const start = performance.now();
+    let statusText = '200 OK';
+    let isError = false;
+
+    try {
+      if (testPath.startsWith('/')) {
+        const res = await fetch(testPath, {
+          method: testMethod,
+          signal: AbortSignal.timeout(3000),
+        });
+        statusText = `${res.status} ${res.statusText || 'Response'}`;
+        if (!res.ok && res.status >= 500) isError = true;
+      }
+    } catch {
+      statusText = 'Down / Timeout';
+      isError = true;
+    }
+
+    const lat = Math.round(performance.now() - start);
     setTestLatency(lat);
     ingestCustomTelemetry({
       type: 'ApiProbe',
       service: 'api-gateway',
-      message: `HTTP ${testMethod} ${testPath} returned 200 OK in ${lat}ms`,
-      level: 'INFO',
+      message: `HTTP ${testMethod} ${testPath} returned ${statusText} in ${lat}ms`,
+      level: isError ? 'ERROR' : 'INFO',
     });
     addToast({
-      type: 'success',
+      type: isError ? 'error' : 'success',
       title: 'API Request Completed',
-      message: `${testMethod} ${testPath} — 200 OK (${lat}ms)`,
+      message: `${testMethod} ${testPath} — ${statusText} (${lat}ms)`,
     });
   };
 

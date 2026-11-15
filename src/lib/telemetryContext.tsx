@@ -185,7 +185,10 @@ export function TelemetryProvider({ children }: { children: ReactNode }) {
   const [toasts, setToasts] = useState<Toast[]>([]);
 
   const addToast = (toast: Omit<Toast, 'id'>) => {
-    const id = `toast-${Date.now()}-${Math.random()}`;
+    const id =
+      typeof crypto !== 'undefined' && crypto.randomUUID
+        ? crypto.randomUUID()
+        : `toast-${Date.now()}`;
     setToasts((prev) => [...prev, { ...toast, id }]);
     setTimeout(() => {
       setToasts((prev) => prev.filter((t) => t.id !== id));
@@ -246,7 +249,11 @@ export function TelemetryProvider({ children }: { children: ReactNode }) {
       requestRate: 12,
       p95Latency: 48,
       errorRate: 0.0,
-      ingestionKey: `snt_${environment}_${Math.random().toString(36).substring(2, 12)}`,
+      ingestionKey: `snt_${environment}_${
+        typeof crypto !== 'undefined' && crypto.randomUUID
+          ? crypto.randomUUID().replace(/-/g, '').substring(0, 14)
+          : Date.now().toString(36)
+      }`,
       domain: `${slug}.internal`,
       lastActive: 'Just registered',
     };
@@ -536,7 +543,11 @@ export function TelemetryProvider({ children }: { children: ReactNode }) {
       level: payload.level,
       service: payload.service,
       message: payload.message,
-      traceId: `tr_${Math.random().toString(36).substring(2, 14)}`,
+      traceId: `tr_${
+        typeof crypto !== 'undefined' && crypto.randomUUID
+          ? crypto.randomUUID().replace(/-/g, '').substring(0, 12)
+          : Date.now().toString(36)
+      }`,
       attributes: {
         custom_ingest: true,
         type: payload.type,
@@ -733,25 +744,6 @@ export function TelemetryProvider({ children }: { children: ReactNode }) {
 
     const interval = setInterval(() => {
       syncServerEvents();
-
-      // subtly fluctuate last metric point requests and latency
-      setMetrics((prev) => {
-        const last = prev[prev.length - 1];
-        if (!last) return prev;
-        const jitter = (Math.random() - 0.5) * 40;
-        const newReq = Math.max(1200, Math.round(last.requests + jitter));
-        const newLat = Math.max(120, Math.round(last.latency + (Math.random() - 0.5) * 6));
-        return [...prev.slice(0, prev.length - 1), { ...last, requests: newReq, latency: newLat }];
-      });
-
-      // subtly fluctuate database active connections
-      setDatabase((prev) => ({
-        ...prev,
-        activeConnections: Math.min(
-          prev.maxConnections,
-          Math.max(12, prev.activeConnections + (Math.random() > 0.5 ? 1 : -1))
-        ),
-      }));
     }, 3000);
 
     return () => clearInterval(interval);

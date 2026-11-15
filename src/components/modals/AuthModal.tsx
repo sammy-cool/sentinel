@@ -90,7 +90,11 @@ export function AuthModal({
         JSON.stringify({
           user: userObj,
           organization: finalOrg,
-          token: `snt_auth_${Math.random().toString(36).substring(2, 14)}`,
+          token: `snt_auth_${
+            typeof crypto !== 'undefined' && crypto.randomUUID
+              ? crypto.randomUUID().replace(/-/g, '')
+              : Date.now().toString(36)
+          }`,
           loginAt: new Date().toISOString(),
         })
       );

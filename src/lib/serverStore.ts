@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import db from './db';
 import {
   LogEntry,
@@ -223,7 +224,7 @@ class TelemetryStore {
     details: string;
     ipAddress?: string;
   }): AuditLogEntry {
-    const id = `aud-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`;
+    const id = `aud-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`;
     const createdAt = new Date().toISOString();
     try {
       db.prepare(
@@ -363,9 +364,9 @@ class TelemetryStore {
       .toLowerCase()
       .replace(/[^a-z0-9]+/g, '-')
       .replace(/(^-|-$)/g, '');
-    const id = p.id || `proj-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`;
+    const id = p.id || `proj-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`;
     const ingestionKey =
-      p.ingestionKey || `snt_${p.environment}_${Math.random().toString(36).substring(2, 14)}`;
+      p.ingestionKey || `snt_${p.environment}_${crypto.randomBytes(8).toString('hex')}`;
     const domain = `${slug}.internal`;
 
     db.prepare(
@@ -405,7 +406,7 @@ class TelemetryStore {
     status?: 'ok' | 'error';
     tags?: Record<string, string>;
   }): string {
-    const spanId = span.id || `sp_${Math.random().toString(36).substring(2, 10)}`;
+    const spanId = span.id || `sp_${crypto.randomBytes(4).toString('hex')}`;
     if (this.isProjectPaused(span.projectId)) {
       return spanId;
     }
@@ -659,7 +660,7 @@ class TelemetryStore {
     spanId?: string;
     attributes?: Record<string, any>;
   }): LogEntry {
-    const id = `log-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`;
+    const id = `log-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`;
     const timestamp = new Date().toISOString().substring(11, 23);
     const sanitizedMsg = this.sanitizePii(log.message);
 
@@ -896,7 +897,7 @@ class TelemetryStore {
     if (this.isProjectPaused(projectId)) return;
     const status = classifyVitalStatus(name, value);
 
-    const id = `vit-${Date.now()}-${Math.random().toString(36).substring(2, 9)}`;
+    const id = `vit-${Date.now()}-${crypto.randomBytes(4).toString('hex')}`;
     db.prepare(
       `
       INSERT INTO telemetry_vitals (id, project_id, name, value, status, service)
@@ -1179,7 +1180,7 @@ class TelemetryStore {
     severity: string;
     channels?: string[];
   }): AlertRule {
-    const id = `rule-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`;
+    const id = `rule-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`;
     const targetProject = rule.projectId || this.getFirstProjectId();
     const channels = rule.channels || ['slack', 'webhook'];
 
@@ -1295,7 +1296,7 @@ class TelemetryStore {
     region: string;
     intervalSeconds?: number;
   }): SyntheticProbe {
-    const id = `prb-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`;
+    const id = `prb-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`;
     const targetProject = probe.projectId || this.getFirstProjectId();
     const interval = probe.intervalSeconds || 30;
 

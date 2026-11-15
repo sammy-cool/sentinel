@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import { dispatchWebhookAlert, WebhookAlertPayload } from '@/lib/webhookDispatcher';
 import { getCorsHeaders, handleCorsPreflight, parseJsonRequest } from '@/lib/cors';
@@ -36,7 +37,7 @@ export async function POST(req: NextRequest) {
     }
 
     const payload: WebhookAlertPayload = {
-      incidentId: `INC-${Math.floor(Math.random() * 9000 + 1000)}`,
+      incidentId: `INC-${crypto.randomInt(1000, 10000)}`,
       incidentTitle: title || 'Simulated Test Alert from Sentinel',
       severity,
       service,
