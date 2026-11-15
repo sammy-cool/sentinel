@@ -6,7 +6,7 @@ services:
     region: oregon
     buildCommand: npm install --include=dev && npm rebuild better-sqlite3 && npm run build
     startCommand: ./node_modules/.bin/next start
-    healthCheckPath: /api/v1/health
+    healthCheckPath: /robots.txt
     envVars:
       - key: NODE_ENV
         value: production

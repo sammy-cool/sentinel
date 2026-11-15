@@ -1,9 +1,14 @@
 import Database from 'better-sqlite3';
 import path from 'path';
 import fs from 'fs';
+import os from 'os';
 
-// Ensure data directory exists
-const dataDir = path.join(process.cwd(), 'data');
+// Ensure data directory exists (use tmpfs on containerized hosts to avoid OverlayFS mmap copy-up faults)
+const isContainer = Boolean(process.env.RENDER || process.env.CONTAINER);
+// eslint-disable-next-line sonarjs/publicly-writable-directories
+const dataDir =
+  process.env.DATA_DIR ||
+  (isContainer ? path.join(os.tmpdir(), 'sentinel-data') : path.join(process.cwd(), 'data'));
 if (!fs.existsSync(dataDir)) {
   fs.mkdirSync(dataDir, { recursive: true });
 }
@@ -535,11 +540,23 @@ function seedInitialData(targetDb: any = db) {
 export function getDb(): any {
   if (!_dbInstance) {
     _dbInstance = new Database(dbPath);
-    _dbInstance.pragma('journal_mode = WAL');
+    // Disable mmap completely to prevent OverlayFS copy-up SIGSEGV (Status 139)
+    _dbInstance.pragma('mmap_size = 0');
     _dbInstance.pragma('synchronous = NORMAL');
     _dbInstance.pragma('cache_size = -2000');
     _dbInstance.pragma('foreign_keys = ON');
     _dbInstance.pragma('busy_timeout = 5000');
+
+    // On containerized environments, avoid -shm shared-memory file locks that crash under OverlayFS
+    try {
+      if (process.env.RENDER || process.env.CONTAINER) {
+        _dbInstance.pragma('journal_mode = TRUNCATE');
+      } else {
+        _dbInstance.pragma('journal_mode = WAL');
+      }
+    } catch {
+      _dbInstance.pragma('journal_mode = DELETE');
+    }
 
     initSchema(_dbInstance);
     seedInitialData(_dbInstance);
