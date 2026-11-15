@@ -6,7 +6,7 @@ services:
     region: oregon
     buildCommand: npm install --include=dev && npm run build
     startCommand: ./node_modules/.bin/next start
-    healthCheckPath: /robots.txt
+    healthCheckPath: /api/v1/health
     envVars:
       - key: NODE_ENV
         value: production
