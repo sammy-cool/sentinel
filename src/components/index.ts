@@ -6,3 +6,5 @@ export * from './layout';
 export * from './modals';
 export * from './ui';
 export * from './views';
+export * from './DashboardClient';
+export * from './EmbeddedDashboardClient';
