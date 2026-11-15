@@ -5179,4 +5179,184 @@ describe('Sentinel Core Architecture & Unit Test Suite', () => {
       stopAutonomousHeartbeat();
     }
   });
+
+  test('102. Autonomous Keep-Alive Heartbeat executeHeartbeatPing Verification', async () => {
+    const { executeHeartbeatPing, resolvePublicExternalUrl } =
+      await import('../src/lib/autonomousHeartbeat');
+
+    // 1. Candidate URL resolution variations
+    const origUrl = process.env.RENDER_EXTERNAL_URL;
+    try {
+      delete process.env.RENDER_EXTERNAL_URL;
+      delete process.env.NEXT_PUBLIC_APP_URL;
+      delete process.env.APP_URL;
+      assert.equal(resolvePublicExternalUrl(), null);
+
+      process.env.RENDER_EXTERNAL_URL = 'http://insecure-domain.com/';
+      assert.equal(resolvePublicExternalUrl(), 'http://insecure-domain.com');
+    } finally {
+      if (origUrl) process.env.RENDER_EXTERNAL_URL = origUrl;
+      else delete process.env.RENDER_EXTERNAL_URL;
+    }
+
+    // 2. Mock ping against offline endpoint (graceful failure with status 0)
+    const offlineRes = await executeHeartbeatPing('http://127.0.0.1:54321');
+    assert.equal(offlineRes.success, false);
+    assert.equal(offlineRes.statusCode, 0);
+  });
+
+  test('103. Projects API Route Complete Coverage for Key Rotations & Policies', async () => {
+    const { PATCH: patchProjects } = await import('../src/app/api/v1/projects/route');
+
+    const rotProj = await serverStore.addProject({
+      name: 'Rotations Isolation Project',
+      platform: 'nextjs',
+      environment: 'production',
+    });
+
+    // 1. check-rotations action
+    const reqCheck = new NextRequest('http://localhost:3000/api/v1/projects', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'check-rotations' }),
+    });
+    const resCheck = await patchProjects(reqCheck);
+    assert.equal(resCheck.status, 200);
+    const jsonCheck = await resCheck.json();
+    assert.equal(jsonCheck.success, true);
+    assert.equal(typeof jsonCheck.count, 'number');
+
+    // 2. Missing id branch
+    const reqNoId = new NextRequest('http://localhost:3000/api/v1/projects', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'rotate-key' }),
+    });
+    const resNoId = await patchProjects(reqNoId);
+    assert.equal(resNoId.status, 400);
+
+    // 3. rotate-key non-existent project
+    const reqRotNonExistent = new NextRequest('http://localhost:3000/api/v1/projects', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id: 'proj-non-existent-xyz', action: 'rotate-key' }),
+    });
+    const resRotNonExistent = await patchProjects(reqRotNonExistent);
+    assert.equal(resRotNonExistent.status, 404);
+
+    // 4. update-rotation-policy missing rotationSchedule
+    const reqMissingSchedule = new NextRequest('http://localhost:3000/api/v1/projects', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id: rotProj.id, action: 'update-rotation-policy' }),
+    });
+    const resMissingSchedule = await patchProjects(reqMissingSchedule);
+    assert.equal(resMissingSchedule.status, 400);
+
+    // 5. update-rotation-policy on non-existent project
+    const reqPolicyNonExistent = new NextRequest('http://localhost:3000/api/v1/projects', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        id: 'proj-non-existent-xyz',
+        action: 'update-rotation-policy',
+        rotationSchedule: 'weekly',
+      }),
+    });
+    const resPolicyNonExistent = await patchProjects(reqPolicyNonExistent);
+    assert.equal(resPolicyNonExistent.status, 404);
+
+    // 6. Unknown action branch
+    const reqUnknown = new NextRequest('http://localhost:3000/api/v1/projects', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id: rotProj.id, action: 'invalid-action' as any }),
+    });
+    const resUnknown = await patchProjects(reqUnknown);
+    assert.equal(resUnknown.status, 400);
+
+    // Cleanup
+    await serverStore.deleteProject(rotProj.id);
+  });
+
+  test('104. Database Configuration Engine (Turso & Fallback Resolution Matrix)', async () => {
+    const { getTursoConfig, isTursoActive } = await import('../src/lib/db');
+
+    // Branch A: TURSO_DATABASE_URL set
+    const confA = getTursoConfig({
+      TURSO_DATABASE_URL: 'libsql://primary.turso.io',
+      TURSO_AUTH_TOKEN: 'test-token-123',
+    });
+    assert.ok(confA !== null);
+    assert.equal(confA?.url, 'libsql://primary.turso.io');
+    assert.equal(confA?.authToken, 'test-token-123');
+    assert.equal(
+      isTursoActive({
+        TURSO_DATABASE_URL: 'libsql://primary.turso.io',
+      }),
+      true
+    );
+
+    // Branch B: DATABASE_URL with https://
+    const confB = getTursoConfig({
+      DATABASE_URL: 'https://secondary.turso.io',
+    });
+    assert.ok(confB !== null);
+    assert.equal(confB?.url, 'https://secondary.turso.io');
+
+    // Branch C: Standard local file URL (not turso)
+    assert.equal(getTursoConfig({ DATABASE_URL: 'file:data/local.db' }), null);
+    assert.equal(isTursoActive({ DATABASE_URL: 'file:data/local.db' }), false);
+  });
+
+  test('105. Health API Route HEAD and Cached GET Full Diagnostics Matrix', async () => {
+    const { HEAD: headHealth, GET: getHealth } = await import('../src/app/api/v1/health/route');
+
+    // 1. HEAD request
+    const headRes = await headHealth();
+    assert.equal(headRes.status, 200);
+
+    // 2. First GET request (populates cache)
+    const req1 = new NextRequest('http://localhost:3000/api/v1/health');
+    const res1 = await getHealth(req1);
+    assert.equal(res1.status, 200);
+    const json1 = await res1.json();
+    assert.equal(json1.status, 'operational');
+    assert.equal(typeof json1.uptimeSeconds, 'number');
+    assert.ok(json1.database !== undefined);
+
+    // 3. Second GET request (serves from in-memory cached diag)
+    const req2 = new NextRequest('http://localhost:3000/api/v1/health');
+    const res2 = await getHealth(req2);
+    assert.equal(res2.status, 200);
+    const json2 = await res2.json();
+    assert.equal(json2.status, 'operational');
+  });
+
+  test('106. ServerStore isProjectPaused Cache TTL and Key Validation Robustness', async () => {
+    // 1. Test project pause cache hits
+    const testProj = await serverStore.addProject({
+      name: 'Pause Cache Benchmark',
+      platform: 'go',
+      environment: 'staging',
+    });
+
+    const isPausedInitial = await serverStore.isProjectPaused(testProj.id);
+    assert.equal(isPausedInitial, false);
+
+    // Toggle pause
+    const toggled = await serverStore.toggleProjectPause(testProj.id);
+    assert.equal(toggled?.status, 'paused');
+
+    // Verify cache updated immediately
+    const isPausedAfter = await serverStore.isProjectPaused(testProj.id);
+    assert.equal(isPausedAfter, true);
+
+    // Toggle back to active
+    await serverStore.toggleProjectPause(testProj.id);
+    assert.equal(await serverStore.isProjectPaused(testProj.id), false);
+
+    // Cleanup
+    await serverStore.deleteProject(testProj.id);
+  });
 });

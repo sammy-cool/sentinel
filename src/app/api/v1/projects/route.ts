@@ -139,15 +139,22 @@ export async function PATCH(req: NextRequest) {
       );
     }
 
-    // Default: Toggle Pause / Resume
-    const result = await serverStore.toggleProjectPause(id);
-    if (!result) {
-      return NextResponse.json(
-        { success: false, error: 'Project not found' },
-        { status: 404, headers: corsHeaders }
-      );
+    // Toggle Pause / Resume
+    if (action === 'toggle-pause' || !action) {
+      const result = await serverStore.toggleProjectPause(id);
+      if (!result) {
+        return NextResponse.json(
+          { success: false, error: 'Project not found' },
+          { status: 404, headers: corsHeaders }
+        );
+      }
+      return NextResponse.json({ success: true, data: result }, { headers: corsHeaders });
     }
-    return NextResponse.json({ success: true, data: result }, { headers: corsHeaders });
+
+    return NextResponse.json(
+      { success: false, error: `Invalid project action: ${action}` },
+      { status: 400, headers: corsHeaders }
+    );
   } catch (err: any) {
     return NextResponse.json(
       { success: false, error: err.message },

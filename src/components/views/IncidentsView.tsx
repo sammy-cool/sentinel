@@ -131,7 +131,7 @@ export function IncidentsView() {
               <button
                 key={inc.id}
                 onClick={() => setSelectedIncident(inc)}
-                className={`p-3.5 rounded-xl border text-left min-w-[280px] transition-all ${
+                className={`p-3.5 rounded-xl border text-left w-full sm:min-w-[280px] transition-all ${
                   isSelected
                     ? 'border-coral-700 bg-coral-50/60 shadow-soft ring-1 ring-coral-700'
                     : 'border-border bg-white hover:border-ink-300'

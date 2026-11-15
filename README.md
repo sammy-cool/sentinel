@@ -12,6 +12,7 @@
 [![Next.js](https://img.shields.io/badge/Next.js-14.2%20App%20Router-black?style=flat&logo=nextdotjs)](https://nextjs.org/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-Strict%20Zero--Any-3178C6?style=flat&logo=typescript)](https://www.typescriptlang.org/)
 [![OpenTelemetry](https://img.shields.io/badge/OpenTelemetry-OTLP%20Native-F54740?style=flat&logo=opentelemetry)](https://opentelemetry.io/)
+[![Database](https://img.shields.io/badge/Database-Turso%20%7C%20libSQL-4FF8D2?style=flat&logo=sqlite)](https://turso.tech/)
 [![License](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
 ---
@@ -241,12 +242,15 @@ npm run build
 
 ### 1. 100% Free Live Deployment on Render (Zero CC / Zero Bill)
 
-Sentinel comes pre-configured with a Render Blueprint [`render.yaml`](render.yaml) for 100% free deployment with zero credit card required:
+Sentinel comes pre-configured with a Render Blueprint [`render.yaml`](render.yaml) and dual-mode database support:
+
+- **Serverless Cloud Mode**: Connects seamlessly to [Turso](https://turso.tech/) via `@libsql/client` (WebSocket/HTTP) with zero native C++ binaries, zero compilation overhead, and zero data loss across container restarts.
+- **Embedded Local Fallback**: Automatically creates a local SQLite WAL file (`data/sentinel.db`) for offline development and local clusters when environment variables are unset.
 
 1. Push your repository to your GitHub account.
 2. Sign in to [Render.com](https://render.com) using your GitHub account (No CC required).
 3. Click **New +** -> **Blueprint** -> Select your `sentinel` repository.
-4. Render automatically provisions the web service, mounts the persistent 1GB `/app/data` volume for SQLite WAL, and launches Sentinel.
+4. Set `TURSO_DATABASE_URL` (`libsql://...`) and `TURSO_AUTH_TOKEN` in the Render service environment settings. Sentinel automatically provisions, compiles pure TypeScript, and starts immediately.
 
 #### 24/7 Self-Sovereign Live Uptime (Zero Spin-Down / Anti-Cooldown Engine)
 

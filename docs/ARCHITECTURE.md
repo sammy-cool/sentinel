@@ -17,7 +17,7 @@ flowchart TD
     subgraph Sentinel Control Plane
         IG --> RL[Sliding-Window Rate Limiter]
         RL --> PII[Zero-ReDoS PII Scrubber]
-        PII --> DB[(SQLite 3 WAL Engine)]
+        PII --> DB[(libSQL Engine: Turso Cloud / Local WAL)]
 
         DB --> AE[Alert Evaluation Daemon]
         AE -->|Flap Suppression Window: 15m| WD[Webhook Dispatcher]
@@ -82,12 +82,12 @@ Sentinel enforces an automated 12-dimension software engineering testing matrix 
 
 | Dimension                    | Scope & Framework                                                                                                                                   | Test Suite File                 | Coverage Target           |
 | ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------- | ------------------------- |
-| **1. Unit Testing**          | RBAC, PII redaction, sliding-window rate limit, anti-flap cooldown, W3C traceparent parsing, Key Rotation, SQLite Hot Backups, Autonomous Keepalive | `tests/sentinel-unit.test.ts`   | 101 passing tests (100%)  |
+| **1. Unit Testing**          | RBAC, PII redaction, sliding-window rate limit, anti-flap cooldown, W3C traceparent parsing, Key Rotation, SQLite Hot Backups, Autonomous Keepalive | `tests/sentinel-unit.test.ts`   | 106 passing tests (100%)  |
 | **2. Component / UI**        | JSDOM React 18 component rendering across all 20 views, modal lifecycle, touch targets, Key Rotation & Hot Backup Cards                             | `tests/sentinel-ui.test.tsx`    | 42 passing tests (100%)   |
 | **3. Integration**           | Multi-table SQLite transactions, micro-batch buffer, background alert daemon evaluation                                                             | `tests/sentinel-e2e.test.js`    | 32 passing tests (100%)   |
 | **4. End-to-End (E2E)**      | Full user lifecycle: project registration -> ingestion key -> telemetry -> live query                                                               | `tests/sentinel-e2e.test.js`    | Full system lifecycle     |
 | **5. API & Contract**        | OpenAPI 3.1.0 specification adherence, RFC 7231 status codes, OTLP HTTP compliance                                                                  | `public/openapi.json`           | 26 documented paths       |
-| **6. Regression**            | Automated CI quality gate preventing regressions across previous patches                                                                            | `npm test` (all 6 suites)       | 203 passing tests         |
+| **6. Regression**            | Automated CI quality gate preventing regressions across previous patches                                                                            | `npm test` (all 6 suites)       | 208 passing tests         |
 | **7. Smoke & Sanity**        | Fast control-plane health checks and SQLite `PRAGMA quick_check` integrity                                                                          | `tests/sentinel-e2e.test.js`    | Sub-50ms smoke execution  |
 | **8. SAST & SonarQube**      | Strict Clean Code checks (`eslint-plugin-sonarjs`), cognitive complexity <= 15                                                                      | `npm run lint`                  | 0 warnings, 0 code smells |
 | **9. Security & Pen**        | ReDoS regex boundary testing, token forgery rejection, route access controls                                                                        | `tests/sentinel-unit.test.ts`   | OWASP ASVS 4.0 aligned    |

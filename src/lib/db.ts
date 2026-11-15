@@ -3,22 +3,23 @@ import path from 'path';
 import fs from 'fs';
 import os from 'os';
 
-export function getTursoConfig(): { url: string; authToken?: string } | null {
+export function getTursoConfig(
+  env: Record<string, string | undefined> = process.env
+): { url: string; authToken?: string } | null {
   const tursoUrl =
-    process.env.TURSO_DATABASE_URL ||
-    (process.env.DATABASE_URL?.startsWith('libsql://') ||
-    process.env.DATABASE_URL?.startsWith('https://')
-      ? process.env.DATABASE_URL
+    env.TURSO_DATABASE_URL ||
+    (env.DATABASE_URL?.startsWith('libsql://') || env.DATABASE_URL?.startsWith('https://')
+      ? env.DATABASE_URL
       : undefined);
 
   if (!tursoUrl) return null;
 
-  const authToken = process.env.TURSO_AUTH_TOKEN || process.env.TURSO_TOKEN;
+  const authToken = env.TURSO_AUTH_TOKEN || env.TURSO_TOKEN;
   return { url: tursoUrl, authToken: authToken || undefined };
 }
 
-export function isTursoActive(): boolean {
-  return getTursoConfig() !== null;
+export function isTursoActive(env: Record<string, string | undefined> = process.env): boolean {
+  return getTursoConfig(env) !== null;
 }
 
 const SCHEMA_DDL = `
