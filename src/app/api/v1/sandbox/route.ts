@@ -46,6 +46,16 @@ export async function POST(req: NextRequest) {
       // default empty
     }
 
+    if (body.action && body.action !== 'seed' && body.action !== 'purge') {
+      return NextResponse.json(
+        {
+          success: false,
+          error: `Invalid action '${body.action}'. Supported actions: 'seed', 'purge'.`,
+        },
+        { status: 400, headers: cors }
+      );
+    }
+
     const action = body.action || 'seed';
 
     if (action === 'purge') {
@@ -181,16 +191,12 @@ export async function POST(req: NextRequest) {
 
       // Seed local synthetic probe (strictly localhost / internal health)
       serverStore.createSyntheticProbe({
+        projectId: 'proj-demo-sandbox',
         name: 'Internal API Health Target',
         url: 'http://127.0.0.1:3000/api/v1/health',
         city: 'Local Loopback',
         region: 'Internal Network',
       });
-
-      // Bind newly created probe to demo project
-      db.prepare(
-        "UPDATE synthetic_probes SET project_id = 'proj-demo-sandbox' WHERE name = 'Internal API Health Target'"
-      ).run();
 
       // Seed demonstration web vitals
       serverStore.recordVital('proj-demo-sandbox', 'LCP', 1.42, 'frontend');

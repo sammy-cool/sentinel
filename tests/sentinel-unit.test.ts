@@ -4964,4 +4964,42 @@ describe('Sentinel Core Architecture & Unit Test Suite', () => {
     const purgedSpans = serverStore.getTraces(10, 'proj-demo-sandbox');
     assert.equal(purgedSpans.length, 0);
   });
+
+  test('97. Sandbox Defensive Error Handling, Custom Vital Fallback & WAL Diagnostics Integrity', async () => {
+    const { POST: postSandbox } = await import('../src/app/api/v1/sandbox/route');
+    const { NextRequest } = await import('next/server');
+
+    // 1. Sandbox unknown action validation (HTTP 400)
+    const reqInvalidAction = new NextRequest('http://localhost:3000/api/v1/sandbox', {
+      method: 'POST',
+      body: JSON.stringify({ action: 'invalid_action_xyz' }),
+    });
+    const resInvalid = await postSandbox(reqInvalidAction);
+    assert.equal(resInvalid.status, 400);
+    const jsonInvalid = await resInvalid.json();
+    assert.equal(jsonInvalid.success, false);
+    assert.ok(jsonInvalid.error.includes('Invalid action'));
+
+    // 2. Custom Web Vital Threshold Fallback Classification
+    serverStore.recordVital('proj-1', 'CUSTOM_TTFB', 0.05, 'gateway');
+    serverStore.recordVital('proj-1', 'CUSTOM_TTFB_HIGH', 1.5, 'gateway');
+    const { db } = await import('../src/lib/db');
+    const goodRow = db
+      .prepare("SELECT status FROM telemetry_vitals WHERE name = 'CUSTOM_TTFB'")
+      .get() as { status: string };
+    const poorRow = db
+      .prepare("SELECT status FROM telemetry_vitals WHERE name = 'CUSTOM_TTFB_HIGH'")
+      .get() as { status: string };
+    assert.equal(goodRow?.status, 'good');
+    assert.equal(poorRow?.status, 'poor');
+
+    // 3. Database Diagnostics WAL metrics verification
+    const diag = serverStore.getDbDiagnostics();
+    assert.equal(diag.status, 'connected');
+    assert.equal(typeof diag.pageSize, 'number');
+    assert.equal(typeof diag.pageCount, 'number');
+    assert.equal(typeof diag.dbSizeBytes, 'number');
+    assert.equal(typeof diag.dbSizeFormatted, 'string');
+    assert.ok(diag.dbSizeFormatted.includes('B'));
+  });
 });

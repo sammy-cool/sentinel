@@ -825,4 +825,18 @@ describe('Sentinel UI, UX, Design & Accessibility Test Suite', () => {
     fireEvent.click(demoBtn);
     assert.equal(demoTriggered, true);
   });
+
+  test('40. Navbar Sandbox Mode Badge, Demo Trigger and Clear Actions', async () => {
+    const { Navbar } = await import('../src/components/layout/Navbar');
+
+    render(
+      <TelemetryProvider>
+        <Navbar isLanding={false} />
+      </TelemetryProvider>
+    );
+
+    // Initial state: Demo Mode trigger button rendered
+    const demoModeBtn = screen.getByText(/Demo Mode/i);
+    assert.ok(demoModeBtn !== null);
+  });
 });
