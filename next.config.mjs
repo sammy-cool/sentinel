@@ -3,6 +3,8 @@ const nextConfig = {
   experimental: {
     // Mark native C++ binary better-sqlite3 as external so webpack does not bundle it
     serverComponentsExternalPackages: ['better-sqlite3'],
+    // Enable instrumentation hook to pin native addon in main thread
+    instrumentationHook: true,
   },
   webpack: (config, { isServer }) => {
     if (isServer) {
