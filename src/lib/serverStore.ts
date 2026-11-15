@@ -1156,6 +1156,27 @@ class TelemetryStore {
               .all()) as any[]);
 
       if (rows && rows.length > 0) {
+        if (projectId && projectId !== 'all') {
+          return rows.map((r) => {
+            const template = base.find((b) => b.name === r.name) || {
+              name: r.name,
+              unit: '',
+              target: '',
+              description: `${r.name} Core Web Vital`,
+            };
+            const val = parseFloat(Number(r.avg_val).toFixed(r.name === 'CLS' ? 3 : 2));
+            const status = classifyVitalStatus(r.name, val);
+            return {
+              name: r.name,
+              value: val,
+              unit: template.unit,
+              target: template.target,
+              status,
+              description: template.description,
+            };
+          });
+        }
+
         return base.map((item) => {
           const match = rows.find((r) => r.name === item.name);
           if (match && match.avg_val !== null) {
@@ -1167,6 +1188,11 @@ class TelemetryStore {
         });
       }
     } catch (_) {}
+
+    // If a specific project has no vitals recorded yet, return empty array for dedicated empty state
+    if (projectId && projectId !== 'all') {
+      return [];
+    }
 
     return base;
   }

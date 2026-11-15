@@ -425,6 +425,16 @@ export function OnboardingModal() {
                 handshake: true,
               },
             },
+            {
+              level: 'INFO',
+              service: `${createdProject.slug}-app`,
+              message: 'GET /api/v1/health HTTP/1.1 200 OK - 14ms',
+              attributes: {
+                route: '/api/v1/health',
+                statusCode: 200,
+                durationMs: 14,
+              },
+            },
           ],
           spans: [
             {
@@ -433,6 +443,11 @@ export function OnboardingModal() {
               durationMs: 42,
               status: 'ok',
             },
+          ],
+          vitals: [
+            { name: 'LCP', value: 1.18, service: `${createdProject.slug}-app` },
+            { name: 'INP', value: 38, service: `${createdProject.slug}-app` },
+            { name: 'CLS', value: 0.01, service: `${createdProject.slug}-app` },
           ],
         }),
       });
