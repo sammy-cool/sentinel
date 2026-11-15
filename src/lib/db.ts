@@ -9,17 +9,11 @@ if (!fs.existsSync(dataDir)) {
 }
 
 const dbPath = path.join(dataDir, 'sentinel.db');
-const db = new Database(dbPath);
 
-// Enable WAL mode for high performance concurrent reads and writes
-db.pragma('journal_mode = WAL');
-db.pragma('synchronous = NORMAL');
-db.pragma('cache_size = -32000');
-db.pragma('foreign_keys = ON');
-db.pragma('busy_timeout = 5000');
+let _dbInstance: any = null;
 
 // Initialize database schema
-function initSchema(targetDb: any = db) {
+function initSchema(targetDb: any) {
   targetDb.exec(`
   CREATE TABLE IF NOT EXISTS projects (
     id TEXT PRIMARY KEY,
@@ -534,9 +528,36 @@ function seedInitialData(targetDb: any = db) {
   }
 }
 
-// Bootstrap schema and seed default state for runtime SQLite instance
-initSchema(db);
-seedInitialData(db);
+/**
+ * Lazy Singleton Database Initializer
+ * Prevents opening SQLite database and acquiring WAL locks during build-time route evaluation.
+ */
+export function getDb(): any {
+  if (!_dbInstance) {
+    _dbInstance = new Database(dbPath);
+    _dbInstance.pragma('journal_mode = WAL');
+    _dbInstance.pragma('synchronous = NORMAL');
+    _dbInstance.pragma('cache_size = -32000');
+    _dbInstance.pragma('foreign_keys = ON');
+    _dbInstance.pragma('busy_timeout = 5000');
 
-export { db, initSchema, seedInitialData };
+    initSchema(_dbInstance);
+    seedInitialData(_dbInstance);
+  }
+  return _dbInstance;
+}
+
+// Transparent Proxy wrapper so all existing `db.prepare(...)`, `db.transaction(...)`, etc. work seamlessly
+export const db: any = new Proxy(
+  {},
+  {
+    get(_target, prop) {
+      const instance = getDb();
+      const val = instance[prop];
+      return typeof val === 'function' ? val.bind(instance) : val;
+    },
+  }
+);
+
+export { initSchema, seedInitialData };
 export default db;
