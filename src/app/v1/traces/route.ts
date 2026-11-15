@@ -39,7 +39,10 @@ function isSpanError(status?: any, spanAttrs: Record<string, string> = {}): bool
   return httpStatus >= 500;
 }
 
-function processResourceSpans(resourceSpans: any[], fallbackProjectId: string): number {
+async function processResourceSpans(
+  resourceSpans: any[],
+  fallbackProjectId: string
+): Promise<number> {
   let count = 0;
   for (const rs of resourceSpans) {
     const resourceAttrs = parseOtlpAttributes(rs.resource?.attributes);
@@ -51,7 +54,7 @@ function processResourceSpans(resourceSpans: any[], fallbackProjectId: string): 
         const durationMs = calculateSpanDuration(span.startTimeUnixNano, span.endTimeUnixNano);
         const error = isSpanError(span.status, spanAttrs);
 
-        serverStore.ingestSpan(
+        await serverStore.ingestSpan(
           {
             projectId: spanAttrs['sentinel.project_id'] || fallbackProjectId,
             traceId: span.traceId || `tr_${crypto.randomBytes(6).toString('hex')}`,
@@ -90,12 +93,12 @@ export async function POST(request: NextRequest) {
     // Authenticate and resolve project
     let projectId = body?.projectId;
     if (authHeader) {
-      const resolved = serverStore.resolveProjectByKey(authHeader);
+      const resolved = await serverStore.resolveProjectByKey(authHeader);
       if (resolved) {
         projectId = resolved.id;
       }
     }
-    const finalProjectId = projectId || serverStore.getFirstProjectId();
+    const finalProjectId = projectId || (await serverStore.getFirstProjectId());
 
     // Rate Limiting
     const rateLimit = serverStore.checkRateLimit(authHeader || finalProjectId, 1000, 60000);
@@ -114,7 +117,7 @@ export async function POST(request: NextRequest) {
     }
 
     const resourceSpans = body.resourceSpans || [];
-    const totalIngested = processResourceSpans(resourceSpans, finalProjectId);
+    const totalIngested = await processResourceSpans(resourceSpans, finalProjectId);
 
     return NextResponse.json(
       {

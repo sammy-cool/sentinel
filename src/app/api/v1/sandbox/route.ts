@@ -12,8 +12,10 @@ export async function OPTIONS(req: NextRequest) {
 export async function GET(req: NextRequest) {
   const cors = getCorsHeaders(req);
   try {
-    const demoProject = serverStore.getProjects().find((p) => p.id === 'proj-demo-sandbox');
+    const projects = await serverStore.getProjects();
+    const demoProject = projects.find((p) => p.id === 'proj-demo-sandbox');
     const isSandboxMode = Boolean(demoProject);
+    const stats = await serverStore.getStats();
 
     return NextResponse.json(
       {
@@ -21,9 +23,9 @@ export async function GET(req: NextRequest) {
         isSandboxMode,
         demoEntities: {
           hasDemoProject: isSandboxMode,
-          totalProjects: serverStore.getProjects().length,
-          totalLogs: serverStore.getStats().totalLogs,
-          totalErrors: serverStore.getStats().totalErrors,
+          totalProjects: projects.length,
+          totalLogs: stats.totalLogs,
+          totalErrors: stats.totalErrors,
         },
       },
       { headers: cors }
@@ -60,39 +62,16 @@ export async function POST(req: NextRequest) {
 
     if (action === 'purge') {
       // Purge all demo-specific entities from SQLite
-      const deleteSpans = db.prepare(
-        "DELETE FROM telemetry_spans WHERE project_id = 'proj-demo-sandbox'"
-      );
-      const deleteLogs = db.prepare(
-        "DELETE FROM telemetry_logs WHERE project_id = 'proj-demo-sandbox'"
-      );
-      const deleteErrors = db.prepare(
-        "DELETE FROM telemetry_errors WHERE project_id = 'proj-demo-sandbox'"
-      );
-      const deleteVitals = db.prepare(
-        "DELETE FROM telemetry_vitals WHERE project_id = 'proj-demo-sandbox'"
-      );
-      const deleteProbes = db.prepare(
-        "DELETE FROM synthetic_probes WHERE project_id = 'proj-demo-sandbox'"
-      );
-      const deleteIncidents = db.prepare(
-        "DELETE FROM incidents WHERE project_id = 'proj-demo-sandbox'"
-      );
-      const deleteRules = db.prepare(
-        "DELETE FROM alert_rules WHERE project_id = 'proj-demo-sandbox'"
-      );
-      const deleteProject = db.prepare("DELETE FROM projects WHERE id = 'proj-demo-sandbox'");
-
-      db.transaction(() => {
-        deleteSpans.run();
-        deleteLogs.run();
-        deleteErrors.run();
-        deleteVitals.run();
-        deleteProbes.run();
-        deleteIncidents.run();
-        deleteRules.run();
-        deleteProject.run();
-      })();
+      await Promise.all([
+        db.prepare("DELETE FROM telemetry_spans WHERE project_id = 'proj-demo-sandbox'").run(),
+        db.prepare("DELETE FROM telemetry_logs WHERE project_id = 'proj-demo-sandbox'").run(),
+        db.prepare("DELETE FROM telemetry_errors WHERE project_id = 'proj-demo-sandbox'").run(),
+        db.prepare("DELETE FROM telemetry_vitals WHERE project_id = 'proj-demo-sandbox'").run(),
+        db.prepare("DELETE FROM synthetic_probes WHERE project_id = 'proj-demo-sandbox'").run(),
+        db.prepare("DELETE FROM incidents WHERE project_id = 'proj-demo-sandbox'").run(),
+        db.prepare("DELETE FROM alert_rules WHERE project_id = 'proj-demo-sandbox'").run(),
+        db.prepare("DELETE FROM projects WHERE id = 'proj-demo-sandbox'").run(),
+      ]);
 
       return NextResponse.json(
         {
@@ -105,21 +84,21 @@ export async function POST(req: NextRequest) {
     }
 
     // Default Action: 'seed' - Populate realistic evaluation sandbox
-    const existing = serverStore.getProjects().find((p) => p.id === 'proj-demo-sandbox');
+    const existing = (await serverStore.getProjects()).find((p) => p.id === 'proj-demo-sandbox');
     if (!existing) {
-      serverStore.addProject({
+      await serverStore.addProject({
+        id: 'proj-demo-sandbox',
         name: 'Demo E-Commerce Sandbox',
         platform: 'nextjs',
         environment: 'staging',
+        ingestionKey: 'snt_demo_sandbox_key_999',
       });
+    }
 
-      // Update project ID to predictable demo id
-      db.prepare(
-        "UPDATE projects SET id = 'proj-demo-sandbox', slug = 'demo-ecommerce-sandbox', domain = 'sandbox.internal', ingestion_key = 'snt_demo_sandbox_key_999' WHERE slug = 'demo-e-commerce-sandbox'"
-      ).run();
-
+    const demoLogs = await serverStore.getLogs(5, 'proj-demo-sandbox');
+    if (demoLogs.length === 0) {
       // Seed realistic demonstration traces
-      serverStore.recordSpan({
+      await serverStore.recordSpan({
         id: 'sp_demo_root',
         projectId: 'proj-demo-sandbox',
         traceId: 'tr_demo_payment_flow',
@@ -131,7 +110,7 @@ export async function POST(req: NextRequest) {
         tags: { 'http.method': 'POST', 'http.status_code': '200', 'demo.sandbox': 'true' },
       });
 
-      serverStore.recordSpan({
+      await serverStore.recordSpan({
         id: 'sp_demo_auth',
         projectId: 'proj-demo-sandbox',
         traceId: 'tr_demo_payment_flow',
@@ -144,7 +123,7 @@ export async function POST(req: NextRequest) {
         tags: { 'auth.strategy': 'jwt', 'user.tier': 'enterprise' },
       });
 
-      serverStore.recordSpan({
+      await serverStore.recordSpan({
         id: 'sp_demo_stripe',
         projectId: 'proj-demo-sandbox',
         traceId: 'tr_demo_payment_flow',
@@ -158,7 +137,7 @@ export async function POST(req: NextRequest) {
       });
 
       // Seed demonstration error
-      serverStore.addError({
+      await serverStore.addError({
         projectId: 'proj-demo-sandbox',
         type: 'PaymentGatewayTimeoutException',
         message: 'Upstream payment processor connection timed out after 5000ms',
@@ -172,7 +151,7 @@ export async function POST(req: NextRequest) {
       });
 
       // Seed demonstration structured logs
-      serverStore.addLog({
+      await serverStore.addLog({
         projectId: 'proj-demo-sandbox',
         level: 'INFO',
         service: 'payment-gateway',
@@ -181,7 +160,7 @@ export async function POST(req: NextRequest) {
         attributes: { demo: true, cartTotal: 149.99 },
       });
 
-      serverStore.addLog({
+      await serverStore.addLog({
         projectId: 'proj-demo-sandbox',
         level: 'WARN',
         service: 'cache-cluster',
@@ -190,7 +169,7 @@ export async function POST(req: NextRequest) {
       });
 
       // Seed local synthetic probe (strictly localhost / internal health)
-      serverStore.createSyntheticProbe({
+      await serverStore.createSyntheticProbe({
         projectId: 'proj-demo-sandbox',
         name: 'Internal API Health Target',
         url: 'http://127.0.0.1:3000/api/v1/health',
@@ -199,8 +178,8 @@ export async function POST(req: NextRequest) {
       });
 
       // Seed demonstration web vitals
-      serverStore.recordVital('proj-demo-sandbox', 'LCP', 1.42, 'frontend');
-      serverStore.recordVital('proj-demo-sandbox', 'INP', 48, 'frontend');
+      await serverStore.recordVital('proj-demo-sandbox', 'LCP', 1.42, 'frontend');
+      await serverStore.recordVital('proj-demo-sandbox', 'INP', 48, 'frontend');
     }
 
     return NextResponse.json(

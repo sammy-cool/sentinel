@@ -11,8 +11,8 @@ export async function OPTIONS(req: NextRequest) {
 export async function GET(req: NextRequest) {
   const corsHeaders = getCorsHeaders(req);
   try {
-    const backups = serverStore.listHotBackups();
-    const dbDiagnostics = serverStore.getDbDiagnostics();
+    const backups = await serverStore.listHotBackups();
+    const dbDiagnostics = await serverStore.getDbDiagnostics();
 
     return NextResponse.json(
       {
@@ -49,11 +49,11 @@ export async function POST(req: NextRequest) {
         destinationPath = String(parsed.data.destinationPath);
       }
       if (parsed.data.retentionCount && Number(parsed.data.retentionCount) > 0) {
-        serverStore.pruneOldBackups(Number(parsed.data.retentionCount));
+        await serverStore.pruneOldBackups(Number(parsed.data.retentionCount));
       }
     }
 
-    const backup = serverStore.createHotBackup(destinationPath, {
+    const backup = await serverStore.createHotBackup(destinationPath, {
       name: 'Sentinel Administrator',
       email: 'admin@sentinel.dev',
       role: 'Owner',
@@ -88,7 +88,7 @@ export async function DELETE(req: NextRequest) {
       );
     }
 
-    const deleted = serverStore.deleteHotBackup(id);
+    const deleted = await serverStore.deleteHotBackup(id);
     if (!deleted) {
       return NextResponse.json(
         { success: false, error: 'Backup not found or already deleted' },

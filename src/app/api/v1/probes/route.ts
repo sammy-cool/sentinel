@@ -13,7 +13,7 @@ export async function GET(req: NextRequest) {
   try {
     const { searchParams } = new URL(req.url);
     const projectId = searchParams.get('projectId') || undefined;
-    const probes = serverStore.getSyntheticProbes(projectId);
+    const probes = await serverStore.getSyntheticProbes(projectId);
     return NextResponse.json({ success: true, data: probes }, { headers: cors });
   } catch (err: any) {
     return NextResponse.json(
@@ -43,7 +43,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const probe = serverStore.createSyntheticProbe({
+    const probe = await serverStore.createSyntheticProbe({
       name,
       url,
       city: city || 'Edge Synthetic Node',
@@ -80,7 +80,7 @@ export async function DELETE(req: NextRequest) {
       );
     }
 
-    const deleted = serverStore.deleteSyntheticProbe(id);
+    const deleted = await serverStore.deleteSyntheticProbe(id);
     return NextResponse.json({ success: deleted, id }, { headers: cors });
   } catch (err: any) {
     return NextResponse.json(

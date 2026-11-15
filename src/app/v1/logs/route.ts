@@ -46,7 +46,10 @@ function resolveOtlpSeverity(
   return 'INFO';
 }
 
-function processResourceLogs(resourceLogs: any[], fallbackProjectId: string): number {
+async function processResourceLogs(
+  resourceLogs: any[],
+  fallbackProjectId: string
+): Promise<number> {
   let count = 0;
   for (const rl of resourceLogs) {
     const resourceAttrs = parseOtlpAttributes(rl.resource?.attributes);
@@ -58,7 +61,7 @@ function processResourceLogs(resourceLogs: any[], fallbackProjectId: string): nu
         const message = extractRecordMessage(record.body);
         const severity = resolveOtlpSeverity(record.severityText, record.severityNumber);
 
-        serverStore.ingestLog(
+        await serverStore.ingestLog(
           {
             projectId: recordAttrs['sentinel.project_id'] || fallbackProjectId,
             level: severity as any,
@@ -94,12 +97,12 @@ export async function POST(request: NextRequest) {
     // Authenticate and resolve project
     let projectId = body?.projectId;
     if (authHeader) {
-      const resolved = serverStore.resolveProjectByKey(authHeader);
+      const resolved = await serverStore.resolveProjectByKey(authHeader);
       if (resolved) {
         projectId = resolved.id;
       }
     }
-    const finalProjectId = projectId || serverStore.getFirstProjectId();
+    const finalProjectId = projectId || (await serverStore.getFirstProjectId());
 
     // Rate Limiting
     const rateLimit = serverStore.checkRateLimit(authHeader || finalProjectId, 1000, 60000);
@@ -118,7 +121,7 @@ export async function POST(request: NextRequest) {
     }
 
     const resourceLogs = body.resourceLogs || [];
-    const totalIngested = processResourceLogs(resourceLogs, finalProjectId);
+    const totalIngested = await processResourceLogs(resourceLogs, finalProjectId);
 
     return NextResponse.json(
       {

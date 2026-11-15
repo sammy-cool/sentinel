@@ -41,7 +41,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    if (!serverStore.validateKey(projectId, authHeader)) {
+    if (!(await serverStore.validateKey(projectId, authHeader))) {
       return NextResponse.json(
         { success: false, error: 'Unauthorized: Invalid ingestion key' },
         { status: 401, headers: corsHeaders }
@@ -68,7 +68,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    serverStore.recordServerNode({
+    await serverStore.recordServerNode({
       id: nodeId,
       projectId,
       name: name || nodeId,

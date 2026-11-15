@@ -10,7 +10,7 @@ export async function OPTIONS(request: NextRequest) {
 
 export async function GET(request: NextRequest) {
   const originHeaders = corsHeaders(request);
-  const results = alertEngine.evaluateAlertRules();
+  const results = await alertEngine.evaluateAlertRules();
   return NextResponse.json(
     {
       status: 'success',
@@ -24,7 +24,7 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   const originHeaders = corsHeaders(request);
   const probeCount = await alertEngine.executeSyntheticProbes();
-  const results = alertEngine.evaluateAlertRules();
+  const results = await alertEngine.evaluateAlertRules();
   return NextResponse.json(
     {
       status: 'success',

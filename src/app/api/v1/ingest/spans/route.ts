@@ -33,7 +33,7 @@ export async function POST(req: NextRequest) {
     }
 
     const projectId = items[0].projectId;
-    if (!serverStore.validateKey(projectId, authHeader)) {
+    if (!(await serverStore.validateKey(projectId, authHeader))) {
       return NextResponse.json(
         { success: false, error: 'Unauthorized: Invalid ingestion key' },
         { status: 401, headers: corsHeaders }
@@ -62,7 +62,7 @@ export async function POST(req: NextRequest) {
 
     const savedIds: string[] = [];
     for (const item of items) {
-      const id = serverStore.recordSpan({
+      const id = await serverStore.recordSpan({
         id: item.id,
         projectId: item.projectId,
         traceId: item.traceId,

@@ -11,7 +11,7 @@ export async function OPTIONS(req: NextRequest) {
 export async function GET(req: NextRequest) {
   const cors = getCorsHeaders(req);
   try {
-    const policies = serverStore.getRetentionPolicies();
+    const policies = await serverStore.getRetentionPolicies();
     return NextResponse.json(
       {
         success: true,
@@ -41,16 +41,16 @@ export async function POST(req: NextRequest) {
     const { retentionMetrics, retentionLogs, retentionTraces } = body;
 
     if (retentionLogs !== undefined) {
-      serverStore.updateRetentionPolicy('telemetry_logs', parseInt(retentionLogs, 10));
+      await serverStore.updateRetentionPolicy('telemetry_logs', parseInt(retentionLogs, 10));
     }
     if (retentionTraces !== undefined) {
-      serverStore.updateRetentionPolicy('telemetry_spans', parseInt(retentionTraces, 10));
+      await serverStore.updateRetentionPolicy('telemetry_spans', parseInt(retentionTraces, 10));
     }
     if (retentionMetrics !== undefined) {
-      serverStore.updateRetentionPolicy('telemetry_vitals', parseInt(retentionMetrics, 10));
+      await serverStore.updateRetentionPolicy('telemetry_vitals', parseInt(retentionMetrics, 10));
     }
 
-    const updated = serverStore.getRetentionPolicies();
+    const updated = await serverStore.getRetentionPolicies();
 
     return NextResponse.json(
       {

@@ -13,7 +13,7 @@ export async function GET(req: NextRequest) {
   try {
     const { searchParams } = new URL(req.url);
     const projectId = searchParams.get('projectId') || undefined;
-    const errors = serverStore.getErrors(projectId);
+    const errors = await serverStore.getErrors(projectId);
 
     return NextResponse.json(
       {
@@ -51,7 +51,7 @@ export async function PATCH(req: NextRequest) {
       );
     }
 
-    const updated = serverStore.updateErrorStatus(id, status);
+    const updated = await serverStore.updateErrorStatus(id, status);
     if (!updated) {
       return NextResponse.json(
         { success: false, error: 'Error event not found or update failed' },

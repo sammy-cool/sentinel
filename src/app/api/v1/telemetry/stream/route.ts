@@ -17,19 +17,35 @@ export async function GET(req: NextRequest) {
     const projectId = searchParams.get('projectId') || undefined;
     const service = searchParams.get('service') || undefined;
 
-    const logs = serverStore.getLogs(limit, projectId, service);
-    const errors = serverStore.getErrors(projectId);
-    const stats = serverStore.getStats();
-    const servers = serverStore.getServerNodes();
-    const vitals = serverStore.getWebVitals(projectId);
-    const traces = serverStore.getTraces(10, projectId);
-    const projects = serverStore.getProjects();
-    const incidents = serverStore.getIncidents(projectId);
-    const alertRules = serverStore.getAlertRules(projectId);
-    const team = serverStore.getTeamMembers();
-    const probes = serverStore.getSyntheticProbes(projectId);
-    const auditLogs = serverStore.getAuditLogs(30);
-    const metrics = serverStore.getHourlyMetrics(projectId);
+    const [
+      logs,
+      errors,
+      stats,
+      servers,
+      vitals,
+      traces,
+      projects,
+      incidents,
+      alertRules,
+      team,
+      probes,
+      auditLogs,
+      metrics,
+    ] = await Promise.all([
+      serverStore.getLogs(limit, projectId, service),
+      serverStore.getErrors(projectId),
+      serverStore.getStats(),
+      serverStore.getServerNodes(),
+      serverStore.getWebVitals(projectId),
+      serverStore.getTraces(10, projectId),
+      serverStore.getProjects(),
+      serverStore.getIncidents(projectId),
+      serverStore.getAlertRules(projectId),
+      serverStore.getTeamMembers(),
+      serverStore.getSyntheticProbes(projectId),
+      serverStore.getAuditLogs(30),
+      serverStore.getHourlyMetrics(projectId),
+    ]);
 
     return NextResponse.json(
       {

@@ -16,3 +16,7 @@ services:
         value: 20.18.0
       - key: NODE_OPTIONS
         value: --max-old-space-size=300
+      - key: TURSO_DATABASE_URL
+        sync: false
+      - key: TURSO_AUTH_TOKEN
+        sync: false

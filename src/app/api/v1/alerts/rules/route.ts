@@ -8,7 +8,7 @@ export async function GET(req: NextRequest) {
   const corsHeaders = getCorsHeaders(req);
   const { searchParams } = new URL(req.url);
   const projectId = searchParams.get('projectId') || undefined;
-  const rules = serverStore.getAlertRules(projectId);
+  const rules = await serverStore.getAlertRules(projectId);
   return NextResponse.json({ success: true, data: rules }, { headers: corsHeaders });
 }
 
@@ -44,7 +44,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const rule = serverStore.createAlertRule({
+    const rule = await serverStore.createAlertRule({
       projectId,
       name,
       metricTarget,
@@ -81,7 +81,7 @@ export async function PATCH(req: NextRequest) {
         { status: 400, headers: corsHeaders }
       );
     }
-    const enabled = serverStore.toggleAlertRule(id);
+    const enabled = await serverStore.toggleAlertRule(id);
     return NextResponse.json({ success: true, data: { id, enabled } }, { headers: corsHeaders });
   } catch (err: any) {
     return NextResponse.json(
@@ -110,7 +110,7 @@ export async function DELETE(req: NextRequest) {
       );
     }
 
-    const deleted = serverStore.deleteAlertRule(id);
+    const deleted = await serverStore.deleteAlertRule(id);
     return NextResponse.json({ success: deleted, id }, { headers: corsHeaders });
   } catch (err: any) {
     return NextResponse.json(

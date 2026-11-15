@@ -6,7 +6,7 @@ export const dynamic = 'force-dynamic';
 
 export async function GET(req: NextRequest) {
   const corsHeaders = getCorsHeaders(req);
-  const projects = serverStore.getProjects();
+  const projects = await serverStore.getProjects();
   return NextResponse.json({ success: true, data: projects }, { headers: corsHeaders });
 }
 
@@ -39,7 +39,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const project = serverStore.addProject({
+    const project = await serverStore.addProject({
       id,
       name: name.trim(),
       platform,
@@ -78,7 +78,7 @@ export async function PATCH(req: NextRequest) {
 
     // Background or on-demand automated rotation evaluation
     if (action === 'check-rotations') {
-      const rotated = serverStore.checkAndRotateDueKeys();
+      const rotated = await serverStore.checkAndRotateDueKeys();
       return NextResponse.json(
         { success: true, count: rotated.length, data: rotated },
         { headers: corsHeaders }
@@ -94,7 +94,7 @@ export async function PATCH(req: NextRequest) {
 
     // Explicit Key Rotation Action
     if (action === 'rotate-key') {
-      const result = serverStore.rotateProjectKey(id, { retainSecondary });
+      const result = await serverStore.rotateProjectKey(id, { retainSecondary });
       if (!result) {
         return NextResponse.json(
           { success: false, error: 'Project not found' },
@@ -119,7 +119,7 @@ export async function PATCH(req: NextRequest) {
           { status: 400, headers: corsHeaders }
         );
       }
-      const updated = serverStore.updateProjectRotationPolicy(id, {
+      const updated = await serverStore.updateProjectRotationPolicy(id, {
         rotationSchedule,
         autoRotate: autoRotate ?? true,
       });
@@ -140,7 +140,7 @@ export async function PATCH(req: NextRequest) {
     }
 
     // Default: Toggle Pause / Resume
-    const result = serverStore.toggleProjectPause(id);
+    const result = await serverStore.toggleProjectPause(id);
     if (!result) {
       return NextResponse.json(
         { success: false, error: 'Project not found' },
@@ -167,7 +167,7 @@ export async function DELETE(req: NextRequest) {
         { status: 400, headers: corsHeaders }
       );
     }
-    const deleted = serverStore.deleteProject(id);
+    const deleted = await serverStore.deleteProject(id);
     return NextResponse.json({ success: deleted }, { headers: corsHeaders });
   } catch (err: any) {
     return NextResponse.json(

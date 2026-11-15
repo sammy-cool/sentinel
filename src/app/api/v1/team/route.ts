@@ -7,7 +7,7 @@ export const dynamic = 'force-dynamic';
 
 export async function GET(req: NextRequest) {
   const corsHeaders = getCorsHeaders(req);
-  const team = serverStore.getTeamMembers();
+  const team = await serverStore.getTeamMembers();
   return NextResponse.json({ success: true, data: team }, { headers: corsHeaders });
 }
 
@@ -32,7 +32,7 @@ export async function POST(req: NextRequest) {
         { status: 400, headers: corsHeaders }
       );
     }
-    const member = serverStore.addTeamMember({ name, email, role });
+    const member = await serverStore.addTeamMember({ name, email, role });
     return NextResponse.json({ success: true, data: member }, { headers: corsHeaders });
   } catch (err: any) {
     return NextResponse.json(

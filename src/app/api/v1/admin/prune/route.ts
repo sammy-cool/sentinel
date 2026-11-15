@@ -19,7 +19,7 @@ export async function POST(req: NextRequest) {
       retentionDays = Number(parsed.data.retentionDays);
     }
 
-    const result = serverStore.pruneOldData(retentionDays);
+    const result = await serverStore.pruneOldData(retentionDays);
     return NextResponse.json(
       {
         success: true,

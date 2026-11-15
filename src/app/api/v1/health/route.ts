@@ -27,7 +27,7 @@ export async function GET(req: NextRequest) {
     let database = _cachedDbDiag;
     if (!database || now - _lastDbDiagTime > 15000) {
       try {
-        database = serverStore.getDbDiagnostics();
+        database = await serverStore.getDbDiagnostics();
         _cachedDbDiag = database;
         _lastDbDiagTime = now;
       } catch {

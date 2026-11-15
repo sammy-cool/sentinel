@@ -8,56 +8,56 @@ export async function OPTIONS(request: NextRequest) {
   return handleCorsPreflight(request);
 }
 
-function resolveAuthentication(authHeader: string | null, bodyProjectId?: string) {
+async function resolveAuthentication(authHeader: string | null, bodyProjectId?: string) {
   if (bodyProjectId) {
-    if (!serverStore.validateKey(bodyProjectId, authHeader)) {
+    if (!(await serverStore.validateKey(bodyProjectId, authHeader))) {
       return { authorized: false, error: 'Unauthorized: Invalid or missing project ingestion key' };
     }
     return { authorized: true, projectId: bodyProjectId };
   }
 
-  const resolved = serverStore.resolveProjectByKey(authHeader);
+  const resolved = await serverStore.resolveProjectByKey(authHeader);
   if (!resolved) {
     return { authorized: false, error: 'Unauthorized: Missing or invalid ingestion authorization' };
   }
   return { authorized: true, projectId: resolved.id };
 }
 
-function processArrayBatch(items: any[], projectId: string): number {
+async function processArrayBatch(items: any[], projectId: string): Promise<number> {
   let count = 0;
   for (const item of items) {
     if (item.type === 'error' || item.stack) {
-      serverStore.ingestError(item, projectId);
+      await serverStore.ingestError(item, projectId);
     } else if (item.metric || item.name === 'CLS' || item.name === 'LCP' || item.name === 'FID') {
-      serverStore.ingestVital(item, projectId);
+      await serverStore.ingestVital(item, projectId);
     } else if (item.traceId && (item.spanId || item.durationMs)) {
-      serverStore.ingestSpan(item, projectId);
+      await serverStore.ingestSpan(item, projectId);
     } else {
-      serverStore.ingestLog(item, projectId);
+      await serverStore.ingestLog(item, projectId);
     }
     count++;
   }
   return count;
 }
 
-function processObjectBatch(body: any, projectId: string): number {
+async function processObjectBatch(body: any, projectId: string): Promise<number> {
   let count = 0;
   if (Array.isArray(body.logs)) {
     for (const log of body.logs) {
-      serverStore.ingestLog(log, projectId);
+      await serverStore.ingestLog(log, projectId);
       count++;
     }
   }
   if (Array.isArray(body.errors)) {
     for (const err of body.errors) {
-      serverStore.ingestError(err, projectId);
+      await serverStore.ingestError(err, projectId);
       count++;
     }
   }
   if (Array.isArray(body.vitals)) {
     for (const v of body.vitals) {
-      serverStore.ingestVital(v, projectId);
-      serverStore.addLog({
+      await serverStore.ingestVital(v, projectId);
+      await serverStore.addLog({
         projectId: v.projectId || projectId,
         level: 'INFO',
         service: v.service || 'browser-client',
@@ -69,7 +69,7 @@ function processObjectBatch(body: any, projectId: string): number {
   }
   if (Array.isArray(body.spans)) {
     for (const sp of body.spans) {
-      serverStore.ingestSpan(sp, projectId);
+      await serverStore.ingestSpan(sp, projectId);
       count++;
     }
   }
@@ -90,7 +90,7 @@ export async function POST(request: NextRequest) {
     }
     const body = parsed.data || {};
 
-    const auth = resolveAuthentication(authHeader, body.projectId);
+    const auth = await resolveAuthentication(authHeader, body.projectId);
     if (!auth.authorized || !auth.projectId) {
       return NextResponse.json(
         { success: false, error: auth.error },
@@ -126,8 +126,8 @@ export async function POST(request: NextRequest) {
     }
 
     const ingestedCount = Array.isArray(body)
-      ? processArrayBatch(body, projectId)
-      : processObjectBatch(body, projectId);
+      ? await processArrayBatch(body, projectId)
+      : await processObjectBatch(body, projectId);
 
     return NextResponse.json(
       {

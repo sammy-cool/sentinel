@@ -28,7 +28,7 @@ export async function POST(req: NextRequest) {
     }
 
     // Authenticate Key
-    if (!serverStore.validateKey(projectId, authHeader)) {
+    if (!(await serverStore.validateKey(projectId, authHeader))) {
       return NextResponse.json(
         { success: false, error: 'Unauthorized: Invalid or missing project ingestion key' },
         { status: 401, headers: corsHeaders }
@@ -55,7 +55,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const logEntry = serverStore.addLog({
+    const logEntry = await serverStore.addLog({
       projectId,
       level: (level.toUpperCase() as any) || 'INFO',
       service: service || 'external-app',

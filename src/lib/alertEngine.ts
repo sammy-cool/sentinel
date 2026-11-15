@@ -31,7 +31,9 @@ export class AlertEngine {
    * Run synthetic probe checks across registered probe targets
    */
   public async executeSyntheticProbes(): Promise<number> {
-    const probes = serverStore.getSyntheticProbes().filter((p) => (p as any).enabled !== false);
+    const probes = (await serverStore.getSyntheticProbes()).filter(
+      (p) => (p as any).enabled !== false
+    );
     if (probes.length === 0) return 0;
 
     await Promise.allSettled(
@@ -44,10 +46,10 @@ export class AlertEngine {
           const res = await fetch(targetUrl, { signal: controller.signal });
           const latency = Date.now() - start;
           const status = res.ok ? 'operational' : 'degraded';
-          serverStore.updateProbeResult(probe.id, res.status, latency, status);
+          await serverStore.updateProbeResult(probe.id, res.status, latency, status);
         } catch {
           const latency = Date.now() - start;
-          serverStore.updateProbeResult(probe.id, 504, latency, 'down');
+          await serverStore.updateProbeResult(probe.id, 504, latency, 'down');
         } finally {
           clearTimeout(timeout);
         }
@@ -60,14 +62,14 @@ export class AlertEngine {
   /**
    * Evaluate all active alert rules against live SQLite telemetry metrics
    */
-  public evaluateAlertRules(): AlertEvaluationResult[] {
-    const rules = serverStore.getAlertRules();
+  public async evaluateAlertRules(): Promise<AlertEvaluationResult[]> {
+    const rules = await serverStore.getAlertRules();
     const results: AlertEvaluationResult[] = [];
 
     // Query recent window stats from SQLite
     const recentErrorsCount =
       (
-        db
+        (await db
           .prepare(
             `
         SELECT COUNT(*) as count 
@@ -76,12 +78,12 @@ export class AlertEngine {
           AND last_seen > datetime('now', '-15 minutes')
       `
           )
-          .get() as { count: number }
+          .get()) as { count: number }
       )?.count || 0;
 
     const avgSpanLatency =
       (
-        db
+        (await db
           .prepare(
             `
         SELECT AVG(duration_ms) as avg_lat 
@@ -89,7 +91,7 @@ export class AlertEngine {
         WHERE created_at > datetime('now', '-15 minutes')
       `
           )
-          .get() as { avg_lat: number | null }
+          .get()) as { avg_lat: number | null }
       )?.avg_lat || 45;
 
     for (const rule of rules) {
@@ -126,7 +128,7 @@ export class AlertEngine {
       };
 
       if (triggered) {
-        this.handleAlertTrigger(rule, actualValue);
+        await this.handleAlertTrigger(rule, actualValue);
       }
 
       results.push(res);
@@ -164,45 +166,48 @@ export class AlertEngine {
   /**
    * Auto-create or escalate incident and log alert trigger in SQLite with flap suppression
    */
-  private handleAlertTrigger(rule: any, actualValue: number) {
+  private async handleAlertTrigger(rule: any, actualValue: number) {
     const ruleKey = rule.id || rule.name;
     const cooldown = this.checkAlertCooldown(ruleKey, ALERT_DEFAULTS.cooldownMs);
     if (cooldown.suppressed) {
       return; // Suppress alert flap storm: rule recently fired within cooldown window
     }
 
-    const existing = db
+    const existing = (await db
       .prepare(
         `
       SELECT id FROM incidents 
       WHERE title LIKE ? AND status IN ('active', 'investigating', 'acknowledged')
     `
       )
-      .get(`%${rule.name}%`) as { id: string } | undefined;
+      .get(`%${rule.name}%`)) as { id: string } | undefined;
 
     if (!existing) {
       const incidentId = `inc-${Date.now()}`;
-      const targetProjectId = rule.projectId || rule.project_id || serverStore.getFirstProjectId();
+      const targetProjectId =
+        rule.projectId || rule.project_id || (await serverStore.getFirstProjectId());
 
-      db.prepare(
-        `
+      await db
+        .prepare(
+          `
         INSERT INTO incidents (id, project_id, title, severity, status, root_cause, affected_service, impact_summary, started_at, responders_json)
         VALUES (?, ?, ?, ?, 'investigating', ?, ?, ?, ?, ?)
       `
-      ).run(
-        incidentId,
-        targetProjectId,
-        `Automated: ${rule.name}`,
-        rule.severity || 'p2',
-        `Headless alert evaluation detected sustained anomalous signal (${rule.signal}) matching rule conditions.`,
-        'system-fleet',
-        `Automated headless trigger fired. Threshold ${rule.threshold} exceeded with value ${actualValue}.`,
-        new Date().toISOString(),
-        JSON.stringify(['Automated SRE Daemon'])
-      );
+        )
+        .run(
+          incidentId,
+          targetProjectId,
+          `Automated: ${rule.name}`,
+          rule.severity || 'p2',
+          `Headless alert evaluation detected sustained anomalous signal (${rule.signal}) matching rule conditions.`,
+          'system-fleet',
+          `Automated headless trigger fired. Threshold ${rule.threshold} exceeded with value ${actualValue}.`,
+          new Date().toISOString(),
+          JSON.stringify(['Automated SRE Daemon'])
+        );
 
       // Ingest a warning/critical log entry
-      serverStore.ingestLog({
+      await serverStore.ingestLog({
         projectId: targetProjectId,
         level: 'CRITICAL',
         service: 'sentinel-alert-daemon',
@@ -245,31 +250,37 @@ export class AlertEngine {
 
     if (runImmediately) {
       this.executeSyntheticProbes().catch(() => {});
-      this.evaluateAlertRules();
-      serverStore.pruneOldData(30);
+      this.evaluateAlertRules().catch(() => {});
+      serverStore.pruneOldData(30).catch(() => {});
     }
 
     // Periodic probe & alert loop every 30 seconds
     this.timer = setInterval(async () => {
       try {
         await this.executeSyntheticProbes();
-        this.evaluateAlertRules();
+        await this.evaluateAlertRules();
       } catch (err) {
         console.error('[AlertEngine] Daemon cycle error:', err);
       }
     }, 30000);
+    if (typeof this.timer?.unref === 'function') {
+      this.timer.unref();
+    }
 
     // Periodic 24-hour retention pruning
     this.pruneTimer = setInterval(
-      () => {
+      async () => {
         try {
-          serverStore.pruneOldData(30);
+          await serverStore.pruneOldData(30);
         } catch (err) {
           console.error('[AlertEngine] Pruning cycle error:', err);
         }
       },
       24 * 60 * 60 * 1000
     );
+    if (typeof this.pruneTimer?.unref === 'function') {
+      this.pruneTimer.unref();
+    }
   }
 
   public stopDaemon() {

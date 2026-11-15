@@ -8,7 +8,7 @@ export async function GET(req: NextRequest) {
   const corsHeaders = getCorsHeaders(req);
   const { searchParams } = new URL(req.url);
   const projectId = searchParams.get('projectId') || undefined;
-  const incidents = serverStore.getIncidents(projectId);
+  const incidents = await serverStore.getIncidents(projectId);
   return NextResponse.json({ success: true, data: incidents }, { headers: corsHeaders });
 }
 
@@ -32,7 +32,7 @@ export async function PATCH(req: NextRequest) {
         { status: 400, headers: corsHeaders }
       );
     }
-    const updated = serverStore.updateIncidentStatus(id, status);
+    const updated = await serverStore.updateIncidentStatus(id, status);
     return NextResponse.json({ success: updated }, { headers: corsHeaders });
   } catch (err: any) {
     return NextResponse.json(

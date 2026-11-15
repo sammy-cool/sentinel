@@ -13,7 +13,7 @@ export async function GET(req: NextRequest) {
   try {
     const { searchParams } = new URL(req.url);
     const limit = Math.min(200, Math.max(10, parseInt(searchParams.get('limit') || '50', 10)));
-    const logs = serverStore.getAuditLogs(limit);
+    const logs = await serverStore.getAuditLogs(limit);
 
     return NextResponse.json(
       {
@@ -54,7 +54,7 @@ export async function POST(req: NextRequest) {
 
     const clientIp = req.headers.get('x-forwarded-for') || '127.0.0.1';
 
-    const entry = serverStore.recordAuditLog({
+    const entry = await serverStore.recordAuditLog({
       projectId,
       actorName,
       actorEmail: actorEmail || 'system@sentinel.dev',

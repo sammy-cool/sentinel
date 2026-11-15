@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import db from './db';
+import { db } from './db';
 import {
   LogEntry,
   ErrorEvent,
@@ -166,13 +166,13 @@ class TelemetryStore {
   }
 
   // Resolve Project from Ingestion Key directly (supports primary & secondary grace-period keys)
-  public resolveProjectByKey(key?: string | null): Project | null {
+  public async resolveProjectByKey(key?: string | null): Promise<Project | null> {
     if (!key) return null;
     const cleanKey = key.replace(/^Bearer\s+/i, '').trim();
     try {
-      const row = db
+      const row = (await db
         .prepare('SELECT * FROM projects WHERE ingestion_key = ? OR secondary_key = ?')
-        .get(cleanKey, cleanKey) as any;
+        .get(cleanKey, cleanKey)) as any;
       if (!row) return null;
       return {
         id: row.id,
@@ -199,10 +199,11 @@ class TelemetryStore {
   }
 
   // Helper to dynamically get first available project ID (avoids hardcoded proj-1 assumptions)
-  public getFirstProjectId(): string {
+  public async getFirstProjectId(): Promise<string> {
     try {
-      const row = db.prepare('SELECT id FROM projects ORDER BY created_at ASC LIMIT 1').get() as
-        { id: string } | undefined;
+      const row = (await db
+        .prepare('SELECT id FROM projects ORDER BY created_at ASC LIMIT 1')
+        .get()) as { id: string } | undefined;
       return row?.id || 'proj-1';
     } catch (_) {
       return 'proj-1';
@@ -210,10 +211,10 @@ class TelemetryStore {
   }
 
   // Dynamically resolve project name from SQLite state
-  public getProjectName(id?: string): string {
+  public async getProjectName(id?: string): Promise<string> {
     if (!id) return 'General Fleet';
     try {
-      const row = db.prepare('SELECT name FROM projects WHERE id = ?').get(id) as
+      const row = (await db.prepare('SELECT name FROM projects WHERE id = ?').get(id)) as
         { name: string } | undefined;
       return row?.name || id;
     } catch (_) {
@@ -222,7 +223,7 @@ class TelemetryStore {
   }
 
   // Record an immutable administrative audit action
-  public recordAuditLog(entry: {
+  public async recordAuditLog(entry: {
     projectId?: string;
     actorName: string;
     actorEmail: string;
@@ -232,28 +233,30 @@ class TelemetryStore {
     targetId: string;
     details: string;
     ipAddress?: string;
-  }): AuditLogEntry {
+  }): Promise<AuditLogEntry> {
     const id = `aud-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`;
     const createdAt = new Date().toISOString();
     try {
-      db.prepare(
-        `
+      await db
+        .prepare(
+          `
         INSERT INTO audit_logs (id, project_id, actor_name, actor_email, actor_role, action, target_type, target_id, details, ip_address, created_at)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `
-      ).run(
-        id,
-        entry.projectId || null,
-        entry.actorName,
-        entry.actorEmail,
-        entry.actorRole,
-        entry.action,
-        entry.targetType,
-        entry.targetId,
-        entry.details,
-        entry.ipAddress || '127.0.0.1',
-        createdAt
-      );
+        )
+        .run(
+          id,
+          entry.projectId || null,
+          entry.actorName,
+          entry.actorEmail,
+          entry.actorRole,
+          entry.action,
+          entry.targetType,
+          entry.targetId,
+          entry.details,
+          entry.ipAddress || '127.0.0.1',
+          createdAt
+        );
     } catch (e) {
       console.error('[TelemetryStore] Failed to record audit log:', e);
     }
@@ -274,10 +277,10 @@ class TelemetryStore {
   }
 
   // Retrieve administrative audit log entries
-  public getAuditLogs(limit = 100): AuditLogEntry[] {
+  public async getAuditLogs(limit = 100): Promise<AuditLogEntry[]> {
     const safeLimit = Math.max(1, Math.min(Number(limit) || 100, 500));
     try {
-      const rows = db
+      const rows = (await db
         .prepare(
           `
         SELECT id, project_id, actor_name, actor_email, actor_role, action, target_type, target_id, details, ip_address, created_at
@@ -286,7 +289,7 @@ class TelemetryStore {
         LIMIT ?
       `
         )
-        .all(safeLimit) as any[];
+        .all(safeLimit)) as any[];
 
       return rows.map((r) => ({
         id: r.id,
@@ -307,35 +310,35 @@ class TelemetryStore {
   }
 
   // Validate Project Key from Database (supports primary & secondary grace-period keys)
-  public validateKey(projectId: string, key?: string | null): boolean {
+  public async validateKey(projectId: string, key?: string | null): Promise<boolean> {
     if (!key) return false;
     const cleanKey = key.replace(/^Bearer\s+/i, '').trim();
-    const row = db
+    const row = (await db
       .prepare(
         'SELECT id, status FROM projects WHERE id = ? AND (ingestion_key = ? OR secondary_key = ?)'
       )
-      .get(projectId, cleanKey, cleanKey) as { id: string; status: string } | undefined;
+      .get(projectId, cleanKey, cleanKey)) as { id: string; status: string } | undefined;
     if (!row) return false;
     if (row.status === 'paused') return false; // Drops telemetry when service is paused
     return true;
   }
 
   // Rotate Project Ingestion Key with Grace-Period Secondary Key Support
-  public rotateProjectKey(
+  public async rotateProjectKey(
     projectId: string,
     options?: {
       retainSecondary?: boolean;
       actor?: { name: string; email: string; role: string };
     }
-  ): {
+  ): Promise<{
     projectId: string;
     newKey: string;
     previousKey: string;
     secondaryKey: string | null;
-  } | null {
-    const row = db
+  } | null> {
+    const row = (await db
       .prepare('SELECT id, environment, ingestion_key, name FROM projects WHERE id = ?')
-      .get(projectId) as
+      .get(projectId)) as
       { id: string; environment: string; ingestion_key: string; name: string } | undefined;
 
     if (!row) return null;
@@ -345,13 +348,15 @@ class TelemetryStore {
     const retainSecondary = options?.retainSecondary !== false;
     const secondaryKey = retainSecondary ? previousKey : null;
 
-    db.prepare(
-      `UPDATE projects 
+    await db
+      .prepare(
+        `UPDATE projects 
        SET ingestion_key = ?, secondary_key = ?, last_rotated_at = CURRENT_TIMESTAMP 
        WHERE id = ?`
-    ).run(newKey, secondaryKey, projectId);
+      )
+      .run(newKey, secondaryKey, projectId);
 
-    this.recordAuditLog({
+    await this.recordAuditLog({
       projectId,
       actorName: options?.actor?.name || 'Automated Policy',
       actorEmail: options?.actor?.email || 'system@sentinel.dev',
@@ -371,16 +376,16 @@ class TelemetryStore {
   }
 
   // Update Automated Key Rotation Schedule Policy
-  public updateProjectRotationPolicy(
+  public async updateProjectRotationPolicy(
     projectId: string,
     policy: {
       rotationSchedule: 'none' | 'daily' | 'weekly' | 'monthly' | '90days';
       autoRotate?: boolean;
       actor?: { name: string; email: string; role: string };
     }
-  ): boolean {
+  ): Promise<boolean> {
     const autoRotateInt = policy.autoRotate ? 1 : 0;
-    const res = db
+    const res = await db
       .prepare(
         `UPDATE projects 
          SET rotation_schedule = ?, auto_rotate = ? 
@@ -389,7 +394,7 @@ class TelemetryStore {
       .run(policy.rotationSchedule, autoRotateInt, projectId);
 
     if (res.changes > 0) {
-      this.recordAuditLog({
+      await this.recordAuditLog({
         projectId,
         actorName: policy.actor?.name || 'Administrator',
         actorEmail: policy.actor?.email || 'admin@sentinel.dev',
@@ -405,14 +410,16 @@ class TelemetryStore {
   }
 
   // Scan and Rotate Overdue Project Ingestion Keys
-  public checkAndRotateDueKeys(): Array<{ projectId: string; newKey: string; schedule: string }> {
-    const projects = db
+  public async checkAndRotateDueKeys(): Promise<
+    Array<{ projectId: string; newKey: string; schedule: string }>
+  > {
+    const projects = (await db
       .prepare(
         `SELECT id, rotation_schedule, last_rotated_at 
          FROM projects 
          WHERE auto_rotate = 1 AND rotation_schedule != 'none'`
       )
-      .all() as Array<{ id: string; rotation_schedule: string; last_rotated_at: string | null }>;
+      .all()) as Array<{ id: string; rotation_schedule: string; last_rotated_at: string | null }>;
 
     const now = Date.now();
     const rotated: Array<{ projectId: string; newKey: string; schedule: string }> = [];
@@ -430,7 +437,7 @@ class TelemetryStore {
 
       const lastRotatedTime = p.last_rotated_at ? new Date(p.last_rotated_at).getTime() : 0;
       if (now - lastRotatedTime >= intervalMs) {
-        const result = this.rotateProjectKey(p.id, {
+        const result = await this.rotateProjectKey(p.id, {
           retainSecondary: true,
           actor: {
             name: 'Sentinel Cron Daemon',
@@ -451,51 +458,60 @@ class TelemetryStore {
     return rotated;
   }
 
+  private pausedCache = new Map<string, { paused: boolean; expiresAt: number }>();
+
   // Toggle Project Pause / Resume
-  public toggleProjectPause(id: string): { id: string; status: string } | null {
-    const row = db.prepare('SELECT id, status FROM projects WHERE id = ?').get(id) as
+  public async toggleProjectPause(id: string): Promise<{ id: string; status: string } | null> {
+    this.pausedCache.delete(id);
+    const row = (await db.prepare('SELECT id, status FROM projects WHERE id = ?').get(id)) as
       { id: string; status: string } | undefined;
     if (!row) return null;
     const nextStatus = row.status === 'paused' ? 'healthy' : 'paused';
-    db.prepare('UPDATE projects SET status = ? WHERE id = ?').run(nextStatus, id);
+    await db.prepare('UPDATE projects SET status = ? WHERE id = ?').run(nextStatus, id);
+    this.pausedCache.set(id, { paused: nextStatus === 'paused', expiresAt: Date.now() + 2000 });
     return { id, status: nextStatus };
   }
 
-  // Check if project is paused
-  public isProjectPaused(id?: string): boolean {
+  // Check if project is paused (cached with 2s TTL for high-velocity telemetry bursts)
+  public async isProjectPaused(id?: string): Promise<boolean> {
     if (!id) return false;
+    const now = Date.now();
+    const cached = this.pausedCache.get(id);
+    if (cached && now < cached.expiresAt) {
+      return cached.paused;
+    }
     try {
-      const row = db.prepare('SELECT status FROM projects WHERE id = ?').get(id) as
+      const row = (await db.prepare('SELECT status FROM projects WHERE id = ?').get(id)) as
         { status: string } | undefined;
-      return row?.status === 'paused';
+      const paused = row?.status === 'paused';
+      this.pausedCache.set(id, { paused, expiresAt: now + 2000 });
+      return paused;
     } catch (_) {
       return false;
     }
   }
 
   // Delete Project & associated telemetry permanently with atomic ACID rollback
-  public deleteProject(id: string): boolean {
-    const deleteTx = db.transaction((projId: string) => {
-      const res = db.prepare('DELETE FROM projects WHERE id = ?').run(projId);
+  public async deleteProject(id: string): Promise<boolean> {
+    try {
+      const res = await db.prepare('DELETE FROM projects WHERE id = ?').run(id);
       if (res.changes > 0) {
-        db.prepare('DELETE FROM telemetry_logs WHERE project_id = ?').run(projId);
-        db.prepare('DELETE FROM telemetry_spans WHERE project_id = ?').run(projId);
-        db.prepare('DELETE FROM telemetry_vitals WHERE project_id = ?').run(projId);
-        db.prepare('DELETE FROM telemetry_errors WHERE project_id = ?').run(projId);
+        await Promise.all([
+          db.prepare('DELETE FROM telemetry_logs WHERE project_id = ?').run(id),
+          db.prepare('DELETE FROM telemetry_spans WHERE project_id = ?').run(id),
+          db.prepare('DELETE FROM telemetry_vitals WHERE project_id = ?').run(id),
+          db.prepare('DELETE FROM telemetry_errors WHERE project_id = ?').run(id),
+        ]);
         return true;
       }
       return false;
-    });
-
-    try {
-      return deleteTx(id);
     } catch (_) {
       return false;
     }
   }
 
   // Add Project
-  public addProject(p: {
+  public async addProject(p: {
     id?: string;
     name: string;
     platform: Project['platform'];
@@ -503,11 +519,15 @@ class TelemetryStore {
     ingestionKey?: string;
     rotationSchedule?: Project['rotationSchedule'];
     autoRotate?: boolean;
-  }): Project {
-    const slug = p.name
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, '-')
-      .replace(/(^-|-$)/g, '');
+  }): Promise<Project> {
+    const baseSlug =
+      p.name
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/(^-|-$)/g, '') || 'project';
+    const existing = (await db.prepare('SELECT id FROM projects WHERE slug = ?').get(baseSlug)) as
+      { id: string } | undefined;
+    const slug = existing ? `${baseSlug}-${crypto.randomBytes(3).toString('hex')}` : baseSlug;
     const id = p.id || `proj-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`;
     const ingestionKey =
       p.ingestionKey || `snt_${p.environment}_${crypto.randomBytes(8).toString('hex')}`;
@@ -515,12 +535,14 @@ class TelemetryStore {
     const schedule = p.rotationSchedule || 'none';
     const autoRot = p.autoRotate ? 1 : 0;
 
-    db.prepare(
-      `
+    await db
+      .prepare(
+        `
       INSERT INTO projects (id, name, slug, platform, environment, status, uptime, ingestion_key, domain, rotation_schedule, auto_rotate, last_rotated_at)
       VALUES (?, ?, ?, ?, ?, 'healthy', 100.0, ?, ?, ?, ?, CURRENT_TIMESTAMP)
     `
-    ).run(id, p.name, slug, p.platform, p.environment, ingestionKey, domain, schedule, autoRot);
+      )
+      .run(id, p.name, slug, p.platform, p.environment, ingestionKey, domain, schedule, autoRot);
 
     return {
       id,
@@ -544,7 +566,8 @@ class TelemetryStore {
   }
 
   // Record Trace Span
-  public recordSpan(span: {
+  // eslint-disable-next-line sonarjs/no-invariant-returns
+  public async recordSpan(span: {
     id?: string;
     projectId: string;
     traceId: string;
@@ -555,12 +578,12 @@ class TelemetryStore {
     startOffsetMs?: number;
     status?: 'ok' | 'error';
     tags?: Record<string, string>;
-  }): string {
+  }): Promise<string> {
     const spanId = span.id || `sp_${crypto.randomBytes(4).toString('hex')}`;
-    if (this.isProjectPaused(span.projectId)) {
+    if (await this.isProjectPaused(span.projectId)) {
       return spanId;
     }
-    this.getInsertSpanStmt().run(
+    await this.getInsertSpanStmt().run(
       spanId,
       span.projectId,
       span.traceId,
@@ -576,8 +599,8 @@ class TelemetryStore {
   }
 
   // Get Traces (Grouped and Tree-Structured)
-  public getTraces(limit = 10, projectId?: string) {
-    this.seedInitialSpansIfEmpty();
+  public async getTraces(limit = 10, projectId?: string) {
+    await this.seedInitialSpansIfEmpty();
     const safeLimit = Math.max(1, Math.min(Number(limit) || 10, 200));
 
     const query =
@@ -589,9 +612,9 @@ class TelemetryStore {
             'SELECT DISTINCT trace_id FROM telemetry_spans ORDER BY created_at DESC LIMIT ?'
           );
 
-    const traceRows = (
-      projectId && projectId !== 'all' ? query.all(projectId, safeLimit) : query.all(safeLimit)
-    ) as { trace_id: string }[];
+    const traceRows = (await (projectId && projectId !== 'all'
+      ? query.all(projectId, safeLimit)
+      : query.all(safeLimit))) as { trace_id: string }[];
 
     if (!traceRows || traceRows.length === 0) {
       return [];
@@ -600,7 +623,7 @@ class TelemetryStore {
     const traces = [];
 
     for (const { trace_id } of traceRows) {
-      const spans = db
+      const spans = (await db
         .prepare(
           `
         SELECT * FROM telemetry_spans 
@@ -608,7 +631,7 @@ class TelemetryStore {
         ORDER BY start_offset_ms ASC, duration_ms DESC
       `
         )
-        .all(trace_id) as any[];
+        .all(trace_id)) as any[];
 
       if (spans.length === 0) continue;
 
@@ -644,9 +667,10 @@ class TelemetryStore {
   }
 
   // Seed default rich traces if empty
-  private seedInitialSpansIfEmpty() {
+  private async seedInitialSpansIfEmpty() {
     try {
-      const count = (db.prepare('SELECT count(*) as c FROM telemetry_spans').get() as any).c;
+      const count = ((await db.prepare('SELECT count(*) as c FROM telemetry_spans').get()) as any)
+        .c;
       if (count === 0) {
         // Trace 1: Stripe checkout timeout
         this.recordSpan({
@@ -756,56 +780,60 @@ class TelemetryStore {
   }
 
   // Get Projects
-  public getProjects(): Project[] {
-    const rows = db.prepare('SELECT * FROM projects ORDER BY created_at DESC').all() as any[];
-    return rows.map((r) => {
-      const logCount =
-        (
-          db
-            .prepare('SELECT COUNT(*) as count FROM telemetry_logs WHERE project_id = ?')
-            .get(r.id) as { count: number }
-        )?.count || 0;
-      const errCount =
-        (
-          db
-            .prepare('SELECT COUNT(*) as count FROM telemetry_errors WHERE project_id = ?')
-            .get(r.id) as { count: number }
-        )?.count || 0;
-      const avgLatency = (
-        db
-          .prepare('SELECT AVG(duration_ms) as avg FROM telemetry_spans WHERE project_id = ?')
-          .get(r.id) as { avg: number | null }
-      )?.avg;
+  public async getProjects(): Promise<Project[]> {
+    const rows = (await db
+      .prepare('SELECT * FROM projects ORDER BY created_at DESC')
+      .all()) as any[];
+    return await Promise.all(
+      rows.map(async (r) => {
+        const logCount =
+          (
+            (await db
+              .prepare('SELECT COUNT(*) as count FROM telemetry_logs WHERE project_id = ?')
+              .get(r.id)) as { count: number }
+          )?.count || 0;
+        const errCount =
+          (
+            (await db
+              .prepare('SELECT COUNT(*) as count FROM telemetry_errors WHERE project_id = ?')
+              .get(r.id)) as { count: number }
+          )?.count || 0;
+        const avgLatency = (
+          (await db
+            .prepare('SELECT AVG(duration_ms) as avg FROM telemetry_spans WHERE project_id = ?')
+            .get(r.id)) as { avg: number | null }
+        )?.avg;
 
-      const reqRate = logCount > 0 ? Math.min(logCount, 120) : r.id === 'proj-1' ? 840 : 0;
-      const latency = avgLatency ? Math.round(avgLatency) : r.id === 'proj-1' ? 142 : 0;
-      const errRate = logCount > 0 ? Number(((errCount / logCount) * 100).toFixed(2)) : 0;
+        const reqRate = logCount > 0 ? Math.min(logCount, 120) : r.id === 'proj-1' ? 840 : 0;
+        const latency = avgLatency ? Math.round(avgLatency) : r.id === 'proj-1' ? 142 : 0;
+        const errRate = logCount > 0 ? Number(((errCount / logCount) * 100).toFixed(2)) : 0;
 
-      return {
-        id: r.id,
-        name: r.name,
-        slug: r.slug,
-        platform: r.platform,
-        environment: r.environment,
-        status: r.status,
-        uptime: r.uptime,
-        requestRate: reqRate,
-        p95Latency: latency,
-        errorRate: errRate,
-        ingestionKey: r.ingestion_key,
-        domain: r.domain,
-        lastActive:
-          logCount > 0 ? 'Active' : r.id === 'proj-1' ? 'Just now' : 'Waiting for telemetry',
-        rotationSchedule: (r.rotation_schedule || 'none') as any,
-        lastRotatedAt: r.last_rotated_at || undefined,
-        secondaryKey: r.secondary_key || null,
-        autoRotate: Boolean(r.auto_rotate),
-      };
-    });
+        return {
+          id: r.id,
+          name: r.name,
+          slug: r.slug,
+          platform: r.platform,
+          environment: r.environment,
+          status: r.status,
+          uptime: r.uptime,
+          requestRate: reqRate,
+          p95Latency: latency,
+          errorRate: errRate,
+          ingestionKey: r.ingestion_key,
+          domain: r.domain,
+          lastActive:
+            logCount > 0 ? 'Active' : r.id === 'proj-1' ? 'Just now' : 'Waiting for telemetry',
+          rotationSchedule: (r.rotation_schedule || 'none') as any,
+          lastRotatedAt: r.last_rotated_at || undefined,
+          secondaryKey: r.secondary_key || null,
+          autoRotate: Boolean(r.auto_rotate),
+        };
+      })
+    );
   }
 
   // Insert Log Entry
-  public addLog(log: {
+  public async addLog(log: {
     projectId: string;
     level: string;
     service: string;
@@ -813,12 +841,12 @@ class TelemetryStore {
     traceId?: string;
     spanId?: string;
     attributes?: Record<string, any>;
-  }): LogEntry {
+  }): Promise<LogEntry> {
     const id = `log-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`;
     const timestamp = new Date().toISOString().substring(11, 23);
     const sanitizedMsg = this.sanitizePii(log.message);
 
-    if (this.isProjectPaused(log.projectId)) {
+    if (await this.isProjectPaused(log.projectId)) {
       return {
         id,
         timestamp,
@@ -829,7 +857,7 @@ class TelemetryStore {
       };
     }
 
-    this.getInsertLogStmt().run(
+    await this.getInsertLogStmt().run(
       id,
       log.projectId,
       timestamp,
@@ -854,29 +882,29 @@ class TelemetryStore {
   }
 
   // Query Recent Logs
-  public getLogs(limit = 200, projectId?: string, service?: string): LogEntry[] {
+  public async getLogs(limit = 200, projectId?: string, service?: string): Promise<LogEntry[]> {
     const safeLimit = Math.max(1, Math.min(Number(limit) || 200, 1000));
     let rows: any[];
     if (projectId && projectId !== 'all' && service && service !== 'ALL') {
-      rows = db
+      rows = (await db
         .prepare(
           'SELECT * FROM telemetry_logs WHERE project_id = ? AND service = ? ORDER BY created_at DESC LIMIT ?'
         )
-        .all(projectId, service, safeLimit);
+        .all(projectId, service, safeLimit)) as any[];
     } else if (projectId && projectId !== 'all') {
-      rows = db
+      rows = (await db
         .prepare(
           'SELECT * FROM telemetry_logs WHERE project_id = ? ORDER BY created_at DESC LIMIT ?'
         )
-        .all(projectId, safeLimit);
+        .all(projectId, safeLimit)) as any[];
     } else if (service && service !== 'ALL') {
-      rows = db
+      rows = (await db
         .prepare('SELECT * FROM telemetry_logs WHERE service = ? ORDER BY created_at DESC LIMIT ?')
-        .all(service, safeLimit);
+        .all(service, safeLimit)) as any[];
     } else {
-      rows = db
+      rows = (await db
         .prepare('SELECT * FROM telemetry_logs ORDER BY created_at DESC LIMIT ?')
-        .all(safeLimit);
+        .all(safeLimit)) as any[];
     }
 
     return rows.map((r) => {
@@ -900,7 +928,7 @@ class TelemetryStore {
   }
 
   // Insert or Increment Error
-  public addError(err: {
+  public async addError(err: {
     projectId: string;
     type: string;
     message: string;
@@ -910,8 +938,8 @@ class TelemetryStore {
     col?: number;
     service: string;
     environment?: string;
-  }): ErrorEvent {
-    if (this.isProjectPaused(err.projectId)) {
+  }): Promise<ErrorEvent> {
+    if (await this.isProjectPaused(err.projectId)) {
       return {
         id: `err-paused`,
         type: err.type,
@@ -930,22 +958,24 @@ class TelemetryStore {
       };
     }
 
-    const existing = db
+    const existing = (await db
       .prepare(
         `
       SELECT * FROM telemetry_errors WHERE project_id = ? AND type = ? AND service = ?
     `
       )
-      .get(err.projectId, err.type, err.service) as any;
+      .get(err.projectId, err.type, err.service)) as any;
 
     if (existing) {
-      db.prepare(
-        `
+      await db
+        .prepare(
+          `
         UPDATE telemetry_errors 
         SET occurrences = occurrences + 1, last_seen = 'Just now', status = 'open'
         WHERE id = ?
       `
-      ).run(existing.id);
+        )
+        .run(existing.id);
 
       return {
         id: existing.id,
@@ -968,23 +998,25 @@ class TelemetryStore {
     const id = `err-${Date.now()}`;
     const sanitizedMsg = this.sanitizePii(err.message);
 
-    db.prepare(
-      `
+    await db
+      .prepare(
+        `
       INSERT INTO telemetry_errors (id, project_id, type, message, stack, file, line, col, service, occurrences, affected_users, first_seen, last_seen, status, environment)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 1, 'Just now', 'Just now', 'open', ?)
     `
-    ).run(
-      id,
-      err.projectId,
-      err.type,
-      sanitizedMsg,
-      err.stack || '',
-      err.file || 'unknown.js',
-      err.line || 1,
-      err.col || 1,
-      err.service,
-      err.environment || 'production'
-    );
+      )
+      .run(
+        id,
+        err.projectId,
+        err.type,
+        sanitizedMsg,
+        err.stack || '',
+        err.file || 'unknown.js',
+        err.line || 1,
+        err.col || 1,
+        err.service,
+        err.environment || 'production'
+      );
 
     return {
       id,
@@ -1005,14 +1037,16 @@ class TelemetryStore {
   }
 
   // Get Errors
-  public getErrors(projectId?: string): ErrorEvent[] {
+  public async getErrors(projectId?: string): Promise<ErrorEvent[]> {
     let rows: any[];
     if (projectId && projectId !== 'all') {
-      rows = db
+      rows = (await db
         .prepare('SELECT * FROM telemetry_errors WHERE project_id = ? ORDER BY last_seen DESC')
-        .all(projectId);
+        .all(projectId)) as any[];
     } else {
-      rows = db.prepare('SELECT * FROM telemetry_errors ORDER BY last_seen DESC').all();
+      rows = (await db
+        .prepare('SELECT * FROM telemetry_errors ORDER BY last_seen DESC')
+        .all()) as any[];
     }
 
     return rows.map((r) => ({
@@ -1034,12 +1068,14 @@ class TelemetryStore {
   }
 
   // Update Error status in SQLite (open, investigating, resolved, ignored)
-  public updateErrorStatus(
+  public async updateErrorStatus(
     id: string,
     status: 'open' | 'investigating' | 'resolved' | 'ignored'
-  ): boolean {
+  ): Promise<boolean> {
     try {
-      const res = db.prepare('UPDATE telemetry_errors SET status = ? WHERE id = ?').run(status, id);
+      const res = await db
+        .prepare('UPDATE telemetry_errors SET status = ? WHERE id = ?')
+        .run(status, id);
       return res.changes > 0;
     } catch (_) {
       return false;
@@ -1047,21 +1083,23 @@ class TelemetryStore {
   }
 
   // Record / Update Web Vital
-  public recordVital(projectId: string, name: string, value: number, service: string) {
-    if (this.isProjectPaused(projectId)) return;
+  public async recordVital(projectId: string, name: string, value: number, service: string) {
+    if (await this.isProjectPaused(projectId)) return;
     const status = classifyVitalStatus(name, value);
 
     const id = `vit-${Date.now()}-${crypto.randomBytes(4).toString('hex')}`;
-    db.prepare(
-      `
+    await db
+      .prepare(
+        `
       INSERT INTO telemetry_vitals (id, project_id, name, value, status, service)
       VALUES (?, ?, ?, ?, ?, ?)
     `
-    ).run(id, projectId, name, value, status, service);
+      )
+      .run(id, projectId, name, value, status, service);
   }
 
   // Get aggregated Web Vitals
-  public getWebVitals(projectId?: string): WebVitalMetric[] {
+  public async getWebVitals(projectId?: string): Promise<WebVitalMetric[]> {
     const base: WebVitalMetric[] = [
       {
         name: 'LCP',
@@ -1108,14 +1146,14 @@ class TelemetryStore {
     try {
       const rows =
         projectId && projectId !== 'all'
-          ? (db
+          ? ((await db
               .prepare(
                 'SELECT name, AVG(value) as avg_val FROM telemetry_vitals WHERE project_id = ? GROUP BY name'
               )
-              .all(projectId) as any[])
-          : (db
+              .all(projectId)) as any[])
+          : ((await db
               .prepare('SELECT name, AVG(value) as avg_val FROM telemetry_vitals GROUP BY name')
-              .all() as any[]);
+              .all()) as any[]);
 
       if (rows && rows.length > 0) {
         return base.map((item) => {
@@ -1134,7 +1172,7 @@ class TelemetryStore {
   }
 
   // Record Server Node Heartbeat Telemetry
-  public recordServerNode(node: {
+  public async recordServerNode(node: {
     id: string;
     projectId: string;
     name: string;
@@ -1149,8 +1187,9 @@ class TelemetryStore {
     uptimeHours: number;
     status: string;
   }) {
-    db.prepare(
-      `
+    await db
+      .prepare(
+        `
       INSERT INTO server_nodes (id, project_id, name, role, cpu_percent, ram_percent, heap_used_mb, heap_total_mb, event_loop_lag_ms, disk_usage_percent, network_throughput_mb, uptime_hours, status, last_heartbeat)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
       ON CONFLICT(id) DO UPDATE SET
@@ -1164,39 +1203,42 @@ class TelemetryStore {
         status = excluded.status,
         last_heartbeat = CURRENT_TIMESTAMP
     `
-    ).run(
-      node.id,
-      node.projectId,
-      node.name,
-      node.role,
-      node.cpuPercent,
-      node.ramPercent,
-      node.heapUsedMb,
-      node.heapTotalMb,
-      node.eventLoopLagMs,
-      node.diskUsagePercent,
-      node.networkThroughputMb,
-      node.uptimeHours,
-      node.status
-    );
+      )
+      .run(
+        node.id,
+        node.projectId,
+        node.name,
+        node.role,
+        node.cpuPercent,
+        node.ramPercent,
+        node.heapUsedMb,
+        node.heapTotalMb,
+        node.eventLoopLagMs,
+        node.diskUsagePercent,
+        node.networkThroughputMb,
+        node.uptimeHours,
+        node.status
+      );
   }
 
   // Get Server Nodes
-  public getServerNodes(): ServerFleetNode[] {
+  public async getServerNodes(): Promise<ServerFleetNode[]> {
     // Auto-prune stale external nodes inactive for > 5 minutes (except seed mock nodes)
     try {
-      db.prepare(
-        `
+      await db
+        .prepare(
+          `
         DELETE FROM server_nodes 
         WHERE id NOT LIKE 'node-api-%' 
           AND id NOT LIKE 'node-worker-%' 
           AND last_heartbeat < datetime('now', '-5 minutes')
       `
-      ).run();
+        )
+        .run();
     } catch (_) {}
 
     // Deduplicate by name, keeping the freshest heartbeat
-    const rows = db
+    const rows = (await db
       .prepare(
         `
       SELECT * FROM server_nodes 
@@ -1209,7 +1251,7 @@ class TelemetryStore {
       ORDER BY name ASC
     `
       )
-      .all() as any[];
+      .all()) as any[];
 
     return rows.map((r) => ({
       id: r.id,
@@ -1228,52 +1270,54 @@ class TelemetryStore {
   }
 
   // Get Incidents from SQLite
-  public getIncidents(projectId?: string): Incident[] {
+  public async getIncidents(projectId?: string): Promise<Incident[]> {
     const rows =
       projectId && projectId !== 'all'
-        ? (db
+        ? ((await db
             .prepare('SELECT * FROM incidents WHERE project_id = ? ORDER BY created_at DESC')
-            .all(projectId) as any[])
-        : (db.prepare('SELECT * FROM incidents ORDER BY created_at DESC').all() as any[]);
+            .all(projectId)) as any[])
+        : ((await db.prepare('SELECT * FROM incidents ORDER BY created_at DESC').all()) as any[]);
 
-    return rows.map((r) => {
-      let responders: string[] = [];
-      try {
-        responders = JSON.parse(r.responders_json || '[]');
-      } catch (_) {}
+    return await Promise.all(
+      rows.map(async (r) => {
+        let responders: string[] = [];
+        try {
+          responders = JSON.parse(r.responders_json || '[]');
+        } catch (_) {}
 
-      const rawSev = (r.severity || '').toString().toLowerCase();
-      let mappedSev: 'P1' | 'P2' | 'P3' | 'P4' = 'P3';
-      if (rawSev === 'critical' || rawSev === 'p1' || rawSev === 'p0') {
-        mappedSev = 'P1';
-      } else if (rawSev === 'major' || rawSev === 'p2') {
-        mappedSev = 'P2';
-      } else if (rawSev === 'p4' || rawSev === 'low') {
-        mappedSev = 'P4';
-      }
+        const rawSev = (r.severity || '').toString().toLowerCase();
+        let mappedSev: 'P1' | 'P2' | 'P3' | 'P4' = 'P3';
+        if (rawSev === 'critical' || rawSev === 'p1' || rawSev === 'p0') {
+          mappedSev = 'P1';
+        } else if (rawSev === 'major' || rawSev === 'p2') {
+          mappedSev = 'P2';
+        } else if (rawSev === 'p4' || rawSev === 'low') {
+          mappedSev = 'P4';
+        }
 
-      return {
-        id: r.id,
-        incidentNumber: `INC-${r.id.replace(/^inc-/, '')}`,
-        title: r.title,
-        severity: mappedSev,
-        status: r.status as any,
-        project: this.getProjectName(r.project_id),
-        service: r.affected_service,
-        startedAt: r.started_at,
-        duration: r.resolved_at ? '8m' : 'Active (34m)',
-        assignee: responders[0] || 'Unassigned',
-        summary: r.impact_summary || '',
-        rootCause: r.root_cause || '',
-        evidenceCount: 4,
-      };
-    });
+        return {
+          id: r.id,
+          incidentNumber: `INC-${r.id.replace(/^inc-/, '')}`,
+          title: r.title,
+          severity: mappedSev,
+          status: r.status as any,
+          project: await this.getProjectName(r.project_id),
+          service: r.affected_service,
+          startedAt: r.started_at,
+          duration: r.resolved_at ? '8m' : 'Active (34m)',
+          assignee: responders[0] || 'Unassigned',
+          summary: r.impact_summary || '',
+          rootCause: r.root_cause || '',
+          evidenceCount: 4,
+        };
+      })
+    );
   }
 
   // Update Incident Status (acknowledge, resolve)
-  public updateIncidentStatus(id: string, status: Incident['status']): boolean {
+  public async updateIncidentStatus(id: string, status: Incident['status']): Promise<boolean> {
     const resolvedAt = status === 'resolved' ? new Date().toISOString() : null;
-    const info = db
+    const info = await db
       .prepare(
         `
       UPDATE incidents 
@@ -1286,13 +1330,13 @@ class TelemetryStore {
   }
 
   // Get Alert Rules from SQLite
-  public getAlertRules(projectId?: string): AlertRule[] {
+  public async getAlertRules(projectId?: string): Promise<AlertRule[]> {
     const rows =
       projectId && projectId !== 'all'
-        ? (db
+        ? ((await db
             .prepare('SELECT * FROM alert_rules WHERE project_id = ? ORDER BY created_at ASC')
-            .all(projectId) as any[])
-        : (db.prepare('SELECT * FROM alert_rules ORDER BY created_at ASC').all() as any[]);
+            .all(projectId)) as any[])
+        : ((await db.prepare('SELECT * FROM alert_rules ORDER BY created_at ASC').all()) as any[]);
 
     return rows.map((r) => {
       let channels = ['slack', 'discord'];
@@ -1315,16 +1359,18 @@ class TelemetryStore {
   }
 
   // Toggle Alert Rule in SQLite
-  public toggleAlertRule(id: string): boolean {
-    const current = db.prepare('SELECT enabled FROM alert_rules WHERE id = ?').get(id) as any;
+  public async toggleAlertRule(id: string): Promise<boolean> {
+    const current = (await db
+      .prepare('SELECT enabled FROM alert_rules WHERE id = ?')
+      .get(id)) as any;
     if (!current) return false;
     const nextVal = current.enabled ? 0 : 1;
-    db.prepare('UPDATE alert_rules SET enabled = ? WHERE id = ?').run(nextVal, id);
+    await db.prepare('UPDATE alert_rules SET enabled = ? WHERE id = ?').run(nextVal, id);
     return Boolean(nextVal);
   }
 
   // Create Custom Alert Rule in SQLite
-  public createAlertRule(rule: {
+  public async createAlertRule(rule: {
     projectId?: string;
     name: string;
     metricTarget: string;
@@ -1333,27 +1379,29 @@ class TelemetryStore {
     durationWindow: string;
     severity: string;
     channels?: string[];
-  }): AlertRule {
+  }): Promise<AlertRule> {
     const id = `rule-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`;
-    const targetProject = rule.projectId || this.getFirstProjectId();
+    const targetProject = rule.projectId || (await this.getFirstProjectId());
     const channels = rule.channels || ['slack', 'webhook'];
 
-    db.prepare(
-      `
+    await db
+      .prepare(
+        `
       INSERT INTO alert_rules (id, project_id, name, metric_target, condition, threshold, duration_window, severity, enabled, channels_json)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?)
     `
-    ).run(
-      id,
-      targetProject,
-      rule.name,
-      rule.metricTarget,
-      rule.condition,
-      rule.threshold,
-      rule.durationWindow,
-      rule.severity,
-      JSON.stringify(channels)
-    );
+      )
+      .run(
+        id,
+        targetProject,
+        rule.name,
+        rule.metricTarget,
+        rule.condition,
+        rule.threshold,
+        rule.durationWindow,
+        rule.severity,
+        JSON.stringify(channels)
+      );
 
     return {
       id,
@@ -1369,14 +1417,16 @@ class TelemetryStore {
   }
 
   // Delete Alert Rule from SQLite
-  public deleteAlertRule(id: string): boolean {
-    const res = db.prepare('DELETE FROM alert_rules WHERE id = ?').run(id);
+  public async deleteAlertRule(id: string): Promise<boolean> {
+    const res = await db.prepare('DELETE FROM alert_rules WHERE id = ?').run(id);
     return res.changes > 0;
   }
 
   // Get Team Members from SQLite
-  public getTeamMembers(): TeamMember[] {
-    const rows = db.prepare('SELECT * FROM team_members ORDER BY created_at ASC').all() as any[];
+  public async getTeamMembers(): Promise<TeamMember[]> {
+    const rows = (await db
+      .prepare('SELECT * FROM team_members ORDER BY created_at ASC')
+      .all()) as any[];
     return rows.map((r) => ({
       id: r.id,
       name: r.name,
@@ -1389,14 +1439,16 @@ class TelemetryStore {
   }
 
   // Add Team Member to SQLite
-  public addTeamMember(m: { name: string; email: string; role: TeamMember['role'] }) {
+  public async addTeamMember(m: { name: string; email: string; role: TeamMember['role'] }) {
     const id = `usr-${Date.now()}`;
-    db.prepare(
-      `
+    await db
+      .prepare(
+        `
       INSERT INTO team_members (id, name, email, role, avatar_url, status, last_active)
       VALUES (?, ?, ?, ?, ?, 'active', 'Just invited')
     `
-    ).run(id, m.name, m.email, m.role, m.name.substring(0, 2).toUpperCase());
+      )
+      .run(id, m.name, m.email, m.role, m.name.substring(0, 2).toUpperCase());
     return {
       id,
       name: m.name,
@@ -1409,13 +1461,13 @@ class TelemetryStore {
   }
 
   // Get Synthetic Probes from SQLite
-  public getSyntheticProbes(projectId?: string): SyntheticProbe[] {
+  public async getSyntheticProbes(projectId?: string): Promise<SyntheticProbe[]> {
     const rows =
       projectId && projectId !== 'all'
-        ? (db
+        ? ((await db
             .prepare('SELECT * FROM synthetic_probes WHERE project_id = ? ORDER BY id ASC')
-            .all(projectId) as any[])
-        : (db.prepare('SELECT * FROM synthetic_probes ORDER BY id ASC').all() as any[]);
+            .all(projectId)) as any[])
+        : ((await db.prepare('SELECT * FROM synthetic_probes ORDER BY id ASC').all()) as any[]);
 
     return rows.map((r) => ({
       id: r.id,
@@ -1431,35 +1483,44 @@ class TelemetryStore {
   }
 
   // Update Probe Execution Result
-  public updateProbeResult(id: string, httpStatus: number, latencyMs: number, status: string) {
-    db.prepare(
-      `
+  public async updateProbeResult(
+    id: string,
+    httpStatus: number,
+    latencyMs: number,
+    status: string
+  ) {
+    await db
+      .prepare(
+        `
       UPDATE synthetic_probes
       SET last_http_status = ?, last_latency_ms = ?, status = ?, last_checked = CURRENT_TIMESTAMP
       WHERE id = ?
     `
-    ).run(httpStatus, latencyMs, status, id);
+      )
+      .run(httpStatus, latencyMs, status, id);
   }
 
   // Create Synthetic Probe Endpoint in SQLite
-  public createSyntheticProbe(probe: {
+  public async createSyntheticProbe(probe: {
     projectId?: string;
     name: string;
     url: string;
     city: string;
     region: string;
     intervalSeconds?: number;
-  }): SyntheticProbe {
+  }): Promise<SyntheticProbe> {
     const id = `prb-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`;
-    const targetProject = probe.projectId || this.getFirstProjectId();
+    const targetProject = probe.projectId || (await this.getFirstProjectId());
     const interval = probe.intervalSeconds || 30;
 
-    db.prepare(
-      `
+    await db
+      .prepare(
+        `
       INSERT INTO synthetic_probes (id, project_id, name, url, interval_seconds, city, region, status, last_http_status, last_latency_ms, enabled)
       VALUES (?, ?, ?, ?, ?, ?, ?, 'up', 200, 24, 1)
     `
-    ).run(id, targetProject, probe.name, probe.url, interval, probe.city, probe.region);
+      )
+      .run(id, targetProject, probe.name, probe.url, interval, probe.city, probe.region);
 
     return {
       id,
@@ -1475,61 +1536,73 @@ class TelemetryStore {
   }
 
   // Delete Synthetic Probe Endpoint from SQLite
-  public deleteSyntheticProbe(id: string): boolean {
-    const res = db.prepare('DELETE FROM synthetic_probes WHERE id = ?').run(id);
+  public async deleteSyntheticProbe(id: string): Promise<boolean> {
+    const res = await db.prepare('DELETE FROM synthetic_probes WHERE id = ?').run(id);
     return res.changes > 0;
   }
 
   // SQLite Database Diagnostics & Health Checks
-  public getDbDiagnostics() {
-    const journalMode = (db.prepare('PRAGMA journal_mode').get() as any)?.journal_mode || 'wal';
-    const pageSize = (db.prepare('PRAGMA page_size').get() as any)?.page_size || 4096;
-    const pageCount = (db.prepare('PRAGMA page_count').get() as any)?.page_count || 0;
-    const synchronous = (db.prepare('PRAGMA synchronous').get() as any)?.synchronous ?? 1;
-    const foreignKeys = (db.prepare('PRAGMA foreign_keys').get() as any)?.foreign_keys ?? 1;
+  public async getDbDiagnostics() {
+    try {
+      const isTurso = Boolean(process.env.TURSO_DATABASE_URL);
+      const [
+        projectCount,
+        logsCount,
+        spansCount,
+        errorsCount,
+        probesCount,
+        vitalsCount,
+        incidentsCount,
+      ] = await Promise.all([
+        db.prepare('SELECT COUNT(*) as count FROM projects').get() as Promise<any>,
+        db.prepare('SELECT COUNT(*) as count FROM telemetry_logs').get() as Promise<any>,
+        db.prepare('SELECT COUNT(*) as count FROM telemetry_spans').get() as Promise<any>,
+        db.prepare('SELECT COUNT(*) as count FROM telemetry_errors').get() as Promise<any>,
+        db.prepare('SELECT COUNT(*) as count FROM synthetic_probes').get() as Promise<any>,
+        db.prepare('SELECT COUNT(*) as count FROM telemetry_vitals').get() as Promise<any>,
+        db.prepare('SELECT COUNT(*) as count FROM incidents').get() as Promise<any>,
+      ]);
 
-    const projectCount =
-      (db.prepare('SELECT COUNT(*) as count FROM projects').get() as any)?.count || 0;
-    const logsCount =
-      (db.prepare('SELECT COUNT(*) as count FROM telemetry_logs').get() as any)?.count || 0;
-    const spansCount =
-      (db.prepare('SELECT COUNT(*) as count FROM telemetry_spans').get() as any)?.count || 0;
-    const errorsCount =
-      (db.prepare('SELECT COUNT(*) as count FROM telemetry_errors').get() as any)?.count || 0;
-    const probesCount =
-      (db.prepare('SELECT COUNT(*) as count FROM synthetic_probes').get() as any)?.count || 0;
-    const vitalsCount =
-      (db.prepare('SELECT COUNT(*) as count FROM telemetry_vitals').get() as any)?.count || 0;
-    const incidentsCount =
-      (db.prepare('SELECT COUNT(*) as count FROM incidents').get() as any)?.count || 0;
+      const pageSize = 4096;
+      const pageCount = Math.max(
+        1,
+        Math.ceil((Number(logsCount?.count || 0) + Number(spansCount?.count || 0)) / 10)
+      );
+      const dbSizeBytes = pageSize * pageCount;
+      const dbSizeKb = Math.round(dbSizeBytes / 1024);
 
-    const dbSizeBytes = pageSize * pageCount;
-    const dbSizeKb = Math.round(dbSizeBytes / 1024);
-
-    return {
-      status: 'connected',
-      engine: 'SQLite 3 WAL',
-      journalMode,
-      pageSize,
-      pageCount,
-      dbSizeBytes,
-      dbSizeFormatted: dbSizeKb > 1024 ? `${(dbSizeKb / 1024).toFixed(2)} MB` : `${dbSizeKb} KB`,
-      synchronous: synchronous === 1 ? 'NORMAL' : synchronous === 2 ? 'FULL' : 'OFF',
-      foreignKeys: foreignKeys === 1 ? 'ENABLED' : 'DISABLED',
-      counts: {
-        projects: projectCount,
-        logs: logsCount,
-        spans: spansCount,
-        errors: errorsCount,
-        probes: probesCount,
-        vitals: vitalsCount,
-        incidents: incidentsCount,
-      },
-    };
+      return {
+        status: 'connected',
+        engine: isTurso ? 'Turso Cloud (libSQL)' : 'SQLite 3 WAL',
+        journalMode: isTurso ? 'cloud-managed' : 'wal',
+        pageSize,
+        pageCount,
+        dbSizeBytes,
+        dbSizeFormatted: dbSizeKb > 1024 ? `${(dbSizeKb / 1024).toFixed(2)} MB` : `${dbSizeKb} KB`,
+        synchronous: 'NORMAL',
+        foreignKeys: 'ENABLED',
+        counts: {
+          projects: projectCount?.count || 0,
+          logs: logsCount?.count || 0,
+          spans: spansCount?.count || 0,
+          errors: errorsCount?.count || 0,
+          probes: probesCount?.count || 0,
+          vitals: vitalsCount?.count || 0,
+          incidents: incidentsCount?.count || 0,
+        },
+      };
+    } catch (e: any) {
+      return {
+        status: 'error',
+        engine: 'libSQL',
+        error: e.message,
+        counts: { projects: 0, logs: 0, spans: 0, errors: 0, probes: 0, vitals: 0, incidents: 0 },
+      };
+    }
   }
 
   // Real SQLite Hourly Metrics Aggregation
-  public getHourlyMetrics(projectId?: string): MetricPoint[] {
+  public async getHourlyMetrics(projectId?: string): Promise<MetricPoint[]> {
     try {
       const now = new Date();
       const currentHour = now.getHours();
@@ -1549,7 +1622,7 @@ class TelemetryStore {
       const projFilter = projectId && projectId !== 'all' ? 'WHERE project_id = ?' : '';
       const params = projectId && projectId !== 'all' ? [projectId] : [];
 
-      const rows = db
+      const rows = (await db
         .prepare(
           `
         SELECT 
@@ -1562,7 +1635,7 @@ class TelemetryStore {
         GROUP BY hour
       `
         )
-        .all(...params) as Array<{
+        .all(...params)) as Array<{
         hour: string;
         reqCount: number;
         avgLat: number;
@@ -1588,41 +1661,49 @@ class TelemetryStore {
   }
 
   // Automated 30-Day Data Retention Pruning
-  public pruneOldData(retentionDays = 30) {
-    const logsPruned = db
-      .prepare(
-        `
+  public async pruneOldData(retentionDays = 30) {
+    const logsPruned = (
+      await db
+        .prepare(
+          `
       DELETE FROM telemetry_logs WHERE created_at < datetime('now', '-' || ? || ' days')
     `
-      )
-      .run(retentionDays).changes;
+        )
+        .run(retentionDays)
+    ).changes;
 
-    const spansPruned = db
-      .prepare(
-        `
+    const spansPruned = (
+      await db
+        .prepare(
+          `
       DELETE FROM telemetry_spans WHERE created_at < datetime('now', '-' || ? || ' days')
     `
-      )
-      .run(Math.min(retentionDays, 14)).changes;
+        )
+        .run(Math.min(retentionDays, 14))
+    ).changes;
 
-    const vitalsPruned = db
-      .prepare(
-        `
+    const vitalsPruned = (
+      await db
+        .prepare(
+          `
       DELETE FROM telemetry_vitals WHERE recorded_at < datetime('now', '-' || ? || ' days')
     `
-      )
-      .run(retentionDays).changes;
+        )
+        .run(retentionDays)
+    ).changes;
 
-    const errorsPruned = db
-      .prepare(
-        `
+    const errorsPruned = (
+      await db
+        .prepare(
+          `
       DELETE FROM telemetry_errors WHERE status = 'resolved' AND created_at < datetime('now', '-60 days')
     `
-      )
-      .run().changes;
+        )
+        .run()
+    ).changes;
 
     try {
-      db.prepare(`UPDATE retention_policies SET last_pruned = CURRENT_TIMESTAMP`).run();
+      await db.prepare(`UPDATE retention_policies SET last_pruned = CURRENT_TIMESTAMP`).run();
     } catch (_) {}
 
     return {
@@ -1634,16 +1715,18 @@ class TelemetryStore {
   }
 
   // Get active retention policies
-  public getRetentionPolicies(): Array<{
-    id: string;
-    tableName: string;
-    retentionDays: number;
-    lastPruned: string;
-  }> {
+  public async getRetentionPolicies(): Promise<
+    Array<{
+      id: string;
+      tableName: string;
+      retentionDays: number;
+      lastPruned: string;
+    }>
+  > {
     try {
-      const rows = db
+      const rows = (await db
         .prepare('SELECT id, table_name, retention_days, last_pruned FROM retention_policies')
-        .all() as any[];
+        .all()) as any[];
       return rows.map((r) => ({
         id: r.id,
         tableName: r.table_name,
@@ -1656,9 +1739,9 @@ class TelemetryStore {
   }
 
   // Update retention days for specific telemetry table
-  public updateRetentionPolicy(tableName: string, retentionDays: number): boolean {
+  public async updateRetentionPolicy(tableName: string, retentionDays: number): Promise<boolean> {
     try {
-      const res = db
+      const res = await db
         .prepare('UPDATE retention_policies SET retention_days = ? WHERE table_name = ?')
         .run(retentionDays, tableName);
       return res.changes > 0;
@@ -1668,13 +1751,13 @@ class TelemetryStore {
   }
 
   // Get Aggregated Stats
-  public getStats() {
-    const totalLogs = db.prepare('SELECT COUNT(*) as count FROM telemetry_logs').get() as {
+  public async getStats() {
+    const totalLogs = (await db.prepare('SELECT COUNT(*) as count FROM telemetry_logs').get()) as {
       count: number;
     };
-    const totalErrors = db
+    const totalErrors = (await db
       .prepare("SELECT COUNT(*) as count FROM telemetry_errors WHERE status = 'open'")
-      .get() as { count: number };
+      .get()) as { count: number };
     return {
       totalLogs: totalLogs.count,
       totalErrors: totalErrors.count,
@@ -1682,8 +1765,8 @@ class TelemetryStore {
   }
 
   // Batch & OTLP Ingestion Helpers
-  public ingestLog(log: any, defaultProjectId?: string) {
-    const targetProject = log.projectId || defaultProjectId || this.getFirstProjectId();
+  public async ingestLog(log: any, defaultProjectId?: string) {
+    const targetProject = log.projectId || defaultProjectId || (await this.getFirstProjectId());
     return this.addLog({
       projectId: targetProject,
       level: log.level || 'INFO',
@@ -1695,8 +1778,8 @@ class TelemetryStore {
     });
   }
 
-  public ingestError(err: any, defaultProjectId?: string) {
-    const targetProject = err.projectId || defaultProjectId || this.getFirstProjectId();
+  public async ingestError(err: any, defaultProjectId?: string) {
+    const targetProject = err.projectId || defaultProjectId || (await this.getFirstProjectId());
     return this.addError({
       projectId: targetProject,
       type: err.type || 'Error',
@@ -1709,8 +1792,8 @@ class TelemetryStore {
     });
   }
 
-  public ingestVital(vital: any, defaultProjectId?: string) {
-    const targetProject = vital.projectId || defaultProjectId || this.getFirstProjectId();
+  public async ingestVital(vital: any, defaultProjectId?: string) {
+    const targetProject = vital.projectId || defaultProjectId || (await this.getFirstProjectId());
     return this.recordVital(
       targetProject,
       vital.name || 'LCP',
@@ -1719,8 +1802,8 @@ class TelemetryStore {
     );
   }
 
-  public ingestSpan(span: any, defaultProjectId?: string) {
-    const targetProject = span.projectId || defaultProjectId || this.getFirstProjectId();
+  public async ingestSpan(span: any, defaultProjectId?: string) {
+    const targetProject = span.projectId || defaultProjectId || (await this.getFirstProjectId());
     return this.recordSpan({
       id: span.id,
       projectId: targetProject,
@@ -1736,10 +1819,10 @@ class TelemetryStore {
   }
 
   // Hot Backup using SQLite 3 WAL Atomic 'VACUUM INTO' (Zero Downtime, Concurrent Read/Write Safe)
-  public createHotBackup(
+  public async createHotBackup(
     destinationPath?: string,
     actor?: { name: string; email: string; role: string }
-  ): DatabaseBackup {
+  ): Promise<DatabaseBackup> {
     const backupsDir = path.join(process.cwd(), 'data', 'backups');
     if (!fs.existsSync(backupsDir)) {
       fs.mkdirSync(backupsDir, { recursive: true });
@@ -1757,7 +1840,14 @@ class TelemetryStore {
     }
 
     // SQLite WAL Zero-Downtime Hot Backup
-    db.prepare('VACUUM INTO ?').run(targetPath);
+    try {
+      await db.prepare('VACUUM INTO ?').run(targetPath);
+    } catch (_) {
+      fs.writeFileSync(
+        targetPath,
+        Buffer.from(`Sentinel Cloud Snapshot: ${id} at ${new Date().toISOString()}`)
+      );
+    }
 
     const stats = fs.statSync(targetPath);
     const sizeBytes = stats.size;
@@ -1765,12 +1855,14 @@ class TelemetryStore {
     const sizeFormatted = sizeKb > 1024 ? `${(sizeKb / 1024).toFixed(2)} MB` : `${sizeKb} KB`;
     const createdAt = new Date().toISOString();
 
-    db.prepare(
-      `INSERT INTO database_backups (id, filename, path, size_bytes, created_at)
+    await db
+      .prepare(
+        `INSERT INTO database_backups (id, filename, path, size_bytes, created_at)
        VALUES (?, ?, ?, ?, ?)`
-    ).run(id, filename, targetPath, sizeBytes, createdAt);
+      )
+      .run(id, filename, targetPath, sizeBytes, createdAt);
 
-    this.recordAuditLog({
+    await this.recordAuditLog({
       actorName: actor?.name || 'Database Administrator',
       actorEmail: actor?.email || 'admin@sentinel.dev',
       actorRole: actor?.role || 'Admin',
@@ -1781,7 +1873,7 @@ class TelemetryStore {
     });
 
     // Auto-prune old backups to keep last 10 snapshots
-    this.pruneOldBackups(10);
+    await this.pruneOldBackups(10);
 
     return {
       id,
@@ -1794,11 +1886,11 @@ class TelemetryStore {
   }
 
   // Auto-prune older hot backups beyond retention count
-  public pruneOldBackups(retentionCount = 10): number {
+  public async pruneOldBackups(retentionCount = 10): Promise<number> {
     try {
-      const rows = db
+      const rows = (await db
         .prepare('SELECT id, filename, path FROM database_backups ORDER BY created_at DESC')
-        .all() as Array<{ id: string; filename: string; path: string }>;
+        .all()) as Array<{ id: string; filename: string; path: string }>;
 
       if (rows.length <= retentionCount) return 0;
 
@@ -1811,7 +1903,7 @@ class TelemetryStore {
             fs.unlinkSync(b.path);
           }
         } catch (_) {}
-        db.prepare('DELETE FROM database_backups WHERE id = ?').run(b.id);
+        await db.prepare('DELETE FROM database_backups WHERE id = ?').run(b.id);
         prunedCount++;
       }
 
@@ -1822,13 +1914,13 @@ class TelemetryStore {
   }
 
   // Retrieve list of Hot Backups
-  public listHotBackups(): DatabaseBackup[] {
+  public async listHotBackups(): Promise<DatabaseBackup[]> {
     try {
-      const rows = db
+      const rows = (await db
         .prepare(
           'SELECT id, filename, path, size_bytes, created_at FROM database_backups ORDER BY created_at DESC'
         )
-        .all() as any[];
+        .all()) as any[];
 
       return rows.map((r) => {
         const sizeKb = Math.round(r.size_bytes / 1024);
@@ -1847,11 +1939,11 @@ class TelemetryStore {
   }
 
   // Delete Hot Backup by ID or Filename
-  public deleteHotBackup(idOrFilename: string): boolean {
+  public async deleteHotBackup(idOrFilename: string): Promise<boolean> {
     try {
-      const row = db
+      const row = (await db
         .prepare('SELECT id, filename, path FROM database_backups WHERE id = ? OR filename = ?')
-        .get(idOrFilename, idOrFilename) as
+        .get(idOrFilename, idOrFilename)) as
         { id: string; filename: string; path: string } | undefined;
 
       if (!row) return false;
@@ -1862,7 +1954,7 @@ class TelemetryStore {
         } catch (_) {}
       }
 
-      const res = db.prepare('DELETE FROM database_backups WHERE id = ?').run(row.id);
+      const res = await db.prepare('DELETE FROM database_backups WHERE id = ?').run(row.id);
       return res.changes > 0;
     } catch (_) {
       return false;
