@@ -38,4 +38,6 @@ next-env.d.ts
 # sqlite temporary wal files
 data/*.db-shm
 data/*.db-wal
+data/backups/
+data/*.bak
 

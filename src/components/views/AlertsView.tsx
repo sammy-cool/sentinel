@@ -220,72 +220,92 @@ export function AlertsView() {
               </tr>
             </thead>
             <tbody className="divide-y divide-border-subtle">
-              {alertRules.map((rule) => (
-                <tr key={rule.id} className="hover:bg-paper-50 transition-colors">
-                  <td className="py-3 px-3">
-                    <div className="font-semibold text-ink-900">{rule.name}</div>
-                    <div className="font-mono text-[11px] text-forest-800 mt-0.5">
-                      {rule.signal}
-                    </div>
-                  </td>
-                  <td className="py-3 px-3 font-mono text-ink-700">
-                    {rule.condition} {rule.threshold}
-                  </td>
-                  <td className="py-3 px-3 font-mono text-ink-600">{rule.duration}</td>
-                  <td className="py-3 px-3">
-                    <span
-                      className={`text-[10px] font-bold px-2 py-0.5 rounded uppercase ${
-                        rule.severity === 'critical'
-                          ? 'bg-coral-100 text-coral-800'
-                          : 'bg-sand-200 text-sand-500'
-                      }`}
-                    >
-                      {rule.severity}
-                    </span>
-                  </td>
-                  <td className="py-3 px-3">
-                    <div className="flex items-center gap-1.5">
-                      {rule.channels.map((ch, idx) => (
-                        <span
-                          key={idx}
-                          className="text-[10px] uppercase font-mono px-1.5 py-0.5 rounded bg-paper-100 border border-border text-ink-700"
-                        >
-                          {ch}
-                        </span>
-                      ))}
-                    </div>
-                  </td>
-                  <td className="py-3 px-3 text-right">
-                    <div className="flex items-center justify-end gap-1.5">
+              {alertRules.length === 0 ? (
+                <tr>
+                  <td colSpan={6} className="py-8 text-center text-ink-500 font-sans">
+                    <CheckCircle2 className="w-5 h-5 text-forest-600 mx-auto mb-1" />
+                    <span>No alert rules defined for this project workspace yet.</span>
+                    <div className="mt-2">
                       <button
-                        onClick={() => canManageAlerts && toggleAlertRule(rule.id)}
-                        disabled={!canManageAlerts}
-                        className={`px-3 py-1 rounded-full text-xs font-semibold transition-colors ${
-                          !canManageAlerts
-                            ? 'opacity-60 cursor-not-allowed bg-paper-100 text-ink-400'
-                            : rule.enabled
-                              ? 'bg-forest-100 text-forest-800 hover:bg-forest-200'
-                              : 'bg-paper-200 text-ink-500 hover:bg-paper-300'
-                        }`}
-                        title={
-                          !canManageAlerts ? `Requires Responder, Admin, or Owner role` : undefined
-                        }
+                        onClick={() => setCreateRuleOpen(true)}
+                        className="px-3 py-1.5 rounded-lg bg-forest-50 border border-forest-200 text-forest-800 text-[11px] font-semibold hover:bg-forest-100 transition-colors inline-flex items-center gap-1.5"
                       >
-                        {rule.enabled ? 'Enabled' : 'Paused'}
+                        <Plus className="w-3 h-3 text-forest-600" />
+                        <span>Create First Alert Rule</span>
                       </button>
-                      {canManageAlerts && (
-                        <button
-                          onClick={() => deleteAlertRule?.(rule.id)}
-                          className="p-1 rounded text-ink-400 hover:text-coral-700 hover:bg-coral-50 transition-colors"
-                          title="Delete alert rule"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      )}
                     </div>
                   </td>
                 </tr>
-              ))}
+              ) : (
+                alertRules.map((rule) => (
+                  <tr key={rule.id} className="hover:bg-paper-50 transition-colors">
+                    <td className="py-3 px-3">
+                      <div className="font-semibold text-ink-900">{rule.name}</div>
+                      <div className="font-mono text-[11px] text-forest-800 mt-0.5">
+                        {rule.signal}
+                      </div>
+                    </td>
+                    <td className="py-3 px-3 font-mono text-ink-700">
+                      {rule.condition} {rule.threshold}
+                    </td>
+                    <td className="py-3 px-3 font-mono text-ink-600">{rule.duration}</td>
+                    <td className="py-3 px-3">
+                      <span
+                        className={`text-[10px] font-bold px-2 py-0.5 rounded uppercase ${
+                          rule.severity === 'critical'
+                            ? 'bg-coral-100 text-coral-800'
+                            : 'bg-sand-200 text-sand-500'
+                        }`}
+                      >
+                        {rule.severity}
+                      </span>
+                    </td>
+                    <td className="py-3 px-3">
+                      <div className="flex items-center gap-1.5">
+                        {rule.channels.map((ch, idx) => (
+                          <span
+                            key={idx}
+                            className="text-[10px] uppercase font-mono px-1.5 py-0.5 rounded bg-paper-100 border border-border text-ink-700"
+                          >
+                            {ch}
+                          </span>
+                        ))}
+                      </div>
+                    </td>
+                    <td className="py-3 px-3 text-right">
+                      <div className="flex items-center justify-end gap-1.5">
+                        <button
+                          onClick={() => canManageAlerts && toggleAlertRule(rule.id)}
+                          disabled={!canManageAlerts}
+                          className={`px-3 py-1 rounded-full text-xs font-semibold transition-colors ${
+                            !canManageAlerts
+                              ? 'opacity-60 cursor-not-allowed bg-paper-100 text-ink-400'
+                              : rule.enabled
+                                ? 'bg-forest-100 text-forest-800 hover:bg-forest-200'
+                                : 'bg-paper-200 text-ink-500 hover:bg-paper-300'
+                          }`}
+                          title={
+                            !canManageAlerts
+                              ? `Requires Responder, Admin, or Owner role`
+                              : undefined
+                          }
+                        >
+                          {rule.enabled ? 'Enabled' : 'Paused'}
+                        </button>
+                        {canManageAlerts && (
+                          <button
+                            onClick={() => deleteAlertRule?.(rule.id)}
+                            className="p-1 rounded text-ink-400 hover:text-coral-700 hover:bg-coral-50 transition-colors"
+                            title="Delete alert rule"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                ))
+              )}
             </tbody>
           </table>
         </div>

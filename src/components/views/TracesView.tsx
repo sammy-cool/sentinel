@@ -139,12 +139,21 @@ export function TracesView() {
   }, [traces, TRACE_CATALOG, isSandboxMode]);
 
   const [activeTraceId, setActiveTraceId] = useState<string>(
-    effectiveCatalog[0]?.id || 'tr_3c2d1e0f9a8b'
+    effectiveCatalog[0]?.id || (effectiveCatalog[0] as any)?.traceId || ''
   );
+
+  React.useEffect(() => {
+    if (effectiveCatalog.length > 0) {
+      if (!effectiveCatalog.some((t: any) => (t.id || t.traceId) === activeTraceId)) {
+        setActiveTraceId(effectiveCatalog[0].id || (effectiveCatalog[0] as any).traceId);
+      }
+    }
+  }, [effectiveCatalog, activeTraceId]);
+
   const activeTraceItem =
     effectiveCatalog.find((t: any) => t.id === activeTraceId || t.traceId === activeTraceId) ||
     effectiveCatalog[0] ||
-    (TRACE_CATALOG[0] as any);
+    null;
 
   const rootSpan: TraceSpan = React.useMemo(() => {
     return (

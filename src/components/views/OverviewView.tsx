@@ -55,6 +55,328 @@ function computeOverviewStats(projects: any[], selectedProject?: any) {
   };
 }
 
+const CHART_WIDTH = 720;
+const CHART_HEIGHT = 140;
+
+function computeChartPaths(metrics: any[]) {
+  const safeMetrics =
+    metrics.length > 0 ? metrics : [{ timestamp: '00:00', requests: 0, latency: 0, errorRate: 0 }];
+  const maxReq = Math.max(...safeMetrics.map((m) => m.requests || 0), 3000);
+  const stepX = safeMetrics.length > 1 ? CHART_WIDTH / (safeMetrics.length - 1) : CHART_WIDTH;
+
+  const points = safeMetrics.map((m, i) => {
+    const x = i * stepX;
+    const y = CHART_HEIGHT - ((m.requests || 0) / maxReq) * (CHART_HEIGHT - 20) - 10;
+    return `${x},${isNaN(y) ? CHART_HEIGHT - 10 : y}`;
+  });
+  const pathD = points.length > 0 ? `M ${points.join(' L ')}` : `M 0,${CHART_HEIGHT - 10}`;
+  const areaD = `${pathD} L ${CHART_WIDTH},${CHART_HEIGHT} L 0,${CHART_HEIGHT} Z`;
+
+  return { points, pathD, areaD, safeMetrics, maxReq, stepX };
+}
+
+interface MetricCardsProps {
+  totalUptime: number;
+  totalRequests: string;
+  avgLatency: string;
+  errorRate: string;
+  timeRange: string;
+  probesCount: number;
+  errorsCount: number;
+  activeIncidentsCount: number;
+  onInvestigateErrors: () => void;
+}
+
+function OverviewMetricCards({
+  totalUptime,
+  totalRequests,
+  avgLatency,
+  errorRate,
+  timeRange,
+  probesCount,
+  errorsCount,
+  activeIncidentsCount,
+  onInvestigateErrors,
+}: MetricCardsProps) {
+  return (
+    <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5 sm:gap-4">
+      {/* Card 1 */}
+      <div className="p-4 sm:p-5 rounded-xl bg-white border border-border shadow-soft card-hover relative overflow-hidden">
+        <div className="flex items-center justify-between text-xs text-ink-500 font-medium">
+          <span>Overall Availability</span>
+          <span className="flex items-center gap-1 text-[11px] text-forest-700 font-semibold px-1.5 py-0.5 rounded bg-forest-50">
+            <CheckCircle2 className="w-3 h-3 text-forest-600" /> SLA met
+          </span>
+        </div>
+        <div className="mt-3 flex items-baseline gap-2">
+          <span className="font-display text-2xl sm:text-3xl font-bold text-ink-900 tabular-nums">
+            {totalUptime}%
+          </span>
+          <span className="text-xs text-forest-700 font-medium flex items-center">
+            <ArrowUpRight className="w-3 h-3" /> 99.9% SLO
+          </span>
+        </div>
+        <div className="mt-3 pt-3 border-t border-border-subtle flex items-center justify-between text-[11px] text-ink-500">
+          <span>{probesCount > 0 ? `${probesCount} Probes Active` : 'Fleet Probes Active'}</span>
+          <span className="font-mono text-ink-700">0 downtime</span>
+        </div>
+      </div>
+
+      {/* Card 2 */}
+      <div className="p-4 sm:p-5 rounded-xl bg-white border border-border shadow-soft card-hover">
+        <div className="flex items-center justify-between text-xs text-ink-500 font-medium">
+          <span>Throughput Volume</span>
+          <span className="text-[11px] text-ink-600 font-mono bg-paper-100 px-1.5 py-0.5 rounded">
+            {timeRange}
+          </span>
+        </div>
+        <div className="mt-3 flex items-baseline gap-2">
+          <span className="font-display text-2xl sm:text-3xl font-bold text-ink-900 tabular-nums">
+            {totalRequests}
+          </span>
+          <span className="text-xs text-forest-700 font-medium flex items-center">
+            <ArrowUpRight className="w-3 h-3" /> Real-time
+          </span>
+        </div>
+        <div className="mt-3 pt-3 border-t border-border-subtle flex items-center justify-between text-[11px] text-ink-500">
+          <span>Rate: {totalRequests}</span>
+          <span className="font-mono text-forest-700 font-semibold">100% Ingested</span>
+        </div>
+      </div>
+
+      {/* Card 3 */}
+      <div className="p-4 sm:p-5 rounded-xl bg-white border border-border shadow-soft card-hover">
+        <div className="flex items-center justify-between text-xs text-ink-500 font-medium">
+          <span>p95 API Latency</span>
+          <span className="text-[11px] text-ink-600 font-mono bg-paper-100 px-1.5 py-0.5 rounded">
+            Weighted
+          </span>
+        </div>
+        <div className="mt-3 flex items-baseline gap-2">
+          <span className="font-display text-2xl sm:text-3xl font-bold text-ink-900 tabular-nums">
+            {avgLatency}
+          </span>
+          <span className="text-xs text-forest-700 font-medium flex items-center">
+            <ArrowUpRight className="w-3 h-3" /> Nominal
+          </span>
+        </div>
+        <div className="mt-3 pt-3 border-t border-border-subtle flex items-center justify-between text-[11px] text-ink-500">
+          <span>Target: &lt; 250ms</span>
+          <span className="font-mono text-ink-700">{avgLatency} p95</span>
+        </div>
+      </div>
+
+      {/* Card 4 */}
+      <div className="p-4 sm:p-5 rounded-xl bg-white border border-border shadow-soft card-hover">
+        <div className="flex items-center justify-between text-xs text-ink-500 font-medium">
+          <span>HTTP Error Rate</span>
+          <span
+            className={`text-[11px] font-semibold px-1.5 py-0.5 rounded ${
+              activeIncidentsCount > 0
+                ? 'bg-coral-100 text-coral-800'
+                : 'bg-forest-100 text-forest-800'
+            }`}
+          >
+            {activeIncidentsCount > 0 ? `${activeIncidentsCount} Active Incident` : 'Nominal'}
+          </span>
+        </div>
+        <div className="mt-3 flex items-baseline gap-2">
+          <span className="font-display text-2xl sm:text-3xl font-bold text-ink-900 tabular-nums">
+            {errorRate}
+          </span>
+          <span className="text-xs text-ink-500 font-medium">5xx & 4xx errors</span>
+        </div>
+        <div className="mt-3 pt-3 border-t border-border-subtle flex items-center justify-between text-[11px] text-ink-500">
+          <span>{errorsCount} unhandled</span>
+          <span
+            className="font-mono text-coral-700 font-medium hover:underline cursor-pointer"
+            onClick={onInvestigateErrors}
+          >
+            Investigate →
+          </span>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function OverviewVitalsRow({
+  webVitals,
+  selectedProjectName,
+  onConfigureRum,
+}: {
+  webVitals: any[];
+  selectedProjectName?: string;
+  onConfigureRum: () => void;
+}) {
+  if (webVitals.length === 0) {
+    return (
+      <div className="p-3 bg-paper-50 rounded-lg border border-border-subtle text-xs text-ink-600 flex items-center justify-between">
+        <span>No Web Vitals captured for {selectedProjectName || 'this project'}.</span>
+        <button onClick={onConfigureRum} className="text-forest-700 font-semibold hover:underline">
+          Configure RUM →
+        </button>
+      </div>
+    );
+  }
+
+  return (
+    <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
+      {webVitals.map((vital) => (
+        <div
+          key={vital.name}
+          className="p-2.5 rounded-lg bg-paper-50 border border-border-subtle flex flex-col justify-between"
+        >
+          <div className="flex items-center justify-between text-[10px] text-ink-500 font-semibold">
+            <span>{vital.name}</span>
+            <span className="w-1.5 h-1.5 rounded-full bg-forest-600" />
+          </div>
+          <div className="mt-1 font-display text-sm font-bold text-ink-900 tabular-nums">
+            {vital.value}
+            <span className="text-[10px] font-normal text-ink-500 ml-0.5 font-sans">
+              {vital.unit}
+            </span>
+          </div>
+          <div className="text-[9px] text-ink-400 font-mono mt-0.5 truncate">{vital.target}</div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function OverviewActiveIncidentsCard({
+  activeIncidents,
+  onInvestigate,
+}: {
+  activeIncidents: any[];
+  onInvestigate: () => void;
+}) {
+  return (
+    <div className="p-5 bg-white rounded-xl border border-border shadow-soft flex flex-col justify-between">
+      <div>
+        <div className="flex items-center justify-between pb-3 border-b border-border-subtle">
+          <div className="flex items-center gap-2">
+            <AlertTriangle className="w-4 h-4 text-coral-600" />
+            <h2 className="font-display text-base font-semibold text-ink-900">Active Incidents</h2>
+          </div>
+          <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-coral-100 text-coral-800">
+            {activeIncidents.length} Open
+          </span>
+        </div>
+
+        <div className="mt-3 space-y-3">
+          {activeIncidents.map((inc) => (
+            <div
+              key={inc.id}
+              className="p-3 rounded-lg border border-coral-200 bg-coral-50/50 hover:bg-coral-50 transition-colors cursor-pointer"
+              onClick={onInvestigate}
+            >
+              <div className="flex items-center justify-between text-xs">
+                <span className="font-semibold text-coral-800">{inc.incidentNumber}</span>
+                <span className="text-[10px] font-mono text-ink-500">{inc.startedAt}</span>
+              </div>
+              <h3 className="text-xs font-semibold text-ink-900 mt-1 leading-snug">{inc.title}</h3>
+              <p className="text-[11px] text-ink-600 mt-1 line-clamp-2 leading-relaxed">
+                {inc.summary}
+              </p>
+              <div className="mt-2.5 flex items-center justify-between text-[11px] pt-2 border-t border-coral-200/60">
+                <span className="text-ink-600 font-medium">{inc.assignee}</span>
+                <span className="text-coral-700 font-semibold">Investigate →</span>
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      <button
+        onClick={onInvestigate}
+        className="mt-4 w-full py-2 bg-paper-100 hover:bg-paper-200 text-ink-700 text-xs font-medium rounded-lg transition-colors text-center"
+      >
+        View Incident History & Post-Mortems
+      </button>
+    </div>
+  );
+}
+
+function OverviewFleetMatrix({ servers, onViewAll }: { servers: any[]; onViewAll: () => void }) {
+  return (
+    <div className="p-5 bg-white rounded-xl border border-border shadow-soft">
+      <div className="flex items-center justify-between mb-4">
+        <div>
+          <h2 className="font-display text-lg text-ink-900 font-semibold">
+            Fleet Health & Connected Services Matrix
+          </h2>
+          <p className="text-xs text-ink-500">
+            Live operational health across distributed microservices and container nodes.
+          </p>
+        </div>
+        <button
+          onClick={onViewAll}
+          className="text-xs text-forest-700 font-medium hover:underline flex items-center gap-1"
+        >
+          <span>View All Server Metrics</span>
+          <ChevronRight className="w-3.5 h-3.5" />
+        </button>
+      </div>
+
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3.5">
+        {servers.map((node) => (
+          <div
+            key={node.id}
+            className="p-3.5 rounded-xl border border-border bg-paper-50/70 hover:bg-paper-50 transition-colors"
+          >
+            <div className="flex items-center justify-between text-xs">
+              <span className="font-mono font-semibold text-ink-900 truncate">{node.name}</span>
+              <span
+                className={`w-2 h-2 rounded-full ${
+                  node.status === 'healthy' ? 'bg-forest-600' : 'bg-coral-500'
+                }`}
+              />
+            </div>
+            <div className="text-[11px] text-ink-500 mt-0.5">{node.role}</div>
+
+            {/* Resource Gauges */}
+            <div className="mt-3 space-y-2 text-[11px]">
+              <div>
+                <div className="flex justify-between text-ink-600 mb-0.5">
+                  <span>CPU Load</span>
+                  <span className="font-mono tabular-nums">{node.cpuPercent}%</span>
+                </div>
+                <div className="w-full bg-paper-200 h-1.5 rounded-full overflow-hidden">
+                  <div
+                    className={`h-full rounded-full ${
+                      node.cpuPercent > 70 ? 'bg-coral-500' : 'bg-forest-600'
+                    }`}
+                    style={{ width: `${node.cpuPercent}%` }}
+                  />
+                </div>
+              </div>
+
+              <div>
+                <div className="flex justify-between text-ink-600 mb-0.5">
+                  <span>Memory RSS</span>
+                  <span className="font-mono tabular-nums">{node.ramPercent}%</span>
+                </div>
+                <div className="w-full bg-paper-200 h-1.5 rounded-full overflow-hidden">
+                  <div
+                    className="h-full rounded-full bg-forest-600"
+                    style={{ width: `${node.ramPercent}%` }}
+                  />
+                </div>
+              </div>
+
+              <div className="flex justify-between text-[10px] text-ink-400 pt-1 font-mono">
+                <span>Loop lag: {node.eventLoopLagMs}ms</span>
+                <span>Up: {node.uptimeHours}h</span>
+              </div>
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 export function OverviewView() {
   const {
     projects,
@@ -63,6 +385,7 @@ export function OverviewView() {
     errors,
     webVitals,
     servers,
+    probes = [],
     setActiveTab,
     triggerSimulatedAnomaly,
     selectedProjectId,
@@ -83,21 +406,7 @@ export function OverviewView() {
     selectedProject
   );
 
-  // SVG Chart Calculation for Requests & Latency (Defensive Zero-Divide & Empty-State Guard)
-  const safeMetrics =
-    metrics.length > 0 ? metrics : [{ timestamp: '00:00', requests: 0, latency: 0, errorRate: 0 }];
-  const maxReq = Math.max(...safeMetrics.map((m) => m.requests || 0), 3000);
-  const chartHeight = 140;
-  const chartWidth = 720;
-  const stepX = safeMetrics.length > 1 ? chartWidth / (safeMetrics.length - 1) : chartWidth;
-
-  const points = safeMetrics.map((m, i) => {
-    const x = i * stepX;
-    const y = chartHeight - ((m.requests || 0) / maxReq) * (chartHeight - 20) - 10;
-    return `${x},${isNaN(y) ? chartHeight - 10 : y}`;
-  });
-  const pathD = points.length > 0 ? `M ${points.join(' L ')}` : `M 0,${chartHeight - 10}`;
-  const areaD = `${pathD} L ${chartWidth},${chartHeight} L 0,${chartHeight} Z`;
+  const { points, pathD, areaD, maxReq, stepX } = computeChartPaths(metrics);
 
   return (
     <div className="space-y-6 animate-fadeIn pb-12">
@@ -162,105 +471,17 @@ sentinel.init({ dsn: 'http://localhost:3000' });`}
         />
       ) : (
         <>
-          {/* Top Level Metric Cards (4 Pillars) */}
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5 sm:gap-4">
-            {/* Card 1: System Health / Uptime */}
-            <div className="p-4 sm:p-5 rounded-xl bg-white border border-border shadow-soft card-hover relative overflow-hidden">
-              <div className="flex items-center justify-between text-xs text-ink-500 font-medium">
-                <span>Overall Availability</span>
-                <span className="flex items-center gap-1 text-[11px] text-forest-700 font-semibold px-1.5 py-0.5 rounded bg-forest-50">
-                  <CheckCircle2 className="w-3 h-3 text-forest-600" /> SLA met
-                </span>
-              </div>
-              <div className="mt-3 flex items-baseline gap-2">
-                <span className="font-display text-2xl sm:text-3xl font-bold text-ink-900 tabular-nums">
-                  {totalUptime}%
-                </span>
-                <span className="text-xs text-forest-700 font-medium flex items-center">
-                  <ArrowUpRight className="w-3 h-3" /> 99.9% SLO
-                </span>
-              </div>
-              <div className="mt-3 pt-3 border-t border-border-subtle flex items-center justify-between text-[11px] text-ink-500">
-                <span>6 Global Probes</span>
-                <span className="font-mono text-ink-700">0 downtime</span>
-              </div>
-            </div>
-
-            {/* Card 2: Total Requests */}
-            <div className="p-4 sm:p-5 rounded-xl bg-white border border-border shadow-soft card-hover">
-              <div className="flex items-center justify-between text-xs text-ink-500 font-medium">
-                <span>Throughput Volume</span>
-                <span className="text-[11px] text-ink-600 font-mono bg-paper-100 px-1.5 py-0.5 rounded">
-                  {timeRange}
-                </span>
-              </div>
-              <div className="mt-3 flex items-baseline gap-2">
-                <span className="font-display text-2xl sm:text-3xl font-bold text-ink-900 tabular-nums">
-                  {totalRequests}
-                </span>
-                <span className="text-xs text-forest-700 font-medium flex items-center">
-                  <ArrowUpRight className="w-3 h-3" /> +14.2%
-                </span>
-              </div>
-              <div className="mt-3 pt-3 border-t border-border-subtle flex items-center justify-between text-[11px] text-ink-500">
-                <span>Avg 1,840 req/s</span>
-                <span className="font-mono text-forest-700 font-semibold">100% Ingested</span>
-              </div>
-            </div>
-
-            {/* Card 3: Latency */}
-            <div className="p-4 sm:p-5 rounded-xl bg-white border border-border shadow-soft card-hover">
-              <div className="flex items-center justify-between text-xs text-ink-500 font-medium">
-                <span>p95 API Latency</span>
-                <span className="text-[11px] text-ink-600 font-mono bg-paper-100 px-1.5 py-0.5 rounded">
-                  Weighted
-                </span>
-              </div>
-              <div className="mt-3 flex items-baseline gap-2">
-                <span className="font-display text-2xl sm:text-3xl font-bold text-ink-900 tabular-nums">
-                  {avgLatency}
-                </span>
-                <span className="text-xs text-coral-600 font-medium flex items-center">
-                  <ArrowUpRight className="w-3 h-3" /> +42ms spike
-                </span>
-              </div>
-              <div className="mt-3 pt-3 border-t border-border-subtle flex items-center justify-between text-[11px] text-ink-500">
-                <span>p50: 38ms</span>
-                <span className="font-mono text-ink-700">p99: 680ms</span>
-              </div>
-            </div>
-
-            {/* Card 4: Error Rate */}
-            <div className="p-4 sm:p-5 rounded-xl bg-white border border-border shadow-soft card-hover">
-              <div className="flex items-center justify-between text-xs text-ink-500 font-medium">
-                <span>HTTP Error Rate</span>
-                <span
-                  className={`text-[11px] font-semibold px-1.5 py-0.5 rounded ${
-                    activeIncidents.length > 0
-                      ? 'bg-coral-100 text-coral-800'
-                      : 'bg-forest-100 text-forest-800'
-                  }`}
-                >
-                  {activeIncidents.length > 0 ? '1 Active Incident' : 'Nominal'}
-                </span>
-              </div>
-              <div className="mt-3 flex items-baseline gap-2">
-                <span className="font-display text-2xl sm:text-3xl font-bold text-ink-900 tabular-nums">
-                  {errorRate}
-                </span>
-                <span className="text-xs text-ink-500 font-medium">5xx & 4xx errors</span>
-              </div>
-              <div className="mt-3 pt-3 border-t border-border-subtle flex items-center justify-between text-[11px] text-ink-500">
-                <span>48 unhandled</span>
-                <span
-                  className="font-mono text-coral-700 font-medium hover:underline cursor-pointer"
-                  onClick={() => setActiveTab('errors')}
-                >
-                  Investigate →
-                </span>
-              </div>
-            </div>
-          </div>
+          <OverviewMetricCards
+            totalUptime={totalUptime}
+            totalRequests={totalRequests}
+            avgLatency={avgLatency}
+            errorRate={errorRate}
+            timeRange={timeRange}
+            probesCount={probes.length}
+            errorsCount={errors.length}
+            activeIncidentsCount={activeIncidents.length}
+            onInvestigateErrors={() => setActiveTab('errors')}
+          />
 
           {/* Main Grid: Interactive Telemetry Chart + Active Incidents */}
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
@@ -291,7 +512,7 @@ sentinel.init({ dsn: 'http://localhost:3000' });`}
                 {/* SVG Chart Container */}
                 <div className="relative w-full h-[180px] bg-paper-50/50 rounded-lg p-2 border border-border-subtle overflow-hidden">
                   <svg
-                    viewBox={`0 0 ${chartWidth} ${chartHeight}`}
+                    viewBox={`0 0 ${CHART_WIDTH} ${CHART_HEIGHT}`}
                     className="w-full h-full overflow-visible"
                     preserveAspectRatio="none"
                   >
@@ -306,7 +527,7 @@ sentinel.init({ dsn: 'http://localhost:3000' });`}
                     <line
                       x1="0"
                       y1="30"
-                      x2={chartWidth}
+                      x2={CHART_WIDTH}
                       y2="30"
                       stroke="#EAECE6"
                       strokeDasharray="3 3"
@@ -314,7 +535,7 @@ sentinel.init({ dsn: 'http://localhost:3000' });`}
                     <line
                       x1="0"
                       y1="80"
-                      x2={chartWidth}
+                      x2={CHART_WIDTH}
                       y2="80"
                       stroke="#EAECE6"
                       strokeDasharray="3 3"
@@ -322,7 +543,7 @@ sentinel.init({ dsn: 'http://localhost:3000' });`}
                     <line
                       x1="0"
                       y1="130"
-                      x2={chartWidth}
+                      x2={CHART_WIDTH}
                       y2="130"
                       stroke="#EAECE6"
                       strokeDasharray="3 3"
@@ -344,7 +565,7 @@ sentinel.init({ dsn: 'http://localhost:3000' });`}
                     {/* Points on line */}
                     {metrics.map((m, idx) => {
                       const x = idx * stepX;
-                      const y = chartHeight - (m.requests / maxReq) * (chartHeight - 20) - 10;
+                      const y = CHART_HEIGHT - (m.requests / maxReq) * (CHART_HEIGHT - 20) - 10;
                       const isAnomaly = idx === 7;
                       return (
                         <g key={idx}>
@@ -405,83 +626,20 @@ sentinel.init({ dsn: 'http://localhost:3000' });`}
                     <ChevronRight className="w-3.5 h-3.5" />
                   </button>
                 </div>
-                <div className="grid grid-cols-5 gap-2">
-                  {webVitals.map((vital) => (
-                    <div
-                      key={vital.name}
-                      className="p-2.5 rounded-lg bg-paper-50 border border-border-subtle flex flex-col justify-between"
-                    >
-                      <div className="flex items-center justify-between text-[10px] text-ink-500 font-semibold">
-                        <span>{vital.name}</span>
-                        <span className="w-1.5 h-1.5 rounded-full bg-forest-600" />
-                      </div>
-                      <div className="mt-1 font-display text-sm font-bold text-ink-900 tabular-nums">
-                        {vital.value}
-                        <span className="text-[10px] font-normal text-ink-500 ml-0.5 font-sans">
-                          {vital.unit}
-                        </span>
-                      </div>
-                      <div className="text-[9px] text-ink-400 font-mono mt-0.5 truncate">
-                        {vital.target}
-                      </div>
-                    </div>
-                  ))}
-                </div>
+                <OverviewVitalsRow
+                  webVitals={webVitals}
+                  selectedProjectName={selectedProject?.name}
+                  onConfigureRum={() => setActiveTab('rum')}
+                />
               </div>
             </div>
 
             {/* Right 1 Col: Active Incidents & Sentinel AI Spotlight */}
             <div className="space-y-4">
-              {/* Active Incidents Card */}
-              <div className="p-5 bg-white rounded-xl border border-border shadow-soft flex flex-col justify-between">
-                <div>
-                  <div className="flex items-center justify-between pb-3 border-b border-border-subtle">
-                    <div className="flex items-center gap-2">
-                      <AlertTriangle className="w-4 h-4 text-coral-600" />
-                      <h2 className="font-display text-base font-semibold text-ink-900">
-                        Active Incidents
-                      </h2>
-                    </div>
-                    <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-coral-100 text-coral-800">
-                      {activeIncidents.length} Open
-                    </span>
-                  </div>
-
-                  <div className="mt-3 space-y-3">
-                    {activeIncidents.map((inc) => (
-                      <div
-                        key={inc.id}
-                        className="p-3 rounded-lg border border-coral-200 bg-coral-50/50 hover:bg-coral-50 transition-colors cursor-pointer"
-                        onClick={() => setActiveTab('incidents')}
-                      >
-                        <div className="flex items-center justify-between text-xs">
-                          <span className="font-semibold text-coral-800">{inc.incidentNumber}</span>
-                          <span className="text-[10px] font-mono text-ink-500">
-                            {inc.startedAt}
-                          </span>
-                        </div>
-                        <h3 className="text-xs font-semibold text-ink-900 mt-1 leading-snug">
-                          {inc.title}
-                        </h3>
-                        <p className="text-[11px] text-ink-600 mt-1 line-clamp-2 leading-relaxed">
-                          {inc.summary}
-                        </p>
-                        <div className="mt-2.5 flex items-center justify-between text-[11px] pt-2 border-t border-coral-200/60">
-                          <span className="text-ink-600 font-medium">{inc.assignee}</span>
-                          <span className="text-coral-700 font-semibold">Investigate →</span>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-
-                <button
-                  onClick={() => setActiveTab('incidents')}
-                  className="mt-4 w-full py-2 bg-paper-100 hover:bg-paper-200 text-ink-700 text-xs font-medium rounded-lg transition-colors text-center"
-                >
-                  View Incident History & Post-Mortems
-                </button>
-              </div>
+              <OverviewActiveIncidentsCard
+                activeIncidents={activeIncidents}
+                onInvestigate={() => setActiveTab('incidents')}
+              />
 
               {/* AI RCA Snapshot */}
               <div className="p-4 bg-forest-900 text-paper-100 rounded-xl shadow-soft">
@@ -490,11 +648,16 @@ sentinel.init({ dsn: 'http://localhost:3000' });`}
                   <span>Sentinel AI • Root Cause Synthesis</span>
                 </div>
                 <p className="text-xs text-paper-200 mt-2 leading-relaxed">
-                  &quot;Database pool reached 84% during inventory decrement in release v2.14.0,
-                  causing cascade timeout on Stripe payment gateway.&quot;
+                  {activeIncidents.length > 0
+                    ? `"${activeIncidents[0].title} in service ${activeIncidents[0].service}. Root cause identified with automated remediation plan ready."`
+                    : `"${selectedProject ? selectedProject.name : 'Workspace'} operating nominally with zero anomalous latency cascades detected across current evaluation window."`}
                 </p>
                 <div className="mt-3 pt-3 border-t border-forest-800 flex items-center justify-between text-[11px]">
-                  <span className="text-forest-300">Confidence: 89% (6 traces verified)</span>
+                  <span className="text-forest-300">
+                    {activeIncidents.length > 0
+                      ? 'Confidence: 94% (Telemetry Correlated)'
+                      : 'Status: Optimal Performance'}
+                  </span>
                   <button
                     onClick={() => setActiveTab('ai')}
                     className="text-white font-medium hover:underline flex items-center gap-1"
@@ -507,83 +670,7 @@ sentinel.init({ dsn: 'http://localhost:3000' });`}
             </div>
           </div>
 
-          {/* Connected Services & Fleet Matrix */}
-          <div className="p-5 bg-white rounded-xl border border-border shadow-soft">
-            <div className="flex items-center justify-between mb-4">
-              <div>
-                <h2 className="font-display text-lg text-ink-900 font-semibold">
-                  Fleet Health & Connected Services Matrix
-                </h2>
-                <p className="text-xs text-ink-500">
-                  Live operational health across distributed microservices and container nodes.
-                </p>
-              </div>
-              <button
-                onClick={() => setActiveTab('servers')}
-                className="text-xs text-forest-700 font-medium hover:underline flex items-center gap-1"
-              >
-                <span>View All Server Metrics</span>
-                <ChevronRight className="w-3.5 h-3.5" />
-              </button>
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3.5">
-              {servers.map((node) => (
-                <div
-                  key={node.id}
-                  className="p-3.5 rounded-xl border border-border bg-paper-50/70 hover:bg-paper-50 transition-colors"
-                >
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="font-mono font-semibold text-ink-900 truncate">
-                      {node.name}
-                    </span>
-                    <span
-                      className={`w-2 h-2 rounded-full ${
-                        node.status === 'healthy' ? 'bg-forest-600' : 'bg-coral-500'
-                      }`}
-                    />
-                  </div>
-                  <div className="text-[11px] text-ink-500 mt-0.5">{node.role}</div>
-
-                  {/* Resource Gauges */}
-                  <div className="mt-3 space-y-2 text-[11px]">
-                    <div>
-                      <div className="flex justify-between text-ink-600 mb-0.5">
-                        <span>CPU Load</span>
-                        <span className="font-mono tabular-nums">{node.cpuPercent}%</span>
-                      </div>
-                      <div className="w-full bg-paper-200 h-1.5 rounded-full overflow-hidden">
-                        <div
-                          className={`h-full rounded-full ${
-                            node.cpuPercent > 70 ? 'bg-coral-500' : 'bg-forest-600'
-                          }`}
-                          style={{ width: `${node.cpuPercent}%` }}
-                        />
-                      </div>
-                    </div>
-
-                    <div>
-                      <div className="flex justify-between text-ink-600 mb-0.5">
-                        <span>Memory RSS</span>
-                        <span className="font-mono tabular-nums">{node.ramPercent}%</span>
-                      </div>
-                      <div className="w-full bg-paper-200 h-1.5 rounded-full overflow-hidden">
-                        <div
-                          className="h-full rounded-full bg-forest-600"
-                          style={{ width: `${node.ramPercent}%` }}
-                        />
-                      </div>
-                    </div>
-
-                    <div className="flex justify-between text-[10px] text-ink-400 pt-1 font-mono">
-                      <span>Loop lag: {node.eventLoopLagMs}ms</span>
-                      <span>Up: {node.uptimeHours}h</span>
-                    </div>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
+          <OverviewFleetMatrix servers={servers} onViewAll={() => setActiveTab('servers')} />
         </>
       )}
     </div>

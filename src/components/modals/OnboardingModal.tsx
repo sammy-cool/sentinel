@@ -414,6 +414,7 @@ export function OnboardingModal() {
           Authorization: `Bearer ${createdProject.ingestionKey}`,
         },
         body: JSON.stringify({
+          projectId: createdProject.id,
           logs: [
             {
               level: 'INFO',
@@ -438,10 +439,35 @@ export function OnboardingModal() {
           ],
           spans: [
             {
+              traceId: `tr_${Date.now().toString(36)}_hs`,
               name: 'sentinel.handshake',
               service: `${createdProject.slug}-app`,
-              durationMs: 42,
+              durationMs: 24,
               status: 'ok',
+            },
+            {
+              traceId: `tr_${Date.now().toString(36)}_rt`,
+              name: `GET /${createdProject.slug}`,
+              service: `${createdProject.slug}-web`,
+              durationMs: 38,
+              status: 'ok',
+              tags: {
+                'http.method': 'GET',
+                'http.route': `/${createdProject.slug}`,
+                'http.status_code': '200',
+              },
+            },
+            {
+              traceId: `tr_${Date.now().toString(36)}_hl`,
+              name: 'GET /api/v1/health',
+              service: `${createdProject.slug}-app`,
+              durationMs: 14,
+              status: 'ok',
+              tags: {
+                'http.method': 'GET',
+                'http.route': '/api/v1/health',
+                'http.status_code': '200',
+              },
             },
           ],
           vitals: [

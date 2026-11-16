@@ -26,11 +26,26 @@ export function SettingsView() {
   const [retentionLogs, setRetentionLogs] = useState('14');
   const [retentionTraces, setRetentionTraces] = useState('7');
   const [allowedDomains, setAllowedDomains] = useState(
-    'store.sentinel.dev\napp.sentinel.dev\nauth.sentinel.dev'
+    'sentinel-e73v.onrender.com\nlocalhost:3000\n*.onrender.com'
   );
   const [pruning, setPruning] = useState(false);
 
   React.useEffect(() => {
+    // Restore saved domains or initialize with active deployment origin
+    if (typeof window !== 'undefined') {
+      const saved = localStorage.getItem('sentinel_allowed_domains');
+      if (saved) {
+        setAllowedDomains(saved);
+      } else {
+        const host = window.location.host;
+        setAllowedDomains(
+          host.includes('onrender.com') || host.includes('sentinel')
+            ? `${host}\nlocalhost:3000\n*.onrender.com`
+            : `${host}\nlocalhost:3000`
+        );
+      }
+    }
+
     fetch('/api/v1/settings/retention')
       .then((res) => res.json())
       .then((json) => {
@@ -90,6 +105,10 @@ export function SettingsView() {
         `Updated telemetry retention: logs ${retentionLogs}d, traces ${retentionTraces}d, metrics ${retentionMetrics}d`
       );
     } catch (_) {}
+
+    if (typeof window !== 'undefined') {
+      localStorage.setItem('sentinel_allowed_domains', allowedDomains);
+    }
 
     addToast({
       type: 'success',
@@ -318,8 +337,16 @@ export function SettingsView() {
           rows={3}
           value={allowedDomains}
           onChange={(e) => setAllowedDomains(e.target.value)}
+          placeholder="sentinel-e73v.onrender.com&#10;localhost:3000&#10;*.onrender.com"
           className="w-full p-3 rounded-lg border border-border font-mono text-xs text-ink-900 bg-paper-50 focus:outline-none focus:ring-2 focus:ring-forest-600"
         />
+        <div className="flex flex-wrap items-center gap-2 text-[11px] text-ink-500 pt-1">
+          <span className="font-semibold text-ink-700">Active Deployment:</span>
+          <span className="px-2 py-0.5 rounded bg-forest-50 border border-forest-200 text-forest-800 font-mono text-[10px]">
+            sentinel-e73v.onrender.com
+          </span>
+          <span>(Enter one domain per line. Wildcards such as *.onrender.com are supported).</span>
+        </div>
       </div>
     </div>
   );

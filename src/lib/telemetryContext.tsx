@@ -671,6 +671,47 @@ export function TelemetryProvider({ children }: { children: ReactNode }) {
       setErrors((prev) => [newErr, ...prev]);
     }
 
+    const currentActiveProj = projects.find((p) => p.id === selectedProjectId) || projects[0];
+    if (currentActiveProj) {
+      fetch('/api/v1/ingest/batch', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-sentinel-project-id': currentActiveProj.id,
+          Authorization: `Bearer ${currentActiveProj.ingestionKey}`,
+        },
+        body: JSON.stringify({
+          projectId: currentActiveProj.id,
+          logs: [
+            {
+              level: payload.level,
+              service: payload.service,
+              message: payload.message,
+              traceId: newLog.traceId,
+              attributes: {
+                custom_ingest: true,
+                type: payload.type,
+              },
+            },
+          ],
+          errors:
+            payload.level === 'ERROR'
+              ? [
+                  {
+                    projectId: currentActiveProj.id,
+                    type: payload.type || 'CustomIngestionError',
+                    message: payload.message,
+                    service: payload.service,
+                    line: 12,
+                    col: 8,
+                    file: 'src/custom/handler.ts',
+                  },
+                ]
+              : undefined,
+        }),
+      }).catch(() => {});
+    }
+
     addToast({
       type: 'success',
       title: 'Telemetry Event Ingested',

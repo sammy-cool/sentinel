@@ -602,7 +602,7 @@ export async function initSchema(client: Client = getRawDbClient()): Promise<voi
   try {
     await client.execute('PRAGMA journal_mode = WAL;');
     await client.execute('PRAGMA synchronous = NORMAL;');
-    await client.execute('PRAGMA busy_timeout = 5000;');
+    await client.execute('PRAGMA busy_timeout = 10000;');
     await client.execute('PRAGMA cache_size = -4000;');
   } catch (_) {}
   await client.executeMultiple(SCHEMA_DDL);
@@ -630,18 +630,43 @@ function normalizeArgs(args: any[]): any[] {
   return flattened.map((val) => (val === undefined ? null : val));
 }
 
+async function executeWithRetry(
+  client: Client,
+  stmt: { sql: string; args: any[] },
+  retries = 6,
+  delayMs = 60
+): Promise<any> {
+  let attempt = 0;
+  while (true) {
+    try {
+      return await client.execute(stmt);
+    } catch (err: any) {
+      const isBusy =
+        err?.code === 'SQLITE_BUSY' ||
+        err?.message?.includes('SQLITE_BUSY') ||
+        err?.message?.includes('database is locked');
+      if (isBusy && attempt < retries) {
+        attempt++;
+        await new Promise((r) => setTimeout(r, delayMs * attempt));
+        continue;
+      }
+      throw err;
+    }
+  }
+}
+
 export const db = {
   async query<T = any>(sql: string, ...args: any[]): Promise<T[]> {
     await ensureDbInitialized();
     const flatArgs = normalizeArgs(args);
-    const res = await getRawDbClient().execute({ sql, args: flatArgs });
+    const res = await executeWithRetry(getRawDbClient(), { sql, args: flatArgs });
     return res.rows as unknown as T[];
   },
 
   async queryOne<T = any>(sql: string, ...args: any[]): Promise<T | null> {
     await ensureDbInitialized();
     const flatArgs = normalizeArgs(args);
-    const res = await getRawDbClient().execute({ sql, args: flatArgs });
+    const res = await executeWithRetry(getRawDbClient(), { sql, args: flatArgs });
     return (res.rows[0] as unknown as T) || null;
   },
 
@@ -651,7 +676,7 @@ export const db = {
   ): Promise<{ changes: number; lastInsertRowid?: number | bigint }> {
     await ensureDbInitialized();
     const flatArgs = normalizeArgs(args);
-    const res = await getRawDbClient().execute({ sql, args: flatArgs });
+    const res = await executeWithRetry(getRawDbClient(), { sql, args: flatArgs });
     return { changes: res.rowsAffected, lastInsertRowid: res.lastInsertRowid };
   },
 
@@ -670,19 +695,19 @@ export const db = {
       all: async (...args: any[]) => {
         await ensureDbInitialized();
         const flatArgs = normalizeArgs(args);
-        const res = await getRawDbClient().execute({ sql, args: flatArgs });
+        const res = await executeWithRetry(getRawDbClient(), { sql, args: flatArgs });
         return res.rows as any[];
       },
       get: async (...args: any[]) => {
         await ensureDbInitialized();
         const flatArgs = normalizeArgs(args);
-        const res = await getRawDbClient().execute({ sql, args: flatArgs });
+        const res = await executeWithRetry(getRawDbClient(), { sql, args: flatArgs });
         return (res.rows[0] as any) || null;
       },
       run: async (...args: any[]) => {
         await ensureDbInitialized();
         const flatArgs = normalizeArgs(args);
-        const res = await getRawDbClient().execute({ sql, args: flatArgs });
+        const res = await executeWithRetry(getRawDbClient(), { sql, args: flatArgs });
         return { changes: res.rowsAffected, lastInsertRowid: res.lastInsertRowid };
       },
     };

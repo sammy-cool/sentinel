@@ -95,8 +95,8 @@ export async function POST(req: NextRequest) {
       });
     }
 
-    const demoLogs = await serverStore.getLogs(5, 'proj-demo-sandbox');
-    if (demoLogs.length === 0) {
+    const demoSpans = await serverStore.getTraces(5, 'proj-demo-sandbox');
+    if (demoSpans.length === 0) {
       // Seed realistic demonstration traces
       await serverStore.recordSpan({
         id: 'sp_demo_root',

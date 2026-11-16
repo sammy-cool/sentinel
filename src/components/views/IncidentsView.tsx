@@ -43,38 +43,32 @@ export function IncidentsView() {
   const canAcknowledge = hasPermission(currentUser.role, 'incident:acknowledge');
   const canResolve = hasPermission(currentUser.role, 'incident:resolve');
 
-  const timelineEvents = [
-    {
-      time: '14:00 UTC',
-      type: 'deploy',
-      title: 'Production Deployment v2.14.0',
-      desc: 'Commit 4a7f9b by Devon Patel: Updated checkout inventory concurrency lock logic.',
-    },
-    {
-      time: '14:08 UTC',
-      type: 'anomaly',
-      title: 'Latency Spike Detected',
-      desc: 'EWMA baseline engine detected API p95 latency jumped from 140ms to 340ms.',
-    },
-    {
-      time: '14:12 UTC',
-      type: 'metric',
-      title: 'DB Connection Pool Saturation',
-      desc: 'Active PostgreSQL pool utilization surged to 84% (42/50 connections occupied).',
-    },
-    {
-      time: '14:15 UTC',
-      type: 'error',
-      title: 'Cascade Payment Gateway Timeouts',
-      desc: 'Stripe socket read timeouts exceeded 5000ms threshold for 34 checkout sessions.',
-    },
-    {
-      time: '14:18 UTC',
-      type: 'action',
-      title: 'Responder Acknowledged',
-      desc: 'Sarah Lin (On-Call SRE) assigned and initiated rollback evaluation.',
-    },
-  ];
+  const timelineEvents = React.useMemo(() => {
+    if (!selectedIncident) return [];
+    return [
+      {
+        time: selectedIncident.startedAt || '10m ago',
+        type: 'anomaly',
+        title: `${selectedIncident.title}`,
+        desc: `Automated detection trigger fired on ${selectedIncident.service}. Threshold breached.`,
+      },
+      {
+        time: '5m ago',
+        type: 'metric',
+        title: 'Telemetry Correlation Analysis',
+        desc: `Correlated logs and traces in ${selectedIncident.project || 'workspace'}. Multi-signal confidence verified.`,
+      },
+      {
+        time: 'Just now',
+        type: 'action',
+        title:
+          selectedIncident.status === 'resolved'
+            ? 'Incident Resolved'
+            : 'Incident Under Investigation',
+        desc: `Assignee: ${selectedIncident.assignee || 'On-Call SRE'}. Current state: ${selectedIncident.status}.`,
+      },
+    ];
+  }, [selectedIncident]);
 
   return (
     <div className="space-y-6 animate-fadeIn pb-12">

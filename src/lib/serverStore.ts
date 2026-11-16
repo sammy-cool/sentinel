@@ -496,12 +496,10 @@ class TelemetryStore {
     try {
       const res = await db.prepare('DELETE FROM projects WHERE id = ?').run(id);
       if (res.changes > 0) {
-        await Promise.all([
-          db.prepare('DELETE FROM telemetry_logs WHERE project_id = ?').run(id),
-          db.prepare('DELETE FROM telemetry_spans WHERE project_id = ?').run(id),
-          db.prepare('DELETE FROM telemetry_vitals WHERE project_id = ?').run(id),
-          db.prepare('DELETE FROM telemetry_errors WHERE project_id = ?').run(id),
-        ]);
+        await db.prepare('DELETE FROM telemetry_logs WHERE project_id = ?').run(id);
+        await db.prepare('DELETE FROM telemetry_spans WHERE project_id = ?').run(id);
+        await db.prepare('DELETE FROM telemetry_vitals WHERE project_id = ?').run(id);
+        await db.prepare('DELETE FROM telemetry_errors WHERE project_id = ?').run(id);
         return true;
       }
       return false;
@@ -544,6 +542,20 @@ class TelemetryStore {
       )
       .run(id, p.name, slug, p.platform, p.environment, ingestionKey, domain, schedule, autoRot);
 
+    try {
+      await this.addLog({
+        projectId: id,
+        level: 'INFO',
+        service: `${slug}-app`,
+        message: `Project workspace ${p.name} initialized. Ingestion key minted and ready for telemetry streaming.`,
+        attributes: {
+          platform: p.platform,
+          environment: p.environment,
+          initialized: true,
+        },
+      });
+    } catch (_) {}
+
     return {
       id,
       name: p.name,
@@ -570,7 +582,7 @@ class TelemetryStore {
   public async recordSpan(span: {
     id?: string;
     projectId: string;
-    traceId: string;
+    traceId?: string;
     parentId?: string | null;
     name: string;
     service: string;
@@ -580,13 +592,14 @@ class TelemetryStore {
     tags?: Record<string, string>;
   }): Promise<string> {
     const spanId = span.id || `sp_${crypto.randomBytes(4).toString('hex')}`;
+    const traceId = span.traceId || `tr_${crypto.randomBytes(6).toString('hex')}`;
     if (await this.isProjectPaused(span.projectId)) {
       return spanId;
     }
     await this.getInsertSpanStmt().run(
       spanId,
       span.projectId,
-      span.traceId,
+      traceId,
       span.parentId || null,
       span.name,
       span.service,
@@ -1833,7 +1846,7 @@ class TelemetryStore {
     return this.recordSpan({
       id: span.id,
       projectId: targetProject,
-      traceId: span.traceId,
+      traceId: span.traceId || `tr_${crypto.randomBytes(6).toString('hex')}`,
       parentId: span.parentId,
       name: span.name || 'unnamed_span',
       service: span.service || 'unknown-service',

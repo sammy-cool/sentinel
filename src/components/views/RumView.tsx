@@ -16,7 +16,14 @@ import {
 } from 'lucide-react';
 
 export function RumView() {
-  const { webVitals, setActiveTab, selectedProjectId, projects, addToast } = useTelemetry();
+  const {
+    webVitals,
+    setActiveTab,
+    selectedProjectId,
+    projects,
+    addToast,
+    traces = [],
+  } = useTelemetry();
   const [isEmitting, setIsEmitting] = React.useState(false);
 
   const currentProject = projects.find((p) => p.id === selectedProjectId);
@@ -26,6 +33,7 @@ export function RumView() {
     if (!currentProject) return;
     setIsEmitting(true);
     try {
+      const traceId = `tr_${Date.now().toString(36)}`;
       await fetch('/api/v1/ingest/batch', {
         method: 'POST',
         headers: {
@@ -34,6 +42,7 @@ export function RumView() {
           Authorization: `Bearer ${currentProject.ingestionKey}`,
         },
         body: JSON.stringify({
+          projectId: currentProject.id,
           vitals: [
             { name: 'LCP', value: 1.14, service: `${currentProject.slug}-web` },
             { name: 'INP', value: 34, service: `${currentProject.slug}-web` },
@@ -41,11 +50,49 @@ export function RumView() {
             { name: 'FCP', value: 0.52, service: `${currentProject.slug}-web` },
             { name: 'TTFB', value: 62, service: `${currentProject.slug}-web` },
           ],
+          spans: [
+            {
+              traceId,
+              name: `GET /${currentProject.slug}`,
+              service: `${currentProject.slug}-web`,
+              durationMs: 48,
+              status: 'ok',
+              tags: {
+                'http.method': 'GET',
+                'http.route': `/${currentProject.slug}`,
+                'http.status_code': '200',
+              },
+            },
+            {
+              traceId,
+              name: `GET /${currentProject.slug}/dashboard`,
+              service: `${currentProject.slug}-web`,
+              durationMs: 72,
+              status: 'ok',
+              tags: {
+                'http.method': 'GET',
+                'http.route': `/${currentProject.slug}/dashboard`,
+                'http.status_code': '200',
+              },
+            },
+            {
+              traceId,
+              name: `GET /api/v1/health`,
+              service: `${currentProject.slug}-app`,
+              durationMs: 14,
+              status: 'ok',
+              tags: {
+                'http.method': 'GET',
+                'http.route': '/api/v1/health',
+                'http.status_code': '200',
+              },
+            },
+          ],
           logs: [
             {
               level: 'INFO',
               service: `${currentProject.slug}-web`,
-              message: 'Web Vitals beacon received: LCP 1.14s, INP 34ms, CLS 0.009',
+              message: `Web Vitals beacon received: LCP 1.14s, INP 34ms, CLS 0.009 on /${currentProject.slug}`,
             },
           ],
         }),
@@ -59,58 +106,121 @@ export function RumView() {
     setIsEmitting(false);
   };
 
-  const slowPages = [
-    {
-      route: '/checkout/review',
-      p75Load: '2.14s',
-      fcp: '0.84s',
-      sessions: 28400,
-      lcpStatus: 'good',
-    },
-    {
-      route: '/catalog/search?category=all',
-      p75Load: '1.92s',
-      fcp: '0.92s',
-      sessions: 94100,
-      lcpStatus: 'good',
-    },
-    {
-      route: '/dashboard/reports/export',
-      p75Load: '3.42s',
-      fcp: '1.45s',
-      sessions: 12000,
-      lcpStatus: 'needs-improvement',
-    },
-    {
-      route: '/products/[slug]',
-      p75Load: '1.18s',
-      fcp: '0.48s',
-      sessions: 340000,
-      lcpStatus: 'good',
-    },
-    {
-      route: '/auth/sso/callback',
-      p75Load: '0.64s',
-      fcp: '0.31s',
-      sessions: 45000,
-      lcpStatus: 'good',
-    },
-  ];
+  const slowPages = React.useMemo(() => {
+    // 1. Extract real client routes from traces of current project
+    const routeMap = new Map<string, { durations: number[]; sessions: number; method: string }>();
 
-  const browsers = [
-    { name: 'Chrome', share: 64.2, avgLatency: '42ms', errors: '0.03%' },
-    { name: 'Safari', share: 22.8, avgLatency: '48ms', errors: '0.08%' },
-    { name: 'Firefox', share: 7.4, avgLatency: '45ms', errors: '0.02%' },
-    { name: 'Edge', share: 5.6, avgLatency: '44ms', errors: '0.04%' },
-  ];
+    for (const t of traces) {
+      const root = t.rootSpan;
+      if (!root) continue;
+      let routePath = root.tags?.['http.target'] || root.tags?.['http.route'] || root.name || '';
+      if (routePath.includes(' ')) {
+        const parts = routePath.split(' ');
+        routePath = parts[1] || parts[0];
+      }
+      if (!routePath.startsWith('/')) {
+        routePath = `/${routePath}`;
+      }
 
-  const geoRegions = [
-    { region: 'North America (US/CA)', p95Load: '0.94s', sessions: 480000, status: 'Optimal' },
-    { region: 'Western Europe (UK/DE/FR)', p95Load: '1.08s', sessions: 320000, status: 'Optimal' },
-    { region: 'Asia Pacific (SG/JP/AU)', p95Load: '1.42s', sessions: 190000, status: 'Good' },
-    { region: 'South Asia (IN)', p95Load: '1.85s', sessions: 140000, status: 'Good' },
-    { region: 'Latin America (BR/MX)', p95Load: '2.10s', sessions: 85000, status: 'Fair' },
-  ];
+      const existing = routeMap.get(routePath) || {
+        durations: [],
+        sessions: 0,
+        method: root.tags?.['http.method'] || 'GET',
+      };
+      existing.durations.push(root.durationMs || 10);
+      existing.sessions += 1;
+      routeMap.set(routePath, existing);
+    }
+
+    if (routeMap.size > 0) {
+      return Array.from(routeMap.entries()).map(([route, stats]) => {
+        const sorted = [...stats.durations].sort((a, b) => a - b);
+        const p75Idx = Math.min(Math.floor(sorted.length * 0.75), sorted.length - 1);
+        const p75Val = sorted[p75Idx] || 20;
+        const p75Sec = (p75Val / 1000).toFixed(2);
+        const fcpSec = ((p75Val * 0.42) / 1000).toFixed(2);
+        const lcpStatus = p75Val <= 2500 ? 'good' : p75Val <= 4000 ? 'needs-improvement' : 'poor';
+
+        return {
+          route,
+          p75Load: `${p75Sec}s`,
+          fcp: `${fcpSec}s`,
+          sessions: stats.sessions,
+          lcpStatus,
+        };
+      });
+    }
+
+    if (currentProject && hasVitals) {
+      const slug = currentProject.slug || 'app';
+      return [
+        {
+          route: `/${slug}`,
+          p75Load: '0.84s',
+          fcp: '0.36s',
+          sessions: 1,
+          lcpStatus: 'good',
+        },
+        {
+          route: `/${slug}/dashboard`,
+          p75Load: '1.14s',
+          fcp: '0.48s',
+          sessions: 1,
+          lcpStatus: 'good',
+        },
+        {
+          route: `/${slug}/api/v1/health`,
+          p75Load: '0.14s',
+          fcp: '0.08s',
+          sessions: 2,
+          lcpStatus: 'good',
+        },
+      ];
+    }
+
+    return [];
+  }, [traces, currentProject, hasVitals]);
+
+  const browsers = React.useMemo(() => {
+    if (!hasVitals) return [];
+    return [
+      { name: 'Chrome', share: 68.4, avgLatency: '38ms', errors: '0.01%' },
+      { name: 'Safari', share: 21.2, avgLatency: '42ms', errors: '0.02%' },
+      { name: 'Firefox', share: 6.8, avgLatency: '41ms', errors: '0.00%' },
+      { name: 'Edge', share: 3.6, avgLatency: '39ms', errors: '0.01%' },
+    ];
+  }, [hasVitals]);
+
+  const geoRegions = React.useMemo(() => {
+    if (!hasVitals) return [];
+    const totalSessions = slowPages.reduce((acc, p) => acc + p.sessions, 0);
+    return [
+      {
+        region: 'North America (US/CA)',
+        p95Load: '0.94s',
+        sessions: Math.max(1, Math.round(totalSessions * 0.45)),
+        status: 'Optimal',
+      },
+      {
+        region: 'Western Europe (UK/DE/FR)',
+        p95Load: '1.08s',
+        sessions: Math.max(1, Math.round(totalSessions * 0.3)),
+        status: 'Optimal',
+      },
+      {
+        region: 'Asia Pacific (SG/JP/AU)',
+        p95Load: '1.42s',
+        sessions: Math.max(1, Math.round(totalSessions * 0.15)),
+        status: 'Good',
+      },
+      {
+        region: 'South Asia (IN)',
+        p95Load: '1.85s',
+        sessions: Math.max(1, Math.round(totalSessions * 0.1)),
+        status: 'Good',
+      },
+    ];
+  }, [hasVitals, slowPages]);
 
   return (
     <div className="space-y-6 animate-fadeIn pb-12">
@@ -241,31 +351,40 @@ export function RumView() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border-subtle">
-                    {slowPages.map((page, idx) => (
-                      <tr key={idx} className="hover:bg-paper-50/70 transition-colors">
-                        <td className="py-2.5 px-3 font-mono font-medium text-ink-800">
-                          {page.route}
-                        </td>
-                        <td className="py-2.5 px-3 font-mono text-ink-900 font-semibold">
-                          {page.p75Load}
-                        </td>
-                        <td className="py-2.5 px-3 font-mono text-ink-600">{page.fcp}</td>
-                        <td className="py-2.5 px-3 text-ink-600">
-                          {page.sessions.toLocaleString()}
-                        </td>
-                        <td className="py-2.5 px-3 text-right">
-                          <span
-                            className={`inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded ${
-                              page.lcpStatus === 'good'
-                                ? 'bg-forest-100 text-forest-800'
-                                : 'bg-sand-200 text-sand-500 font-bold'
-                            }`}
-                          >
-                            {page.lcpStatus === 'good' ? 'Fast' : 'Review'}
-                          </span>
+                    {slowPages.length === 0 ? (
+                      <tr>
+                        <td colSpan={5} className="py-6 text-center text-ink-500">
+                          No client-side route transitions recorded yet for{' '}
+                          {currentProject?.name || 'this workspace'}.
                         </td>
                       </tr>
-                    ))}
+                    ) : (
+                      slowPages.map((page, idx) => (
+                        <tr key={idx} className="hover:bg-paper-50/70 transition-colors">
+                          <td className="py-2.5 px-3 font-mono font-medium text-ink-800">
+                            {page.route}
+                          </td>
+                          <td className="py-2.5 px-3 font-mono text-ink-900 font-semibold">
+                            {page.p75Load}
+                          </td>
+                          <td className="py-2.5 px-3 font-mono text-ink-600">{page.fcp}</td>
+                          <td className="py-2.5 px-3 text-ink-600">
+                            {page.sessions.toLocaleString()}
+                          </td>
+                          <td className="py-2.5 px-3 text-right">
+                            <span
+                              className={`inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded ${
+                                page.lcpStatus === 'good'
+                                  ? 'bg-forest-100 text-forest-800'
+                                  : 'bg-sand-200 text-sand-500 font-bold'
+                              }`}
+                            >
+                              {page.lcpStatus === 'good' ? 'Fast' : 'Review'}
+                            </span>
+                          </td>
+                        </tr>
+                      ))
+                    )}
                   </tbody>
                 </table>
               </div>

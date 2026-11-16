@@ -27,17 +27,25 @@ export function IntegrationsView() {
   const [activeTabSdk, setActiveTabSdk] = useState<'browser' | 'node' | 'otel' | 'rest'>('browser');
   const [copied, setCopied] = useState<string | null>(null);
 
-  // Ingestion Simulator form state
-  const [testService, setTestService] = useState('ecommerce-storefront');
-  const [testLevel, setTestLevel] = useState<'INFO' | 'WARN' | 'ERROR'>('INFO');
-  const [testMessage, setTestMessage] = useState(
-    'Payment authorization webhook processed successfully'
-  );
-
   const activeProject = projects.find((p) => p.id === selectedProjectId) || projects[0] || null;
   const origin = typeof window !== 'undefined' ? window.location.origin : 'http://localhost:3000';
   const projId = activeProject?.id || 'proj-sample';
   const projKey = activeProject?.ingestionKey || 'key-sample';
+
+  // Ingestion Simulator form state
+  const [testService, setTestService] = useState(
+    activeProject ? `${activeProject.slug}-service` : 'app-service'
+  );
+  const [testLevel, setTestLevel] = useState<'INFO' | 'WARN' | 'ERROR'>('INFO');
+  const [testMessage, setTestMessage] = useState(
+    'Telemetry heartbeat signal dispatched successfully'
+  );
+
+  React.useEffect(() => {
+    if (activeProject) {
+      setTestService(`${activeProject.slug}-service`);
+    }
+  }, [activeProject]);
 
   const handleCopy = (text: string, id: string) => {
     navigator.clipboard.writeText(text);
@@ -306,10 +314,16 @@ curl -X POST ${origin}/api/v1/ingest/events \\
               onChange={(e) => setTestService(e.target.value)}
               className="w-full px-3 py-2 rounded-lg border border-border bg-paper-50 text-xs font-mono text-ink-800"
             >
-              <option value="ecommerce-storefront">ecommerce-storefront (Browser)</option>
-              <option value="core-api-gateway">core-api-gateway (Node.js)</option>
-              <option value="payment-service">payment-service (Go)</option>
-              <option value="postgres-pool">postgres-pool (Database)</option>
+              <option value={`${activeProject?.slug || 'web'}-app`}>
+                {activeProject?.slug || 'web'}-app (Frontend/Client)
+              </option>
+              <option value={`${activeProject?.slug || 'api'}-service`}>
+                {activeProject?.slug || 'api'}-service (Backend API)
+              </option>
+              <option value={`${activeProject?.slug || 'worker'}-worker`}>
+                {activeProject?.slug || 'worker'}-worker (Background Worker)
+              </option>
+              <option value="database-pool">database-pool (Database Client)</option>
             </select>
           </div>
 

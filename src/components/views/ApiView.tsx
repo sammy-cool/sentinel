@@ -14,14 +14,125 @@ import {
   Sparkles,
 } from 'lucide-react';
 
+function parseSpanEndpoint(root: any) {
+  let method = root.tags?.['http.method'] || 'GET';
+  let path = root.tags?.['http.route'] || root.tags?.['http.target'] || root.name || '';
+
+  if (path.includes(' ')) {
+    const parts = path.split(' ');
+    if (['GET', 'POST', 'PUT', 'DELETE', 'PATCH'].includes(parts[0].toUpperCase())) {
+      method = parts[0].toUpperCase();
+      path = parts[1] || '/';
+    }
+  }
+  return { method, path: path.startsWith('/') ? path : `/${path}` };
+}
+
+function formatEndpointMetric(e: any): ApiEndpointMetric {
+  const sorted = [...e.durations].sort((a: number, b: number) => a - b);
+  const reqs = Math.max(sorted.length, 1);
+  const avg = Math.round(sorted.reduce((a: number, b: number) => a + b, 0) / reqs);
+  const p95Idx = Math.min(Math.floor(reqs * 0.95), reqs - 1);
+  const p99Idx = Math.min(Math.floor(reqs * 0.99), reqs - 1);
+  const rawMethod = e.method.toUpperCase();
+  const validMethod = (
+    ['GET', 'POST', 'PUT', 'DELETE', 'PATCH'].includes(rawMethod) ? rawMethod : 'GET'
+  ) as ApiEndpointMetric['method'];
+
+  return {
+    method: validMethod,
+    path: e.path,
+    requests: reqs,
+    avgLatency: avg,
+    p95Latency: sorted[p95Idx] || avg,
+    p99Latency: sorted[p99Idx] || avg,
+    errorRate: Number(((e.errors / reqs) * 100).toFixed(2)),
+    status2xx: Number(((e.status2xx / reqs) * 100).toFixed(1)),
+    status4xx: Number(((e.status4xx / reqs) * 100).toFixed(1)),
+    status5xx: Number(((e.status5xx / reqs) * 100).toFixed(1)),
+  };
+}
+
+function recordTraceSpanEndpoint(map: Map<string, any>, root: any) {
+  const { method, path } = parseSpanEndpoint(root);
+  const key = `${method} ${path}`;
+  const entry = map.get(key) || {
+    method,
+    path,
+    durations: [] as number[],
+    errors: 0,
+    status2xx: 0,
+    status4xx: 0,
+    status5xx: 0,
+  };
+
+  entry.durations.push(root.durationMs || 10);
+  const statusCode = Number(root.tags?.['http.status_code'] || 200);
+  const isErr = root.status === 'error' || statusCode >= 400;
+  if (isErr) {
+    entry.errors += 1;
+    if (statusCode >= 500) entry.status5xx += 1;
+    else entry.status4xx += 1;
+  } else {
+    entry.status2xx += 1;
+  }
+  map.set(key, entry);
+}
+
+function aggregateTracesToEndpoints(traces: any[]): ApiEndpointMetric[] {
+  const map = new Map<string, any>();
+  for (const t of traces) {
+    if (t.rootSpan) {
+      recordTraceSpanEndpoint(map, t.rootSpan);
+    }
+  }
+  return Array.from(map.values()).map(formatEndpointMetric);
+}
+
 export function ApiView() {
-  const { apiEndpoints, ingestCustomTelemetry, addToast, isSandboxMode, loadDemoSandbox } =
-    useTelemetry();
+  const {
+    apiEndpoints = [],
+    traces = [],
+    projects = [],
+    selectedProjectId,
+    ingestCustomTelemetry,
+    addToast,
+    isSandboxMode,
+    loadDemoSandbox,
+  } = useTelemetry();
+
+  const currentProject = projects.find((p) => p.id === selectedProjectId);
+
+  const dynamicEndpoints = React.useMemo(() => {
+    const aggregated = aggregateTracesToEndpoints(traces);
+    if (aggregated.length > 0) return aggregated;
+
+    if (
+      isSandboxMode ||
+      !selectedProjectId ||
+      selectedProjectId === 'all' ||
+      selectedProjectId === 'proj-1'
+    ) {
+      return apiEndpoints;
+    }
+
+    return [];
+  }, [traces, isSandboxMode, selectedProjectId, apiEndpoints]);
+
   const [selectedEndpoint, setSelectedEndpoint] = useState<ApiEndpointMetric | null>(
-    apiEndpoints && apiEndpoints.length > 0 ? apiEndpoints[0] : null
+    dynamicEndpoints && dynamicEndpoints.length > 0 ? dynamicEndpoints[0] : null
   );
+
+  React.useEffect(() => {
+    setSelectedEndpoint((prev) =>
+      prev && dynamicEndpoints.some((e) => e.path === prev.path)
+        ? prev
+        : dynamicEndpoints[0] || null
+    );
+  }, [dynamicEndpoints]);
+
   const [testMethod, setTestMethod] = useState<string>('GET');
-  const [testPath, setTestPath] = useState<string>('/api/v1/products');
+  const [testPath, setTestPath] = useState<string>('/api/v1/health');
   const [testLatency, setTestLatency] = useState<number | null>(null);
 
   const handleRunApiTest = async () => {
@@ -95,7 +206,13 @@ export function ApiView() {
         <div className="p-4 bg-white rounded-xl border border-border shadow-soft">
           <div className="text-xs text-ink-500 font-medium">Aggregated p95 Latency</div>
           <div className="mt-2 font-display text-2xl font-bold text-ink-900 tabular-nums">
-            184 <span className="text-xs font-sans text-ink-500">ms</span>
+            {currentProject?.p95Latency ||
+              (dynamicEndpoints.length > 0
+                ? Math.round(
+                    dynamicEndpoints.reduce((a, e) => a + e.p95Latency, 0) / dynamicEndpoints.length
+                  )
+                : 0)}{' '}
+            <span className="text-xs font-sans text-ink-500">ms</span>
           </div>
           <div className="text-[11px] text-forest-700 mt-1 font-medium">
             Within 250ms target threshold
@@ -103,22 +220,23 @@ export function ApiView() {
         </div>
 
         <div className="p-4 bg-white rounded-xl border border-border shadow-soft">
-          <div className="text-xs text-ink-500 font-medium">HTTP 5xx Server Failures</div>
-          <div className="mt-2 font-display text-2xl font-bold text-coral-700 tabular-nums">
-            0.08%
+          <div className="text-xs text-ink-500 font-medium">HTTP Server Failure Rate</div>
+          <div className="mt-2 font-display text-2xl font-bold text-ink-900 tabular-nums">
+            {currentProject?.errorRate !== undefined ? `${currentProject.errorRate}%` : '0.00%'}
           </div>
-          <div className="text-[11px] text-coral-600 mt-1 font-medium">
-            1 active timeout on /checkout/submit
+          <div className="text-[11px] text-ink-500 mt-1 font-medium">
+            {currentProject ? `Workspace status: ${currentProject.status}` : 'Nominal API health'}
           </div>
         </div>
 
         <div className="p-4 bg-white rounded-xl border border-border shadow-soft">
           <div className="text-xs text-ink-500 font-medium">Active Endpoints Instrumented</div>
           <div className="mt-2 font-display text-2xl font-bold text-ink-900 tabular-nums">
-            {apiEndpoints.length} Routes
+            {dynamicEndpoints.length} Routes
           </div>
           <div className="text-[11px] text-ink-500 mt-1">
-            1.69M requests sampled in current window
+            {dynamicEndpoints.reduce((acc, e) => acc + e.requests, 0).toLocaleString()} requests
+            sampled in current window
           </div>
         </div>
       </div>
@@ -151,13 +269,13 @@ export function ApiView() {
               </tr>
             </thead>
             <tbody className="divide-y divide-border-subtle">
-              {!apiEndpoints || apiEndpoints.length === 0 ? (
+              {!dynamicEndpoints || dynamicEndpoints.length === 0 ? (
                 <tr>
                   <td colSpan={7} className="py-8 text-center text-ink-500 font-sans">
                     <CheckCircle2 className="w-5 h-5 text-forest-600 mx-auto mb-1" />
                     <span>
-                      No active HTTP routes recorded. Ingest spans or traces to view latency
-                      distributions.
+                      No active HTTP routes recorded for {currentProject?.name || 'this workspace'}.
+                      Ingest spans or traces to view latency distributions.
                     </span>
                     {!isSandboxMode && loadDemoSandbox && (
                       <div className="mt-3">
@@ -173,7 +291,7 @@ export function ApiView() {
                   </td>
                 </tr>
               ) : (
-                apiEndpoints.map((ep, idx) => {
+                dynamicEndpoints.map((ep, idx) => {
                   const isSelected = selectedEndpoint?.path === ep.path;
                   return (
                     <tr

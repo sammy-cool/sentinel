@@ -81,6 +81,8 @@ export async function POST(request: NextRequest) {
   try {
     const authHeader =
       request.headers.get('authorization') || request.headers.get('x-sentinel-key');
+    const headerProjectId =
+      request.headers.get('x-sentinel-project-id') || request.headers.get('x-project-id');
     const parsed = await parseJsonRequest(request);
     if (!parsed.ok) {
       return NextResponse.json(
@@ -89,8 +91,9 @@ export async function POST(request: NextRequest) {
       );
     }
     const body = parsed.data || {};
+    const effectiveProjectId = body.projectId || headerProjectId || undefined;
 
-    const auth = await resolveAuthentication(authHeader, body.projectId);
+    const auth = await resolveAuthentication(authHeader, effectiveProjectId);
     if (!auth.authorized || !auth.projectId) {
       return NextResponse.json(
         { success: false, error: auth.error },

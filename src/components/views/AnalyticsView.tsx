@@ -63,11 +63,11 @@ export function AnalyticsView() {
   const debugCount = logs.filter((l) => l.level === 'DEBUG').length;
   const safeLogsLength = Math.max(logs.length, 1);
 
-  const peakThroughput = metrics.length > 0 ? Math.max(...metrics.map((m) => m.requests)) : 840;
+  const peakThroughput = metrics.length > 0 ? Math.max(...metrics.map((m) => m.requests)) : 0;
   const avgLatency =
     metrics.length > 0
       ? Math.round(metrics.reduce((acc, m) => acc + m.latency, 0) / metrics.length)
-      : 42;
+      : 0;
 
   return (
     <div className="space-y-6 animate-fadeIn pb-12">

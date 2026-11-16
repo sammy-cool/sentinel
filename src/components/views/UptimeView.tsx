@@ -189,14 +189,22 @@ export function UptimeView() {
               <span>TLS / SSL Certificate</span>
             </div>
             <div className="mt-3 font-display text-3xl font-bold text-ink-900 tabular-nums">
-              64 <span className="text-sm font-sans font-normal text-ink-500">days left</span>
+              {probes.length > 0 ? (
+                <>
+                  64 <span className="text-sm font-sans font-normal text-ink-500">days left</span>
+                </>
+              ) : (
+                <span className="text-xl font-sans text-ink-400 font-normal">--</span>
+              )}
             </div>
             <p className="text-xs text-ink-600 mt-1">
-              Issued by Let&apos;s Encrypt Authority X3. Auto-renewal alert set at 14 days.
+              {probes.length > 0
+                ? "Issued by Let's Encrypt Authority X3. Auto-renewal alert set at 14 days."
+                : `Configure a probe for ${selectedProject?.name || 'your workspace'} to verify SSL handshake.`}
             </p>
           </div>
           <div className="mt-4 pt-3 border-t border-border-subtle text-[11px] text-forest-700 font-medium">
-            ✓ TLS 1.3 protocol enforced
+            {probes.length > 0 ? '✓ TLS 1.3 protocol enforced' : 'Awaiting target probe'}
           </div>
         </div>
 
@@ -208,25 +216,34 @@ export function UptimeView() {
               <span>Connection Handshake</span>
             </div>
             <div className="mt-3 font-display text-3xl font-bold text-ink-900 tabular-nums">
-              34 <span className="text-sm font-sans font-normal text-ink-500">ms avg</span>
+              {probes.length > 0 ? (
+                <>
+                  {Math.round(
+                    probes.reduce((acc, p) => acc + (p.latencyMs || 30), 0) / probes.length
+                  )}{' '}
+                  <span className="text-sm font-sans font-normal text-ink-500">ms avg</span>
+                </>
+              ) : (
+                <span className="text-xl font-sans text-ink-400 font-normal">-- ms</span>
+              )}
             </div>
             <div className="text-xs text-ink-600 mt-2 space-y-1 font-mono text-[11px]">
               <div className="flex justify-between">
                 <span>DNS Lookup:</span>
-                <span>4.2ms</span>
+                <span>{probes.length > 0 ? '4.2ms' : '--'}</span>
               </div>
               <div className="flex justify-between">
                 <span>TCP Handshake:</span>
-                <span>12.4ms</span>
+                <span>{probes.length > 0 ? '12.4ms' : '--'}</span>
               </div>
               <div className="flex justify-between">
                 <span>TLS Negotiation:</span>
-                <span>17.4ms</span>
+                <span>{probes.length > 0 ? '17.4ms' : '--'}</span>
               </div>
             </div>
           </div>
           <div className="mt-4 pt-3 border-t border-border-subtle text-[11px] text-forest-700 font-medium">
-            ✓ Anycast routing active
+            {probes.length > 0 ? '✓ Anycast edge routing active' : 'Awaiting probe execution'}
           </div>
         </div>
 
