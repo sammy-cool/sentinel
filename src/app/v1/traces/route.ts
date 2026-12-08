@@ -90,15 +90,23 @@ export async function POST(request: NextRequest) {
     }
     const body = parsed.data || {};
 
-    // Authenticate and resolve project
-    let projectId = body?.projectId;
-    if (authHeader) {
-      const resolved = await serverStore.resolveProjectByKey(authHeader);
-      if (resolved) {
-        projectId = resolved.id;
+    // Authenticate and resolve project. OTLP ingestion never falls back to another workspace.
+    const requestedProjectId = body?.projectId || request.headers.get('x-sentinel-project-id');
+    let finalProjectId: string | undefined;
+    if (requestedProjectId) {
+      if (await serverStore.validateKey(requestedProjectId, authHeader)) {
+        finalProjectId = requestedProjectId;
       }
+    } else {
+      finalProjectId = (await serverStore.resolveProjectByKey(authHeader))?.id;
     }
-    const finalProjectId = projectId || (await serverStore.getFirstProjectId());
+
+    if (!finalProjectId) {
+      return NextResponse.json(
+        { error: 'Unauthorized: a valid project ingestion key is required' },
+        { status: 401, headers: cors }
+      );
+    }
 
     // Rate Limiting
     const rateLimit = serverStore.checkRateLimit(authHeader || finalProjectId, 1000, 60000);

@@ -68,13 +68,17 @@ describe('Sentinel Resilience & Chaos Engineering Suite', () => {
       body: JSON.stringify({ url: deadPortUrl }),
     });
 
-    const res = await checkProbePOST(req);
-    assert.equal(res.status, 200, 'Probe endpoint must return 200 with down status object');
-    const json = await res.json();
-    assert.equal(json.success, true);
-    assert.equal(json.data.status, 'down');
-    assert.equal(json.data.httpStatus, 0);
-    assert.ok(json.data.error, 'Error message must reflect connection refusal');
+    const originalPrivateProbeSetting = process.env.SENTINEL_ALLOW_PRIVATE_PROBES;
+    process.env.SENTINEL_ALLOW_PRIVATE_PROBES = 'false';
+    try {
+      const res = await checkProbePOST(req);
+      assert.equal(res.status, 400, 'Private-network probe targets must be rejected');
+      const json = await res.json();
+      assert.equal(json.success, false);
+      assert.match(json.error, /Private network destinations are not allowed/);
+    } finally {
+      process.env.SENTINEL_ALLOW_PRIVATE_PROBES = originalPrivateProbeSetting;
+    }
   });
 
   test('3. Corrupted & Truncated Ingestion Stream Safe Rejection Across Endpoints', async () => {

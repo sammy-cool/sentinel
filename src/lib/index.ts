@@ -9,3 +9,4 @@ export * from './rbac';
 export * from './cors';
 export * from './typesafeIntent';
 export * from './webhookDispatcher';
+export * from './outboundUrlPolicy';

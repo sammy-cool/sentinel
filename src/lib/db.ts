@@ -236,7 +236,11 @@ export function getRawDbClient(): Client {
       });
     } else {
       const isContainer = Boolean(process.env.RENDER || process.env.CONTAINER);
-      // eslint-disable-next-line sonarjs/publicly-writable-directories
+      if (process.env.NODE_ENV === 'production' && isContainer && !process.env.DATA_DIR) {
+        throw new Error(
+          'Persistent storage is required in production. Configure TURSO_DATABASE_URL or DATA_DIR.'
+        );
+      }
       const dataDir =
         process.env.DATA_DIR ||
         (isContainer ? path.join(os.tmpdir(), 'sentinel-data') : path.join(process.cwd(), 'data'));
@@ -618,7 +622,9 @@ export async function ensureDbInitialized(): Promise<void> {
     _initPromise = (async () => {
       const client = getRawDbClient();
       await initSchema(client);
-      await seedInitialData(client);
+      if (process.env.SENTINEL_SEED_DEMO_DATA === 'true') {
+        await seedInitialData(client);
+      }
       _schemaInitialized = true;
     })();
   }

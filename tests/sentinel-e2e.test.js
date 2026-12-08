@@ -70,6 +70,7 @@ describe('Sentinel Enterprise Platform Verification Suite', () => {
 
   test('2. CORS Origin Reflection & Credentials Compliance', async () => {
     const testOrigin = 'http://localhost:2900';
+    process.env.CORS_ALLOWED_ORIGINS = testOrigin;
 
     // Preflight OPTIONS check
     const optRes = await fetch(`${BASE_URL}/api/v1/ingest/events`, {
@@ -303,7 +304,10 @@ describe('Sentinel Enterprise Platform Verification Suite', () => {
 
     const res = await fetch(`${BASE_URL}/v1/traces`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${TEST_KEY}`,
+      },
       body: JSON.stringify({
         resourceSpans: [
           {
@@ -336,7 +340,10 @@ describe('Sentinel Enterprise Platform Verification Suite', () => {
   test('11. OTLP OpenTelemetry Logs HTTP Port Endpoint', async () => {
     const res = await fetch(`${BASE_URL}/v1/logs`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${TEST_KEY}`,
+      },
       body: JSON.stringify({
         resourceLogs: [
           {

@@ -12,8 +12,8 @@ export async function GET(req: NextRequest) {
   const corsHeaders = getCorsHeaders(req);
   try {
     const { searchParams } = new URL(req.url);
-    const rawLimit = parseInt(searchParams.get('limit') || '200', 10);
-    const limit = isNaN(rawLimit) ? 200 : rawLimit;
+    const rawLimit = Number.parseInt(searchParams.get('limit') || '200', 10);
+    const limit = Number.isNaN(rawLimit) ? 200 : Math.min(200, Math.max(1, rawLimit));
     const projectId = searchParams.get('projectId') || undefined;
     const service = searchParams.get('service') || undefined;
 

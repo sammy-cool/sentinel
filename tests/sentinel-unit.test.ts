@@ -6,6 +6,7 @@ import { hasPermission, getRoleDescription } from '../src/lib/rbac';
 import { transformUserIntent } from '../src/lib/typesafeIntent';
 import { getCorsHeaders, handleCorsPreflight } from '../src/lib/cors';
 import { dispatchWebhookAlert } from '../src/lib/webhookDispatcher';
+import { validateOutboundHttpUrl } from '../src/lib/outboundUrlPolicy';
 import { NextRequest } from 'next/server';
 import robots from '../src/app/robots';
 import sitemap from '../src/app/sitemap';
@@ -205,18 +206,30 @@ describe('Sentinel Core Architecture & Unit Test Suite', () => {
     assert.equal(secondCheck.suppressed, true);
   });
 
-  test('11. Dynamic CORS Origin Reflection & Header Builder', () => {
-    const reqWithOrigin = new NextRequest('http://localhost:3000/api/v1/health', {
-      headers: { origin: 'https://dashboard.sentinel.dev' },
-    });
-    const headers = getCorsHeaders(reqWithOrigin);
+  test('11. Explicit CORS Allowlist & Header Builder', () => {
+    const originalAllowedOrigins = process.env.CORS_ALLOWED_ORIGINS;
+    process.env.CORS_ALLOWED_ORIGINS = 'https://dashboard.sentinel.dev';
+    try {
+      const reqWithOrigin = new NextRequest('http://localhost:3000/api/v1/health', {
+        headers: { origin: 'https://dashboard.sentinel.dev' },
+      });
+      const headers = getCorsHeaders(reqWithOrigin);
 
-    assert.equal(headers['Access-Control-Allow-Origin'], 'https://dashboard.sentinel.dev');
-    assert.equal(headers['Access-Control-Allow-Credentials'], 'true');
+      assert.equal(headers['Access-Control-Allow-Origin'], 'https://dashboard.sentinel.dev');
+      assert.equal(headers['Access-Control-Allow-Credentials'], 'true');
 
-    const reqWithoutOrigin = new NextRequest('http://localhost:3000/api/v1/health');
-    const wildcardHeaders = getCorsHeaders(reqWithoutOrigin);
-    assert.equal(wildcardHeaders['Access-Control-Allow-Origin'], '*');
+      const untrustedRequest = new NextRequest('http://localhost:3000/api/v1/health', {
+        headers: { origin: 'https://untrusted.example' },
+      });
+      const untrustedHeaders = getCorsHeaders(untrustedRequest);
+      assert.equal(untrustedHeaders['Access-Control-Allow-Origin'], undefined);
+    } finally {
+      if (originalAllowedOrigins === undefined) {
+        delete process.env.CORS_ALLOWED_ORIGINS;
+      } else {
+        process.env.CORS_ALLOWED_ORIGINS = originalAllowedOrigins;
+      }
+    }
   });
 
   test('12. Ingestion Key Dynamic Project Resolution with Edge Cases', async () => {
@@ -240,17 +253,43 @@ describe('Sentinel Core Architecture & Unit Test Suite', () => {
   });
 
   test('14. CORS Preflight Handler', () => {
-    const req = new NextRequest('http://localhost:3000/api/v1/health', {
-      method: 'OPTIONS',
-      headers: { origin: 'https://staging.sentinel.dev' },
-    });
-    const res = handleCorsPreflight(req);
-    assert.equal(res.status, 204);
-    assert.equal(res.headers.get('Access-Control-Allow-Origin'), 'https://staging.sentinel.dev');
-    assert.equal(res.headers.get('Access-Control-Allow-Credentials'), 'true');
+    const originalAllowedOrigins = process.env.CORS_ALLOWED_ORIGINS;
+    process.env.CORS_ALLOWED_ORIGINS = 'https://staging.sentinel.dev';
+    try {
+      const req = new NextRequest('http://localhost:3000/api/v1/health', {
+        method: 'OPTIONS',
+        headers: { origin: 'https://staging.sentinel.dev' },
+      });
+      const res = handleCorsPreflight(req);
+      assert.equal(res.status, 204);
+      assert.equal(res.headers.get('Access-Control-Allow-Origin'), 'https://staging.sentinel.dev');
+      assert.equal(res.headers.get('Access-Control-Allow-Credentials'), 'true');
+    } finally {
+      if (originalAllowedOrigins === undefined) {
+        delete process.env.CORS_ALLOWED_ORIGINS;
+      } else {
+        process.env.CORS_ALLOWED_ORIGINS = originalAllowedOrigins;
+      }
+    }
   });
 
-  test('15. Webhook Alert Dispatcher Validation & Error Handling', async () => {
+  test('15. Outbound URL Policy Blocks Private Production Targets', async () => {
+    const productionEnv = { NODE_ENV: 'production', SENTINEL_ALLOW_PRIVATE_PROBES: 'false' };
+    await assert.rejects(
+      () => validateOutboundHttpUrl('http://127.0.0.1:3000/internal', productionEnv),
+      /Private network destinations are not allowed/
+    );
+    await assert.rejects(
+      () => validateOutboundHttpUrl('https://localhost/internal', productionEnv),
+      /Private network destinations are not allowed/
+    );
+    await assert.rejects(
+      () => validateOutboundHttpUrl('file:///etc/passwd', productionEnv),
+      /Only HTTP\(S\) destinations are supported/
+    );
+  });
+
+  test('16. Webhook Alert Dispatcher Validation & Error Handling', async () => {
     const invalidRes = await dispatchWebhookAlert('', {
       incidentId: 'inc-test-1',
       incidentTitle: 'Test Outage',

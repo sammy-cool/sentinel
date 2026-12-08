@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getCorsHeaders, handleCorsPreflight, parseJsonRequest } from '@/lib/cors';
+import { validateOutboundHttpUrl } from '@/lib/outboundUrlPolicy';
 
 export const dynamic = 'force-dynamic';
 
@@ -19,9 +20,22 @@ export async function POST(req: NextRequest) {
     }
     const { url } = parsed.data;
 
-    if (!url || !url.startsWith('http')) {
+    if (!url) {
       return NextResponse.json(
-        { success: false, error: 'A valid http/https URL is required' },
+        { success: false, error: 'A probe URL is required' },
+        { status: 400, headers: corsHeaders }
+      );
+    }
+
+    let targetUrl: URL;
+    try {
+      targetUrl = await validateOutboundHttpUrl(url);
+    } catch (error) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: error instanceof Error ? error.message : 'Invalid probe destination',
+        },
         { status: 400, headers: corsHeaders }
       );
     }
@@ -34,15 +48,19 @@ export async function POST(req: NextRequest) {
     try {
       const controller = new AbortController();
       const timeoutId = setTimeout(() => controller.abort(), 10000);
-
-      const res = await fetch(url, {
-        method: 'GET',
-        signal: controller.signal,
-        headers: {
-          'User-Agent': 'Sentinel-Synthetic-Probe/2.4 (+https://sentinel-observability.com)',
-        },
-      });
-      clearTimeout(timeoutId);
+      let res: Response;
+      try {
+        res = await fetch(targetUrl, {
+          method: 'GET',
+          redirect: 'error',
+          signal: controller.signal,
+          headers: {
+            'User-Agent': 'Sentinel-Synthetic-Probe/2.4 (+https://sentinel-observability.com)',
+          },
+        });
+      } finally {
+        clearTimeout(timeoutId);
+      }
 
       status = res.status;
       ok = res.ok;

@@ -1,7 +1,9 @@
 # 🛡️ Sentinel — Enterprise Application Observability & Telemetry Platform
 
 > **"A clearer view. A calmer workday."**  
-> Complete full-stack visibility across web apps, edge workers, microservices, databases, and synthetic probes. Built with Serene Green aesthetics—no neon dark-mode fatigue, zero alert flap storms, and calibrated TypeSafe System One AI intelligence.
+> Full-stack visibility across web apps, edge workers, microservices, databases, and synthetic probes. Built with Serene Green aesthetics and calibrated TypeSafe System One AI intelligence.
+
+> **Launch status:** Sentinel is pre-release software. Do not represent it as SOC 2, HIPAA, GDPR, or enterprise-production certified unless those claims are independently verified and documented.
 
 ---
 
@@ -42,7 +44,7 @@ Modern engineering teams suffer from two major observability pathologies:
 
 ## ✦ Enterprise Architecture & Wireframe
 
-Sentinel follows a deterministic 3-tier hierarchy documented in [wireframe_architecture.md](file:///home/smarty/.gemini/antigravity-cli/brain/ee38096e-abd8-4da3-920e-c0c8273ad965/wireframe_architecture.md):
+Sentinel follows a deterministic three-tier hierarchy:
 
 ```
 +----------------------------------------------------------------------------------------------------+
@@ -122,7 +124,7 @@ Sentinel is verified against official SonarQube Clean Code standards via `eslint
 | **Errors Tracking**             | Exception fingerprinting, stack symbolication, and triage      | Sentry / Rollbar Parity         |
 | **Synthetic Uptime**            | Global multi-region edge probes with SSL certificate countdown | Pingdom / Datadog Synthetics    |
 | **Sliding-Window Rate Limiter** | 1,000 req/min per key with standard `X-RateLimit-*` headers    | RFC 6585 Throttling             |
-| **SOC2 Audit Trail**            | Immutable actor event logs with RFC 4180 CSV export            | SOC2 Type II / HIPAA Compliance |
+| **Audit Trail**                 | Immutable actor event logs with RFC 4180 CSV export            | OWASP ASVS 4.0 alignment        |
 
 ---
 
