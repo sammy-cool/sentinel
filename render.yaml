@@ -1,6 +1,6 @@
 services:
   - type: web
-    name: sentinel
+    name: sentinel-supernova
     env: node
     plan: free
     region: oregon
