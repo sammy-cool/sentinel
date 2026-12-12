@@ -7,4 +7,5 @@ export * from './modals';
 export * from './ui';
 export * from './views';
 export * from './DashboardClient';
+export * from './LandingClient';
 export * from './EmbeddedDashboardClient';

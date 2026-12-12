@@ -1,13 +1,13 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
+import { useRouter } from 'next/navigation';
 import { TelemetryProvider, useTelemetry } from '@/lib/telemetryContext';
 import { Navbar } from '@/components/layout/Navbar';
 import { Sidebar } from '@/components/layout/Sidebar';
 import { MobileNav, MobileBottomBar } from '@/components/layout/MobileNav';
 import { CommandPalette } from '@/components/ui/CommandPalette';
 import { OnboardingModal } from '@/components/modals/OnboardingModal';
-import { AuthModal } from '@/components/modals/AuthModal';
 import { ToastContainer } from '@/components/ui/ToastContainer';
 import { ViewErrorBoundary } from '@/components/ui/ViewErrorBoundary';
 
@@ -32,84 +32,20 @@ import { TeamView } from '@/components/views/TeamView';
 import { SettingsView } from '@/components/views/SettingsView';
 import { BillingView } from '@/components/views/BillingView';
 import { DesignSystemView } from '@/components/views/DesignSystemView';
-import { LandingPageView } from '@/components/views/LandingPageView';
-import { SignInView } from '@/components/views/SignInView';
-import { RegisterView } from '@/components/views/RegisterView';
 
 function AppContent() {
+  const router = useRouter();
   const { activeTab, setActiveTab, setOnboardingOpen } = useTelemetry();
-  const [isLanding, setIsLanding] = useState(true);
-  const [authView, setAuthView] = useState<'none' | 'login' | 'register'>('none');
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
-  const [authModalOpen, setAuthModalOpen] = useState(false);
-  const [authModalMode, setAuthModalMode] = useState<'register' | 'login'>('register');
 
-  const handleOpenAuth = (mode: 'register' | 'login' = 'register') => {
-    setAuthView(mode);
-  };
-
-  React.useEffect(() => {
+  useEffect(() => {
     if (typeof window !== 'undefined') {
-      const session = localStorage.getItem('sentinel_session');
-      if (session) {
-        setIsLanding(false);
+      const params = new URLSearchParams(window.location.search);
+      if (params.get('onboarding') === '1') {
+        setOnboardingOpen(true);
       }
     }
-  }, []);
-
-  if (isLanding) {
-    if (authView === 'login') {
-      return (
-        <div className="min-h-screen bg-background">
-          <SignInView
-            onSwitchToRegister={() => setAuthView('register')}
-            onBackToLanding={() => setAuthView('none')}
-            onSuccess={() => {
-              setIsLanding(false);
-              setAuthView('none');
-            }}
-          />
-          <ToastContainer />
-        </div>
-      );
-    }
-
-    if (authView === 'register') {
-      return (
-        <div className="min-h-screen bg-background">
-          <RegisterView
-            onSwitchToLogin={() => setAuthView('login')}
-            onBackToLanding={() => setAuthView('none')}
-            onSuccess={() => {
-              setIsLanding(false);
-              setAuthView('none');
-              setOnboardingOpen(true);
-            }}
-          />
-          <ToastContainer />
-        </div>
-      );
-    }
-
-    return (
-      <div className="min-h-screen bg-background">
-        <Navbar isLanding={true} setIsLanding={setIsLanding} onOpenAuth={handleOpenAuth} />
-        <LandingPageView onOpenAuth={handleOpenAuth} onOpenApp={() => setIsLanding(false)} />
-        <AuthModal
-          isOpen={authModalOpen}
-          initialMode={authModalMode}
-          onClose={() => setAuthModalOpen(false)}
-          onSuccess={(mode) => {
-            setIsLanding(false);
-            if (mode === 'register') {
-              setOnboardingOpen(true);
-            }
-          }}
-        />
-        <ToastContainer />
-      </div>
-    );
-  }
+  }, [setOnboardingOpen]);
 
   const renderActiveView = () => {
     switch (activeTab) {
@@ -164,7 +100,11 @@ function AppContent() {
       <Navbar
         onToggleMobileNav={() => setMobileNavOpen(true)}
         isLanding={false}
-        setIsLanding={setIsLanding}
+        setIsLanding={(landing) => {
+          if (landing) {
+            router.push('/');
+          }
+        }}
       />
 
       {/* Main Workspace Frame */}

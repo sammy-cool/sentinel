@@ -117,14 +117,14 @@ Sentinel is verified against official SonarQube Clean Code standards via `eslint
 
 ## ✦ Core Observability Modules
 
-| Module                          | Signal / Capability                                            | Enterprise Standard             |
-| :------------------------------ | :------------------------------------------------------------- | :------------------------------ |
-| **Recursive Traces**            | Microservice waterfall with visual tree notches (`└─`)         | OpenTelemetry W3C TraceContext  |
-| **Real User Monitoring**        | LCP, INP, CLS, FCP, TTFB with real-time distributions          | Google Core Web Vitals          |
-| **Errors Tracking**             | Exception fingerprinting, stack symbolication, and triage      | Sentry / Rollbar Parity         |
-| **Synthetic Uptime**            | Global multi-region edge probes with SSL certificate countdown | Pingdom / Datadog Synthetics    |
-| **Sliding-Window Rate Limiter** | 1,000 req/min per key with standard `X-RateLimit-*` headers    | RFC 6585 Throttling             |
-| **Audit Trail**                 | Immutable actor event logs with RFC 4180 CSV export            | OWASP ASVS 4.0 alignment        |
+| Module                          | Signal / Capability                                            | Enterprise Standard            |
+| :------------------------------ | :------------------------------------------------------------- | :----------------------------- |
+| **Recursive Traces**            | Microservice waterfall with visual tree notches (`└─`)         | OpenTelemetry W3C TraceContext |
+| **Real User Monitoring**        | LCP, INP, CLS, FCP, TTFB with real-time distributions          | Google Core Web Vitals         |
+| **Errors Tracking**             | Exception fingerprinting, stack symbolication, and triage      | Sentry / Rollbar Parity        |
+| **Synthetic Uptime**            | Global multi-region edge probes with SSL certificate countdown | Pingdom / Datadog Synthetics   |
+| **Sliding-Window Rate Limiter** | 1,000 req/min per key with standard `X-RateLimit-*` headers    | RFC 6585 Throttling            |
+| **Audit Trail**                 | Immutable actor event logs with RFC 4180 CSV export            | OWASP ASVS 4.0 alignment       |
 
 ---
 

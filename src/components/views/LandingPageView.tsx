@@ -1,7 +1,6 @@
 'use client';
 
 import React, { useState } from 'react';
-import { useTelemetry } from '@/lib/telemetryContext';
 import { BrandLogo } from '@/components/ui/BrandLogo';
 import {
   ArrowRight,
@@ -29,7 +28,6 @@ interface LandingPageProps {
 }
 
 export function LandingPageView({ onOpenApp, onOpenAuth }: LandingPageProps) {
-  const { setOnboardingOpen, triggerSimulatedAnomaly, projects } = useTelemetry();
   const [openFaq, setOpenFaq] = useState<number | null>(0);
 
   const faqs = [
@@ -109,11 +107,10 @@ export function LandingPageView({ onOpenApp, onOpenAuth }: LandingPageProps) {
                 <span className="w-3 h-3 rounded-full bg-forest-600 animate-pulse" />
                 <div>
                   <h2 className="font-display text-base sm:text-lg font-bold text-ink-900">
-                    {projects[0]?.name || 'Production Storefront & API Fleet'}
+                    Production Storefront &amp; API Fleet
                   </h2>
                   <span className="text-xs text-ink-500 font-mono">
-                    {projects.length} {projects.length === 1 ? 'Application' : 'Applications'}{' '}
-                    Connected • 24/7 Telemetry Streaming
+                    Full-Stack Application Fleet • 24/7 Telemetry Streaming
                   </span>
                 </div>
               </div>

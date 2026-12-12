@@ -842,17 +842,51 @@ describe('Sentinel UI, UX, Design & Accessibility Test Suite', () => {
 
   test('41. ProjectsView Key Rotation Schedule Selector & Immediate Rotate Trigger', async () => {
     const { ProjectsView } = await import('../src/components/views/ProjectsView');
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = (async () =>
+      new Response(
+        JSON.stringify({
+          success: true,
+          data: {
+            projects: [
+              {
+                id: 'proj-test-rotation',
+                name: 'Test Service',
+                slug: 'test-service',
+                platform: 'nextjs',
+                environment: 'production',
+                status: 'healthy',
+                uptime: 99.99,
+                requestRate: 120,
+                p95Latency: 45,
+                errorRate: 0.1,
+                ingestionKey: 'snt_live_test_rotation_1234',
+                domain: 'test.example.com',
+                lastActive: 'Active',
+                rotationSchedule: 'none',
+                autoRotate: false,
+              },
+            ],
+          },
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      )) as typeof fetch;
 
-    render(
-      <TelemetryProvider>
-        <ProjectsView />
-      </TelemetryProvider>
-    );
+    try {
+      render(
+        <TelemetryProvider>
+          <ProjectsView />
+        </TelemetryProvider>
+      );
 
-    // Verify Ingestion Key, Rotation controls, and Rotate Key button
-    assert.ok(screen.getAllByText(/Ingestion API Key/i).length > 0);
-    assert.ok(screen.getAllByText(/Rotate Key/i).length > 0);
-    assert.ok(screen.getAllByText(/Rotation:/i).length > 0);
+      // Verify Ingestion Key, Rotation controls, and Rotate Key button once stream loads project
+      const keys = await screen.findAllByText(/Ingestion API Key/i);
+      assert.ok(keys.length > 0);
+      assert.ok(screen.getAllByText(/Rotate Key/i).length > 0);
+      assert.ok(screen.getAllByText(/Rotation:/i).length > 0);
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
   });
 
   test('42. DatabaseView Zero-Downtime Hot Backup (VACUUM INTO) Card & Trigger Button', async () => {

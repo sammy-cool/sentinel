@@ -107,17 +107,12 @@ export function ApiView() {
     const aggregated = aggregateTracesToEndpoints(traces);
     if (aggregated.length > 0) return aggregated;
 
-    if (
-      isSandboxMode ||
-      !selectedProjectId ||
-      selectedProjectId === 'all' ||
-      selectedProjectId === 'proj-1'
-    ) {
+    if (isSandboxMode && apiEndpoints.length > 0) {
       return apiEndpoints;
     }
 
     return [];
-  }, [traces, isSandboxMode, selectedProjectId, apiEndpoints]);
+  }, [traces, isSandboxMode, apiEndpoints]);
 
   const [selectedEndpoint, setSelectedEndpoint] = useState<ApiEndpointMetric | null>(
     dynamicEndpoints && dynamicEndpoints.length > 0 ? dynamicEndpoints[0] : null

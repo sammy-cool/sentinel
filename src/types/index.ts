@@ -145,7 +145,7 @@ export type ApiEndpointMetric = {
 
 export type DatabaseMetric = {
   name: string;
-  type: 'PostgreSQL' | 'Redis' | 'MySQL';
+  type: 'PostgreSQL' | 'Redis' | 'MySQL' | 'SQLite / libSQL';
   activeConnections: number;
   maxConnections: number;
   avgQueryTimeMs: number;

@@ -8,15 +8,24 @@ services:
     startCommand: ./node_modules/.bin/next start
     healthCheckPath: /api/v1/health
     envVars:
+      # Disables Next.js anonymous build/runtime telemetry pings
+      - key: NEXT_TELEMETRY_DISABLED
+        value: '1'
+      # Enables production optimizations & hard-blocks all dummy/demo data seeding
       - key: NODE_ENV
         value: production
+      # HTTP port Next.js binds to for Render health checks & traffic routing
       - key: PORT
-        value: 3000
+        value: '3000'
+      # Pins Node.js LTS runtime version for consistent libSQL/Next.js behavior
       - key: NODE_VERSION
         value: 20.18.0
+      # Caps V8 heap at 300MB to prevent OOM crashes on Render Free Tier (512MB RAM)
       - key: NODE_OPTIONS
         value: --max-old-space-size=300
+      # Turso Cloud libSQL URL for persistent production storage (set in Render Dashboard)
       - key: TURSO_DATABASE_URL
         sync: false
+      # Turso Cloud auth token authorizing DB read/write access (set as secret in Render Dashboard)
       - key: TURSO_AUTH_TOKEN
         sync: false

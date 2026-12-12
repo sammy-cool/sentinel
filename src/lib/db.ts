@@ -622,7 +622,7 @@ export async function ensureDbInitialized(): Promise<void> {
     _initPromise = (async () => {
       const client = getRawDbClient();
       await initSchema(client);
-      if (process.env.SENTINEL_SEED_DEMO_DATA === 'true') {
+      if (process.env.NODE_ENV !== 'production' && process.env.SENTINEL_SEED_DEMO_DATA === 'true') {
         await seedInitialData(client);
       }
       _schemaInitialized = true;

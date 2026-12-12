@@ -12,6 +12,12 @@ export default function sitemap(): MetadataRoute.Sitemap {
       priority: 1.0,
     },
     {
+      url: `${baseUrl}/dashboard`,
+      lastModified,
+      changeFrequency: 'always',
+      priority: 0.9,
+    },
+    {
       url: `${baseUrl}/api/v1/schema`,
       lastModified,
       changeFrequency: 'daily',

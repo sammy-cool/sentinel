@@ -198,15 +198,15 @@ class TelemetryStore {
     }
   }
 
-  // Helper to dynamically get first available project ID (avoids hardcoded proj-1 assumptions)
+  // Helper to dynamically get first available project ID
   public async getFirstProjectId(): Promise<string> {
     try {
       const row = (await db
         .prepare('SELECT id FROM projects ORDER BY created_at ASC LIMIT 1')
         .get()) as { id: string } | undefined;
-      return row?.id || 'proj-1';
+      return row?.id || '';
     } catch (_) {
-      return 'proj-1';
+      return '';
     }
   }
 
@@ -679,8 +679,11 @@ class TelemetryStore {
     return traces;
   }
 
-  // Seed default rich traces if empty
+  // Seed default rich traces if empty (local development demo mode only — never in production)
   private async seedInitialSpansIfEmpty() {
+    if (process.env.NODE_ENV === 'production' || process.env.SENTINEL_SEED_DEMO_DATA !== 'true') {
+      return;
+    }
     try {
       const count = ((await db.prepare('SELECT count(*) as c FROM telemetry_spans').get()) as any)
         .c;
@@ -817,8 +820,8 @@ class TelemetryStore {
             .get(r.id)) as { avg: number | null }
         )?.avg;
 
-        const reqRate = logCount > 0 ? Math.min(logCount, 120) : r.id === 'proj-1' ? 840 : 0;
-        const latency = avgLatency ? Math.round(avgLatency) : r.id === 'proj-1' ? 142 : 0;
+        const reqRate = logCount > 0 ? Math.min(logCount, 120) : 0;
+        const latency = avgLatency ? Math.round(avgLatency) : 0;
         const errRate = logCount > 0 ? Number(((errCount / logCount) * 100).toFixed(2)) : 0;
 
         return {
@@ -834,8 +837,7 @@ class TelemetryStore {
           errorRate: errRate,
           ingestionKey: r.ingestion_key,
           domain: r.domain,
-          lastActive:
-            logCount > 0 ? 'Active' : r.id === 'proj-1' ? 'Just now' : 'Waiting for telemetry',
+          lastActive: logCount > 0 ? 'Active' : 'Waiting for telemetry',
           rotationSchedule: (r.rotation_schedule || 'none') as any,
           lastRotatedAt: r.last_rotated_at || undefined,
           secondaryKey: r.secondary_key || null,
@@ -1169,45 +1171,28 @@ class TelemetryStore {
               .all()) as any[]);
 
       if (rows && rows.length > 0) {
-        if (projectId && projectId !== 'all') {
-          return rows.map((r) => {
-            const template = base.find((b) => b.name === r.name) || {
-              name: r.name,
-              unit: '',
-              target: '',
-              description: `${r.name} Core Web Vital`,
-            };
-            const val = parseFloat(Number(r.avg_val).toFixed(r.name === 'CLS' ? 3 : 2));
-            const status = classifyVitalStatus(r.name, val);
-            return {
-              name: r.name,
-              value: val,
-              unit: template.unit,
-              target: template.target,
-              status,
-              description: template.description,
-            };
-          });
-        }
-
-        return base.map((item) => {
-          const match = rows.find((r) => r.name === item.name);
-          if (match && match.avg_val !== null) {
-            const val = parseFloat(match.avg_val.toFixed(item.name === 'CLS' ? 3 : 2));
-            const status = classifyVitalStatus(item.name, val);
-            return { ...item, value: val, status };
-          }
-          return item;
+        return rows.map((r) => {
+          const template = base.find((b) => b.name === r.name) || {
+            name: r.name,
+            unit: '',
+            target: '',
+            description: `${r.name} Core Web Vital`,
+          };
+          const val = parseFloat(Number(r.avg_val).toFixed(r.name === 'CLS' ? 3 : 2));
+          const status = classifyVitalStatus(r.name, val);
+          return {
+            name: r.name,
+            value: val,
+            unit: template.unit,
+            target: template.target,
+            status,
+            description: template.description,
+          };
         });
       }
     } catch (_) {}
 
-    // If a specific project has no vitals recorded yet, return empty array for dedicated empty state
-    if (projectId && projectId !== 'all') {
-      return [];
-    }
-
-    return base;
+    return [];
   }
 
   // Record Server Node Heartbeat Telemetry

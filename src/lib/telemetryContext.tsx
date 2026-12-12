@@ -19,21 +19,27 @@ import {
   TimeRange,
   AuditLogEntry,
 } from '@/types';
-import {
-  INITIAL_PROJECTS,
-  INITIAL_METRICS,
-  INITIAL_LOGS,
-  INITIAL_TRACE,
-  INITIAL_ERRORS,
-  INITIAL_INCIDENTS,
-  INITIAL_ALERT_RULES,
-  INITIAL_PROBES,
-  INITIAL_WEB_VITALS,
-  INITIAL_API_ENDPOINTS,
-  INITIAL_DATABASE,
-  INITIAL_SERVERS,
-  INITIAL_TEAM,
-} from './mockData';
+const EMPTY_TRACE: TraceSpan = {
+  id: '',
+  name: 'No trace selected',
+  service: '',
+  durationMs: 0,
+  startOffsetMs: 0,
+  status: 'ok',
+  tags: {},
+  children: [],
+};
+
+const EMPTY_DATABASE: DatabaseMetric = {
+  name: 'Sentinel Primary DB',
+  type: 'SQLite / libSQL',
+  activeConnections: 0,
+  maxConnections: 100,
+  avgQueryTimeMs: 0,
+  slowQueriesCount: 0,
+  cacheHitRatio: 100,
+  slowQueries: [],
+};
 
 export type Toast = {
   id: string;
@@ -154,7 +160,13 @@ function applyStreamSyncData(
   }
 }
 
-export function TelemetryProvider({ children }: { children: ReactNode }) {
+export function TelemetryProvider({
+  children,
+  pollEnabled = true,
+}: {
+  children: ReactNode;
+  pollEnabled?: boolean;
+}) {
   const [activeTab, setActiveTab] = useState<ActiveTab>('overview');
   const [selectedProjectId, setSelectedProjectId] = useState<string>('all');
   const [timeRange, setTimeRange] = useState<TimeRange>('24h');
@@ -164,32 +176,30 @@ export function TelemetryProvider({ children }: { children: ReactNode }) {
   const [onboardingOpen, setOnboardingOpen] = useState<boolean>(false);
   const [isSandboxMode, setIsSandboxMode] = useState<boolean>(false);
 
-  const [projects, setProjects] = useState<Project[]>(INITIAL_PROJECTS);
-  const [metrics, setMetrics] = useState<MetricPoint[]>(INITIAL_METRICS);
-  const [logs, setLogs] = useState<LogEntry[]>(INITIAL_LOGS);
-  const [trace] = useState<TraceSpan>(INITIAL_TRACE);
+  const [projects, setProjects] = useState<Project[]>([]);
+  const [metrics, setMetrics] = useState<MetricPoint[]>([]);
+  const [logs, setLogs] = useState<LogEntry[]>([]);
+  const [trace] = useState<TraceSpan>(EMPTY_TRACE);
   const [traces, setTraces] = useState<any[]>([]);
-  const [errors, setErrors] = useState<ErrorEvent[]>(INITIAL_ERRORS);
-  const [incidents, setIncidents] = useState<Incident[]>(INITIAL_INCIDENTS);
-  const [alertRules, setAlertRules] = useState<AlertRule[]>(INITIAL_ALERT_RULES);
-  const [probes, setProbes] = useState<SyntheticProbe[]>(INITIAL_PROBES);
-  const [webVitals, setWebVitals] = useState<WebVitalMetric[]>(INITIAL_WEB_VITALS);
-  const [apiEndpoints] = useState<ApiEndpointMetric[]>(INITIAL_API_ENDPOINTS);
-  const [database, setDatabase] = useState<DatabaseMetric>(INITIAL_DATABASE);
-  const [servers, setServers] = useState<ServerFleetNode[]>(INITIAL_SERVERS);
-  const [team, setTeam] = useState<TeamMember[]>(INITIAL_TEAM);
+  const [errors, setErrors] = useState<ErrorEvent[]>([]);
+  const [incidents, setIncidents] = useState<Incident[]>([]);
+  const [alertRules, setAlertRules] = useState<AlertRule[]>([]);
+  const [probes, setProbes] = useState<SyntheticProbe[]>([]);
+  const [webVitals, setWebVitals] = useState<WebVitalMetric[]>([]);
+  const [apiEndpoints] = useState<ApiEndpointMetric[]>([]);
+  const [database] = useState<DatabaseMetric>(EMPTY_DATABASE);
+  const [servers, setServers] = useState<ServerFleetNode[]>([]);
+  const [team, setTeam] = useState<TeamMember[]>([]);
   const [auditLogs, setAuditLogs] = useState<AuditLogEntry[]>([]);
-  const [currentUser, setCurrentUser] = useState<TeamMember>(
-    INITIAL_TEAM[0] || {
-      id: 'usr-1',
-      name: 'Alex Rivera',
-      email: 'alex@sentinel.dev',
-      role: 'Owner',
-      avatarBg: 'AR',
-      status: 'active',
-      lastActive: 'Now',
-    }
-  );
+  const [currentUser, setCurrentUser] = useState<TeamMember>({
+    id: 'usr-local',
+    name: 'Workspace Admin',
+    email: 'admin@sentinel.local',
+    role: 'Owner',
+    avatarBg: 'WA',
+    status: 'active',
+    lastActive: 'Now',
+  });
   const [toasts, setToasts] = useState<Toast[]>([]);
 
   const addToast = (toast: Omit<Toast, 'id'>) => {
@@ -839,9 +849,9 @@ export function TelemetryProvider({ children }: { children: ReactNode }) {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, []);
 
-  // Live telemetry pulse and server sync (every 3 seconds when isLive is true)
+  // Live telemetry pulse and server sync (every 3 seconds when pollEnabled and isLive are true)
   useEffect(() => {
-    if (!isLive) return;
+    if (!pollEnabled || !isLive) return;
 
     // Fetch newly ingested server events from real API
     const syncServerEvents = async () => {
@@ -884,7 +894,7 @@ export function TelemetryProvider({ children }: { children: ReactNode }) {
     }, 3000);
 
     return () => clearInterval(interval);
-  }, [isLive, selectedProjectId]);
+  }, [pollEnabled, isLive, selectedProjectId]);
 
   return (
     <TelemetryContext.Provider
