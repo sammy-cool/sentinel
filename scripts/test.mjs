@@ -19,6 +19,7 @@ for (const file of suites[suite]) {
   const env = {
     ...process.env,
     DATA_DIR: directory,
+    SENTINEL_TEST_ROOT: directory,
     SENTINEL_SEED_DEMO_DATA: 'true',
     SENTINEL_OPERATOR_PASSWORD: randomBytes(32).toString('hex'),
     SENTINEL_ALLOW_PRIVATE_PROBES: 'true',
@@ -60,6 +61,7 @@ for (const file of suites[suite]) {
     process.exitCode = run('--test', 'tests/' + file);
     if (process.exitCode) break;
   } finally {
-    rmSync(directory, { recursive: true, force: true });
+    // Wait for the child to exit before removing its SQLite files on Windows.
+    rmSync(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   }
 }

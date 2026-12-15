@@ -1,20 +1,22 @@
 import { after, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { createClient } from '@libsql/client';
 import { db, getRawDbClient, ensureDbInitialized } from '../src/lib/db';
 import { serverStore } from '../src/lib/serverStore';
 
-const dir = mkdtempSync(join(tmpdir(), 'sentinel-storage-'));
+// Keep direct runs isolated too. The runner owns the parent and removes it after process exit.
+const testRoot = process.env.SENTINEL_TEST_ROOT;
+const dir = mkdtempSync(join(testRoot || tmpdir(), 'sentinel-storage-'));
 process.env.DATA_DIR = dir;
 process.env.SENTINEL_SEED_DEMO_DATA = 'false';
 delete process.env.TURSO_DATABASE_URL;
 delete process.env.DATABASE_URL;
 after(() => {
   getRawDbClient().close();
-  rmSync(dir, { recursive: true, force: true });
+  if (!testRoot) rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 });
 
 test('Cold starts recover after failed initialization and install policies without seeding users', async (t) => {
@@ -87,14 +89,17 @@ test('Deleting a project rolls back on failure and removes all its probes on suc
 test('Backup opens as a SQLite database and server controls file paths', async () => {
   await assert.rejects(serverStore.createHotBackup('custom.db'), /server managed/);
   const backup = await serverStore.createHotBackup();
-  const snapshot = createClient({ url: 'file:' + backup.path });
-  try {
-    assert.equal((await snapshot.execute('PRAGMA integrity_check')).rows[0][0], 'ok');
-    assert.equal((await snapshot.execute('SELECT COUNT(*) FROM retention_policies')).rows[0][0], 4);
-  } finally {
-    snapshot.close();
-    assert.ok(await serverStore.deleteHotBackup(backup.id));
-  }
+  // The reader process must release all native handles before Windows can unlink the file.
+  execFileSync(process.execPath, [join('tests', 'verify-backup.mjs'), backup.path], {
+    timeout: 30000,
+    stdio: 'inherit',
+  });
+  assert.ok(await serverStore.deleteHotBackup(backup.id));
+  assert.equal(existsSync(backup.path), false);
+  assert.equal(
+    (await serverStore.listHotBackups()).some((row) => row.id === backup.id),
+    false
+  );
 });
 
 test('Project metrics use root spans from the last minute and nearest-rank p95', async () => {
