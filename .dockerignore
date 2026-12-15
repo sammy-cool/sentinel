@@ -3,4 +3,13 @@ node_modules
 .git
 .github
 *.log
-.env.local
+.env
+.env.*
+.npmrc
+*.pem
+*.key
+data
+*.db*
+*.sqlite*
+coverage
+*.tsbuildinfo

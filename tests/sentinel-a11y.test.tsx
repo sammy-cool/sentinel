@@ -47,7 +47,7 @@ describe('Sentinel Automated Axe-Core Accessibility (a11y) & WCAG 2.1 AAA Suite'
   test('2. Navbar Dashboard State Zero Axe-Core a11y Violations', async () => {
     const { container } = render(
       <TelemetryProvider>
-        <Navbar onOpenAuth={() => {}} />
+        <Navbar />
       </TelemetryProvider>
     );
     const results = await axe.run(container, {
@@ -61,7 +61,7 @@ describe('Sentinel Automated Axe-Core Accessibility (a11y) & WCAG 2.1 AAA Suite'
   test('3. Navbar Marketing (Logged-Out) State Zero Axe-Core a11y Violations', async () => {
     const { container } = render(
       <TelemetryProvider>
-        <Navbar isLanding={true} onOpenAuth={() => {}} />
+        <Navbar isLanding={true} />
       </TelemetryProvider>
     );
     const results = await axe.run(container, {
@@ -292,7 +292,7 @@ describe('Sentinel Automated Axe-Core Accessibility (a11y) & WCAG 2.1 AAA Suite'
   test('13. LandingPageView Public Marketing Accessibility & Semantic Headings', async () => {
     const { container } = render(
       <TelemetryProvider>
-        <LandingPageView onOpenApp={() => {}} onOpenAuth={() => {}} />
+        <LandingPageView />
       </TelemetryProvider>
     );
 

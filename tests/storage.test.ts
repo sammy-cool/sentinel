@@ -1,0 +1,190 @@
+import { after, test } from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { createClient } from '@libsql/client';
+import { db, getRawDbClient, ensureDbInitialized } from '../src/lib/db';
+import { serverStore } from '../src/lib/serverStore';
+
+const dir = mkdtempSync(join(tmpdir(), 'sentinel-storage-'));
+process.env.DATA_DIR = dir;
+process.env.SENTINEL_SEED_DEMO_DATA = 'false';
+delete process.env.TURSO_DATABASE_URL;
+delete process.env.DATABASE_URL;
+after(() => {
+  getRawDbClient().close();
+  rmSync(dir, { recursive: true, force: true });
+});
+
+test('Cold starts recover after failed initialization and install policies without seeding users', async (t) => {
+  const client = getRawDbClient();
+  const init = t.mock.method(client, 'executeMultiple', async () => {
+    throw new Error('Temporarily unavailable');
+  });
+  await assert.rejects(ensureDbInitialized(), /Temporarily unavailable/);
+  init.mock.restore();
+  await Promise.all([ensureDbInitialized(), ensureDbInitialized()]);
+  assert.equal((await serverStore.getRetentionPolicies()).length, 4);
+  assert.deepEqual(await serverStore.getProjects(), []);
+});
+
+test('Saved retention applies during scheduled pruning', async () => {
+  await serverStore.addProject({
+    id: 'archive',
+    name: 'Archive',
+    platform: 'nextjs',
+    environment: 'production',
+  });
+  await db.execute(
+    "UPDATE telemetry_logs SET created_at=datetime('now','-4 days') WHERE project_id='archive'"
+  );
+  await serverStore.updateRetentionPolicy('telemetry_logs', 5);
+  assert.equal((await serverStore.pruneOldData()).prunedLogs, 0);
+  await serverStore.updateRetentionPolicy('telemetry_logs', 3);
+  assert.equal((await serverStore.pruneOldData()).prunedLogs, 1);
+  await assert.rejects(serverStore.pruneOldData(0), RangeError);
+});
+
+test('Trace IDs shared between projects stay separate and span updates are scoped', async () => {
+  const span = { name: 'query', service: 'api', durationMs: 15, traceId: 'shared' };
+  await serverStore.recordSpan({ ...span, id: 'one', projectId: 'a' });
+  await serverStore.recordSpan({ ...span, id: 'two', projectId: 'b', durationMs: 50 });
+  await serverStore.recordSpan({ ...span, id: 'one', projectId: 'b', durationMs: 100 });
+  const traces = await serverStore.getTraces(10, 'a');
+  assert.equal(traces[0].durationMs, 15);
+  assert.equal(traces[0].rootSpan.children?.length, 0);
+  assert.equal((await serverStore.getTraces(10, 'b'))[0].durationMs, 50);
+});
+
+test('Deleting a project rolls back on failure and removes all its probes on success', async () => {
+  const p = await serverStore.addProject({
+    name: 'Disposable',
+    platform: 'nextjs',
+    environment: 'production',
+  });
+  const probe = await serverStore.createSyntheticProbe({
+    projectId: p.id,
+    name: 'Test',
+    url: 'https://example.com',
+    region: 'Global',
+    city: 'Test',
+  });
+  assert.equal(probe.status, 'pending');
+  await db.exec(
+    "CREATE TRIGGER stop_delete BEFORE DELETE ON synthetic_probes BEGIN SELECT RAISE(ABORT,'blocked'); END;"
+  );
+  await assert.rejects(serverStore.deleteProject(p.id), /blocked/);
+  assert.ok(await serverStore.resolveProjectByKey(p.ingestionKey));
+  assert.equal((await serverStore.getLogs(10, p.id)).length, 1);
+  await db.exec('DROP TRIGGER stop_delete');
+  await serverStore.toggleProjectPause(p.id);
+  assert.equal(await serverStore.resolveProjectByKey(p.ingestionKey), null);
+  assert.equal(await serverStore.deleteProject(p.id), true);
+  assert.deepEqual(await serverStore.getSyntheticProbes(p.id), []);
+});
+
+test('Backup opens as a SQLite database and server controls file paths', async () => {
+  await assert.rejects(serverStore.createHotBackup('custom.db'), /server managed/);
+  const backup = await serverStore.createHotBackup();
+  const snapshot = createClient({ url: 'file:' + backup.path });
+  try {
+    assert.equal((await snapshot.execute('PRAGMA integrity_check')).rows[0][0], 'ok');
+    assert.equal((await snapshot.execute('SELECT COUNT(*) FROM retention_policies')).rows[0][0], 4);
+  } finally {
+    snapshot.close();
+    assert.ok(await serverStore.deleteHotBackup(backup.id));
+  }
+});
+
+test('Project metrics use root spans from the last minute and nearest-rank p95', async () => {
+  const p = await serverStore.addProject({
+    name: 'Metrics',
+    platform: 'nextjs',
+    environment: 'production',
+  });
+  for (let i = 1; i <= 20; i++)
+    await serverStore.recordSpan({
+      projectId: p.id,
+      name: 'root',
+      service: 'api',
+      durationMs: i,
+      status: i === 1 ? 'error' : 'ok',
+    });
+  await serverStore.recordSpan({
+    projectId: p.id,
+    name: 'child',
+    parentId: 'parent',
+    service: 'api',
+    durationMs: 900,
+  });
+  const project = (await serverStore.getProjects()).find((row) => row.id === p.id);
+  assert.equal(project?.p95Latency, 19);
+  assert.equal(project?.requestRate, 0.33);
+  assert.equal(project?.errorRate, 5);
+});
+
+test('Nested secrets are scrubbed in responses and persisted attributes', async () => {
+  const project = await serverStore.addProject({
+    id: 'scrub',
+    name: 'Scrub',
+    platform: 'nodejs',
+    environment: 'staging',
+  });
+  const log = await serverStore.addLog({
+    projectId: project.id,
+    level: 'INFO',
+    service: 'test',
+    message: 'Bearer abc.def.ghi',
+    attributes: { nested: [{ apiKey: 'private-value', note: 'alice@example.org', attempt: 1 }] },
+  });
+  assert.equal(log.message, 'Bearer [REDACTED_TOKEN]');
+  assert.deepEqual(log.attributes, {
+    nested: [{ apiKey: '[REDACTED_SENSITIVE]', note: '[REDACTED_EMAIL]', attempt: 1 }],
+  });
+  const row = await db.prepare('SELECT attributes_json FROM telemetry_logs WHERE id=?').get(log.id);
+  assert.deepEqual(JSON.parse(String(row.attributes_json)), log.attributes);
+});
+
+test('Alert previews isolate projects, respect windows and leave incident creation to dispatch', async () => {
+  const { alertEngine } = await import('../src/lib/alertEngine');
+  const create = async (name: string) =>
+    serverStore.addProject({ name, platform: 'nodejs', environment: 'staging' });
+  const a = await create('First alert workspace');
+  const b = await create('Second alert workspace');
+  const rule = {
+    name: 'Slow requests',
+    metricTarget: 'api.latency.p95',
+    condition: 'greater_than',
+    threshold: 20,
+    durationWindow: '1m',
+    severity: 'warning',
+    channels: [],
+  };
+  const first = await serverStore.createAlertRule({ ...rule, projectId: a.id });
+  const second = await serverStore.createAlertRule({ ...rule, projectId: b.id });
+  await serverStore.recordSpan({
+    projectId: a.id,
+    name: 'test',
+    service: 'service',
+    durationMs: 70,
+  });
+  await serverStore.recordSpan({
+    projectId: b.id,
+    name: 'test',
+    service: 'service',
+    durationMs: 100,
+  });
+  await db
+    .prepare(
+      "UPDATE telemetry_spans SET created_at=datetime('now','-2 minutes') WHERE project_id=?"
+    )
+    .run(b.id);
+  const preview = await alertEngine.evaluateAlertRules(false);
+  assert.equal(preview.find((r) => r.ruleId === first.id)?.triggered, true);
+  assert.equal(preview.find((r) => r.ruleId === second.id)?.actualValue, null);
+  assert.equal((await serverStore.getIncidents(a.id)).length, 0);
+  await alertEngine.evaluateAlertRules();
+  assert.equal((await serverStore.getIncidents(a.id)).length, 1);
+  assert.equal((await serverStore.getIncidents(b.id)).length, 0);
+});

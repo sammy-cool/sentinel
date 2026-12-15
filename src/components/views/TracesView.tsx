@@ -17,167 +17,16 @@ import {
 } from 'lucide-react';
 
 export function TracesView() {
-  const { trace, traces, setActiveTab, setOnboardingOpen, isSandboxMode, loadDemoSandbox } =
+  const { traces, setActiveTab, setOnboardingOpen, isSandboxMode, loadDemoSandbox } =
     useTelemetry();
 
-  const TRACE_CATALOG = React.useMemo(
-    () => [
-      {
-        id: 'tr_3c2d1e0f9a8b',
-        name: 'POST /checkout (Stripe Timeout)',
-        service: 'order-service',
-        status: '504 Gateway Timeout',
-        isError: true,
-        rootSpan: trace,
-      },
-      {
-        id: 'tr_8f1a2b3c4d5e',
-        name: 'GET /about (Static Page View)',
-        service: 'morning-routine-sender',
-        status: '200 OK',
-        isError: false,
-        rootSpan: {
-          id: 'sp_about_01',
-          name: 'HTTP GET /about',
-          service: 'morning-routine-sender',
-          durationMs: 42,
-          startOffsetMs: 0,
-          status: 'ok' as const,
-          tags: {
-            'http.method': 'GET',
-            'http.target': '/about',
-            'http.status_code': '200',
-            'client.ip': '127.0.0.1',
-            user_agent: 'Chrome/157.0.0.0',
-            'content.type': 'text/html; charset=utf-8',
-            'csp.enforced': 'true',
-          },
-          children: [
-            {
-              id: 'sp_about_02',
-              name: 'express:middleware helmet',
-              service: 'morning-routine-sender',
-              durationMs: 4,
-              startOffsetMs: 1,
-              status: 'ok' as const,
-              tags: { 'csp.directives': 'default-src, script-src, connect-src' },
-            },
-            {
-              id: 'sp_about_03',
-              name: 'fs:readFile public/about.html',
-              service: 'morning-routine-sender',
-              durationMs: 18,
-              startOffsetMs: 6,
-              status: 'ok' as const,
-              tags: { 'file.bytes': '72707', 'fs.cache': 'hit' },
-            },
-            {
-              id: 'sp_about_04',
-              name: 'telemetry:sendBeacon /api/v1/ingest/events',
-              service: 'browser-client',
-              durationMs: 12,
-              startOffsetMs: 28,
-              status: 'ok' as const,
-              tags: { event: 'Pageview: /about', endpoint: 'http://localhost:3000' },
-            },
-          ],
-        },
-      },
-      {
-        id: 'tr_9a7b5c3e1f0d',
-        name: 'GET /api/catalog (Product Search)',
-        service: 'ecom-production-store',
-        status: '200 OK',
-        isError: false,
-        rootSpan: {
-          id: 'sp_cat_01',
-          name: 'HTTP GET /api/catalog',
-          service: 'ecom-production-store',
-          durationMs: 24,
-          startOffsetMs: 0,
-          status: 'ok' as const,
-          tags: {
-            'http.method': 'GET',
-            'http.target': '/api/catalog',
-            'http.status_code': '200',
-            'db.pool.active': '8',
-          },
-          children: [
-            {
-              id: 'sp_cat_02',
-              name: 'pg:query SELECT * FROM catalog_items',
-              service: 'ecom-production-store',
-              durationMs: 14,
-              startOffsetMs: 3,
-              status: 'ok' as const,
-              tags: {
-                'db.statement': 'SELECT * FROM catalog_items WHERE category = $1',
-                'rows.returned': '24',
-              },
-            },
-            {
-              id: 'sp_cat_03',
-              name: 'json:serialize',
-              service: 'ecom-production-store',
-              durationMs: 3,
-              startOffsetMs: 18,
-              status: 'ok' as const,
-              tags: { 'payload.bytes': '8420' },
-            },
-          ],
-        },
-      },
-    ],
-    [trace]
-  );
-
-  const effectiveCatalog = React.useMemo(() => {
-    if (traces && traces.length > 0) {
-      return traces;
-    }
-    return isSandboxMode ? TRACE_CATALOG : [];
-  }, [traces, TRACE_CATALOG, isSandboxMode]);
-
-  const [activeTraceId, setActiveTraceId] = useState<string>(
-    effectiveCatalog[0]?.id || (effectiveCatalog[0] as any)?.traceId || ''
-  );
-
-  React.useEffect(() => {
-    if (effectiveCatalog.length > 0) {
-      if (!effectiveCatalog.some((t: any) => (t.id || t.traceId) === activeTraceId)) {
-        setActiveTraceId(effectiveCatalog[0].id || (effectiveCatalog[0] as any).traceId);
-      }
-    }
-  }, [effectiveCatalog, activeTraceId]);
-
+  const [traceChoice, setActiveTraceId] = useState('');
+  const [spanChoice, setSelectedSpan] = useState<{ traceId: string; spanId: string } | null>(null);
+  const effectiveCatalog = traces.filter((item) => item.rootSpan);
   const activeTraceItem =
-    effectiveCatalog.find((t: any) => t.id === activeTraceId || t.traceId === activeTraceId) ||
-    effectiveCatalog[0] ||
-    null;
-
-  const rootSpan: TraceSpan = React.useMemo(() => {
-    return (
-      activeTraceItem?.rootSpan || {
-        id: 'sp_default',
-        name: 'HTTP Request',
-        service: 'api-gateway',
-        durationMs: 1,
-        startOffsetMs: 0,
-        status: 'ok',
-        tags: {},
-        children: [],
-      }
-    );
-  }, [activeTraceItem]);
-
-  const [selectedSpan, setSelectedSpan] = useState<TraceSpan>(rootSpan);
-
-  // Sync selected span when trace changes
-  React.useEffect(() => {
-    if (activeTraceItem?.rootSpan) {
-      setSelectedSpan(activeTraceItem.rootSpan);
-    }
-  }, [activeTraceId, activeTraceItem]);
+    effectiveCatalog.find((t) => (t.id || t.traceId) === traceChoice) ?? effectiveCatalog[0];
+  const activeTraceId = activeTraceItem?.id || activeTraceItem?.traceId;
+  const rootSpan = activeTraceItem?.rootSpan;
 
   // Recursively flatten trace tree with depth hierarchy for the waterfall
   const allSpans = React.useMemo(() => {
@@ -194,6 +43,10 @@ export function TracesView() {
     return rootSpan ? flatten(rootSpan, 0) : [];
   }, [rootSpan]);
 
+  const selectedSpan =
+    (spanChoice?.traceId === activeTraceId
+      ? allSpans.find((span) => span.id === spanChoice?.spanId)
+      : undefined) ?? rootSpan;
   const totalDuration = rootSpan?.durationMs || 1;
 
   return (
@@ -244,7 +97,7 @@ await trace('order:checkout', async (span) => {
         <>
           {/* Trace Selector Pill Tabs */}
           <div className="flex items-center gap-2 overflow-x-auto pb-1">
-            {effectiveCatalog.map((tr: any) => (
+            {effectiveCatalog.map((tr) => (
               <button
                 key={tr.id || tr.traceId}
                 onClick={() => setActiveTraceId(tr.id || tr.traceId)}
@@ -329,7 +182,7 @@ await trace('order:checkout', async (span) => {
                   return (
                     <div
                       key={sp.id}
-                      onClick={() => setSelectedSpan(sp)}
+                      onClick={() => setSelectedSpan({ traceId: activeTraceId, spanId: sp.id })}
                       style={{ marginLeft: `${Math.min(sp.depth * 14, 56)}px` }}
                       className={`p-3 rounded-lg border transition-all cursor-pointer ${
                         isSelected
@@ -420,7 +273,7 @@ await trace('order:checkout', async (span) => {
                       Semantic Attributes & Tags
                     </span>
                     <div className="mt-1 space-y-1.5">
-                      {Object.entries(selectedSpan.tags).map(([k, v]) => (
+                      {Object.entries(selectedSpan.tags ?? {}).map(([k, v]) => (
                         <div
                           key={k}
                           className="p-2 bg-paper-50 rounded border border-border-subtle font-mono text-[11px] break-all"
@@ -431,7 +284,7 @@ await trace('order:checkout', async (span) => {
                               k.includes('error') ? 'text-coral-700 font-bold' : 'text-ink-800'
                             }
                           >
-                            {v}
+                            {String(v)}
                           </span>
                         </div>
                       ))}

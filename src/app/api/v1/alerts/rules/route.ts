@@ -1,3 +1,4 @@
+import { requireOperator } from '@/lib/operator';
 import { NextRequest, NextResponse } from 'next/server';
 import { serverStore } from '@/lib/serverStore';
 import { getCorsHeaders, handleCorsPreflight, parseJsonRequest } from '@/lib/cors';
@@ -5,6 +6,8 @@ import { getCorsHeaders, handleCorsPreflight, parseJsonRequest } from '@/lib/cor
 export const dynamic = 'force-dynamic';
 
 export async function GET(req: NextRequest) {
+  const denied = requireOperator(req);
+  if (denied) return denied;
   const corsHeaders = getCorsHeaders(req);
   const { searchParams } = new URL(req.url);
   const projectId = searchParams.get('projectId') || undefined;
@@ -12,7 +15,13 @@ export async function GET(req: NextRequest) {
   return NextResponse.json({ success: true, data: rules }, { headers: corsHeaders });
 }
 
+function isValidThreshold(value: unknown): boolean {
+  if (typeof value === 'number') return Number.isFinite(value);
+  return typeof value === 'string' && value.trim() !== '' && Number.isFinite(Number(value));
+}
 export async function POST(req: NextRequest) {
+  const denied = requireOperator(req);
+  if (denied) return denied;
   const corsHeaders = getCorsHeaders(req);
   try {
     const parsed = await parseJsonRequest<Record<string, any>>(req);
@@ -34,7 +43,7 @@ export async function POST(req: NextRequest) {
       projectId,
     } = body;
 
-    if (!name || !metricTarget || !threshold) {
+    if (!name || !metricTarget || !isValidThreshold(threshold)) {
       return NextResponse.json(
         {
           success: false,
@@ -49,22 +58,24 @@ export async function POST(req: NextRequest) {
       name,
       metricTarget,
       condition: condition || 'greater_than',
-      threshold: parseFloat(threshold),
+      threshold: Number(threshold),
       durationWindow: durationWindow || '5m',
       severity: severity || 'warning',
       channels: channels || ['slack', 'webhook'],
     });
 
     return NextResponse.json({ success: true, data: rule }, { status: 201, headers: corsHeaders });
-  } catch (err: any) {
+  } catch {
     return NextResponse.json(
-      { success: false, error: err.message },
+      { success: false, error: 'Unable to complete the request' },
       { status: 500, headers: corsHeaders }
     );
   }
 }
 
 export async function PATCH(req: NextRequest) {
+  const denied = requireOperator(req);
+  if (denied) return denied;
   const corsHeaders = getCorsHeaders(req);
   try {
     const parsed = await parseJsonRequest<{ id?: string }>(req);
@@ -83,15 +94,17 @@ export async function PATCH(req: NextRequest) {
     }
     const enabled = await serverStore.toggleAlertRule(id);
     return NextResponse.json({ success: true, data: { id, enabled } }, { headers: corsHeaders });
-  } catch (err: any) {
+  } catch {
     return NextResponse.json(
-      { success: false, error: err.message },
+      { success: false, error: 'Unable to complete the request' },
       { status: 500, headers: corsHeaders }
     );
   }
 }
 
 export async function DELETE(req: NextRequest) {
+  const denied = requireOperator(req);
+  if (denied) return denied;
   const corsHeaders = getCorsHeaders(req);
   try {
     const { searchParams } = new URL(req.url);
@@ -112,9 +125,9 @@ export async function DELETE(req: NextRequest) {
 
     const deleted = await serverStore.deleteAlertRule(id);
     return NextResponse.json({ success: deleted, id }, { headers: corsHeaders });
-  } catch (err: any) {
+  } catch {
     return NextResponse.json(
-      { success: false, error: err.message },
+      { success: false, error: 'Unable to complete the request' },
       { status: 500, headers: corsHeaders }
     );
   }

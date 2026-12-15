@@ -23,13 +23,16 @@ export interface TransformedIntent {
   timestamp: string;
 }
 
-export async function transformUserIntent(prompt: string): Promise<TransformedIntent> {
+export async function transformUserIntent(
+  prompt: string,
+  adapter?: Pick<TypeSafeClient, 'systemOne'>
+): Promise<TransformedIntent> {
   const promptLower = prompt.toLowerCase();
 
   // If remote TypeSafe System One client is active via environment
-  if (process.env.TYPESAFE_API_KEY) {
+  if (adapter || process.env.TYPESAFE_API_KEY) {
     try {
-      const client = new TypeSafeClient({ apiKey: process.env.TYPESAFE_API_KEY });
+      const client = adapter ?? new TypeSafeClient({ apiKey: process.env.TYPESAFE_API_KEY! });
       const judgment = await client.systemOne({
         state: { userPrompt: prompt },
         questions: {

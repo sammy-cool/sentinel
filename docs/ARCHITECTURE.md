@@ -1,178 +1,41 @@
-# Sentinel Architecture & System Design Specification
+# How Sentinel handles telemetry
 
-This document provides the technical specification of the **Sentinel** enterprise observability engine.
-
----
-
-## 1. High-Level System Architecture
+Sentinel runs as a Next.js application with a shared database. The [HTTP routes](../src/app) accept telemetry, the [server store](../src/lib/serverStore.ts) handles reads and writes, and the [dashboard context](../src/lib/telemetryContext.tsx) keeps the selected project and data in the browser.
 
 ```mermaid
 flowchart TD
-    subgraph Client Applications
-        B[Browser Web Apps] -->|Core Web Vitals & Errors| IG[Ingestion Gateway]
-        N[Node.js / Edge Microservices] -->|OTLP Traces & Logs| IG
-        P[External Synthetic Probes] -->|HTTP Check Latencies| IG
-    end
-
-    subgraph Sentinel Control Plane
-        IG --> RL[Sliding-Window Rate Limiter]
-        RL --> PII[Zero-ReDoS PII Scrubber]
-        PII --> DB[(libSQL Engine: Turso Cloud / Local WAL)]
-
-        DB --> AE[Alert Evaluation Daemon]
-        AE -->|Flap Suppression Window: 15m| WD[Webhook Dispatcher]
-        WD -->|Rich Embeds| Discord[Discord Webhooks]
-        WD -->|Block Kit| Slack[Slack Webhooks]
-
-        DB --> TS[TypeSafe System One Engine]
-        TS -->|Categorical Judgments| AI[AI SRE Assistant]
-
-        DB --> UI[Next.js App Router UI]
-    end
+    SDK["Application or collector"] -->|"Project key"| Ingest["Ingestion routes"]
+    Ingest --> Store["Server store"]
+    Dashboard["Operator dashboard"] -->|"Authenticated requests"| API["Management and query routes"]
+    API --> Store
+    Store --> DB[("Local SQLite or Turso")]
+    Alerts["Alert engine"] --> Store
+    Alerts --> Hooks["Configured webhooks"]
 ```
 
----
+## API boundaries
 
-## 2. Ingestion & Security Pipeline
+| Route                          | Purpose                                   | Operational constraint                                                                                                                                               |
+| ------------------------------ | ----------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /api/v1/health`           | Readiness check                           | Public status and timestamp, with extra diagnostics for the operator. Database check failures return HTTP 503. Successful checks may be cached for 15 seconds.       |
+| `POST /api/v1/ingest/batch`    | Submit logs, errors, spans and web vitals | Use a project key. Send small batches within the 1 MiB JSON limit. Do not assume atomic writes or safe retries of a partially processed batch.                       |
+| `GET /api/v1/telemetry/stream` | Read a JSON dashboard snapshot            | Polling, with some workspace-wide fields even when a project is selected.                                                                                            |
+| `POST /api/v1/ai/triage`       | Classify a query and supplied metrics     | Local heuristics are available. Setting `TYPESAFE_API_KEY` allows sending the query and metrics to a remote provider. Treat classifications as suggestions.          |
+| `/v1/logs`, `/v1/traces`       | Receive selected OTLP JSON fields         | Test the exporter payload against the corresponding handler. OTLP metrics persistence is unsupported. The metrics endpoint returns HTTP 501 for authorized requests. |
 
-1. **Authentication & Project Dynamic Binding**:
-   - Every payload presents an ingestion key (`snt_live_*`).
-   - The key is dynamically resolved against active SQLite projects, verifying project status (`active` vs `paused`). Paused projects immediately yield `403 Ingestion Paused`.
-2. **Sliding-Window Rate Limiting Engine**:
-   - Maintained in-memory per API key with a 1,000 req/min threshold.
-   - Throttled requests receive standard RFC 6585 headers (`X-RateLimit-Limit`, `X-RateLimit-Remaining`, `X-RateLimit-Reset`, `Retry-After: 60`).
-3. **Zero-Backtracking PII Redaction**:
-   - Uses linear word-boundary regular expressions (`\b[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,4}\b`) to eliminate catastrophic backtracking (ReDoS).
-   - Automatically sanitizes payment card numbers, authorization tokens (`Bearer [REDACTED_TOKEN]`), and nested object keys (`password`, `secret`, `authorization`, `cardNumber`).
-4. **Defensive Stream Ingestion (`parseJsonRequest`)**:
-   - Consumes the request body stream exactly once via `.text()`, preventing unhandled stream locking errors (`Body has already been consumed`).
-   - Discriminates client syntax errors (RFC 7231 `400 Bad Request`) from server-side anomalies to prevent bogus 500 error alerts.
-5. **Memory & Concurrency Bounds**:
-   - Query limits are strictly bounded (logs: 1,000; audit: 500; traces: 200) to protect database concurrency and Node.js heap against memory exhaustion.
-   - Primary key collision protection with randomized suffixes on all burst-generated telemetry entities.
+Use a separate database per trust boundary. The shared operator credential grants workspace access. Never place it in a public environment variable, client bundle or embed URL. Rotate it by replacing the runtime secret and restarting the app. A browser may cache Basic credentials, so use a private session on shared machines. CORS controls browser access to responses. It cannot authenticate callers.
 
----
+## Storage and recovery
 
-## 3. Distributed Tracing & Recursive Tree Flattener
+- [Database initialization](../src/lib/db.ts) selects Turso when configured, otherwise a local `sentinel.db`. Use a private writable directory and persist the whole directory, including SQLite sidecar files. PostgreSQL and ClickHouse adapters are incomplete.
+- An empty project list is expected on a clean install. Use fresh credentials per project. Rotation can retain the previous key as a secondary key. Check both during incident response.
+- Keep a backup outside the instance. For a cold local backup, stop writers before copying the directory. Restore into a separate instance, check database integrity and verify recent records before cutover. For Turso, use the provider's backup and restore workflow. Test the recovery procedure before relying on it.
+- Use `GET /api/v1/alerts/evaluate` for a read-only preview. POST also runs probes and may dispatch notifications. Each project and window shares a snapshot during evaluation. Root spans determine nearest-rank p95 and p99 latency and the percentage with error status. Error counts represent open groups seen within the window. No sample or an unsupported signal yields a null measurement and no trigger. Review legacy heap and HTTP 5xx rules before relying on them. Root span error status alone cannot identify HTTP 5xx.
+- The [alert engine](../src/lib/alertEngine.ts) uses process timers for evaluation, probes and pruning. Timers stop during downtime. Rate-limit counters and alert cooldowns live in process memory. A restart clears them, and multiple instances can evaluate the same rules. Start with a single replica. Scaling out requires coordinated scheduling and shared limits.
 
-```mermaid
-flowchart LR
-    Root[Root Span: POST /api/checkout] --> Auth[auth-service: verifyToken]
-    Root --> DB[db-service: SELECT * FROM cart]
-    Root --> Pay[payment-gateway: chargeCard]
-    Pay --> Stripe[external: api.stripe.com]
-```
+## Operating checks
 
-- Each trace comprises recursive parent-child span associations.
-- The UI recursively flattens trees into indented waterfall items with depth notches (`└─`), relative offsets (`startOffsetMs`), and duration percentages.
-
----
-
-## 4. Alert Engine & Flap Suppression
-
-- Operates as a headless background daemon evaluating active alert rules every 30 seconds against recent 15-minute telemetry windows.
-- Prevents notification storms via an **in-memory 15-minute anti-flap cooldown window** per rule.
-- Dispatches formatted payloads directly to Slack Block Kit, Discord Rich Embeds, or custom webhook endpoints.
-
----
-
-## 5. 12-Testing-Type Quality Architecture & Verification Matrix
-
-Sentinel enforces an automated 12-dimension software engineering testing matrix across all layers:
-
-| Dimension                    | Scope & Framework                                                                                                                                   | Test Suite File                 | Coverage Target           |
-| ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------- | ------------------------- |
-| **1. Unit Testing**          | RBAC, PII redaction, sliding-window rate limit, anti-flap cooldown, W3C traceparent parsing, Key Rotation, SQLite Hot Backups, Autonomous Keepalive | `tests/sentinel-unit.test.ts`   | 106 passing tests (100%)  |
-| **2. Component / UI**        | JSDOM React 18 component rendering across all 20 views, modal lifecycle, touch targets, Key Rotation & Hot Backup Cards                             | `tests/sentinel-ui.test.tsx`    | 42 passing tests (100%)   |
-| **3. Integration**           | Multi-table SQLite transactions, micro-batch buffer, background alert daemon evaluation                                                             | `tests/sentinel-e2e.test.js`    | 32 passing tests (100%)   |
-| **4. End-to-End (E2E)**      | Full user lifecycle: project registration -> ingestion key -> telemetry -> live query                                                               | `tests/sentinel-e2e.test.js`    | Full system lifecycle     |
-| **5. API & Contract**        | OpenAPI 3.1.0 specification adherence, RFC 7231 status codes, OTLP HTTP compliance                                                                  | `public/openapi.json`           | 26 documented paths       |
-| **6. Regression**            | Automated CI quality gate preventing regressions across previous patches                                                                            | `npm test` (all 6 suites)       | 208 passing tests         |
-| **7. Smoke & Sanity**        | Fast control-plane health checks and SQLite `PRAGMA quick_check` integrity                                                                          | `tests/sentinel-e2e.test.js`    | Sub-50ms smoke execution  |
-| **8. SAST & SonarQube**      | Strict Clean Code checks (`eslint-plugin-sonarjs`), cognitive complexity <= 15                                                                      | `npm run lint`                  | 0 warnings, 0 code smells |
-| **9. Security & Pen**        | ReDoS regex boundary testing, token forgery rejection, route access controls                                                                        | `tests/sentinel-unit.test.ts`   | OWASP ASVS 4.0 aligned    |
-| **10. Concurrency & Stress** | 2,500 concurrent logs/sec, 1,000 trace spans in parallel, 5,000 rate limit buckets                                                                  | `tests/sentinel-stress.test.ts` | 5 passing tests (100%)    |
-| **11. Resilience & Chaos**   | Downstream webhook connection refusal, dead port probe handling, truncated stream injection                                                         | `tests/sentinel-chaos.test.ts`  | 5 passing tests (100%)    |
-| **12. Accessibility (a11y)** | Automated `axe-core` scan on every view & modal, 0 violations, >= 44x44px touch targets                                                             | `tests/sentinel-a11y.test.tsx`  | 18 passing tests (100%)   |
-
----
-
-## 6. Serene Green Design System & WCAG 2.1 AAA Accessibility
-
-- **Palette Tokens**:
-  - Primary Forest Dark: `#103623` (`forest-900`/`forest-800`).
-  - Warm Paper Background: `#FAF9F5` (`paper-50`/`paper-100`).
-  - Border Accents: `#E5E2D9` (`border`).
-  - Ink Typography: `#1F2923` (`ink-900`), muted `#526056` (`ink-500`).
-  - Sage Accent: `#E0EEE4`.
-- **Strictly NO Dark Mode**: Enforces calm, paper-like readability across daylight environments.
-- **Accessibility Contracts**:
-  - Minimum 44x44px touch target bounds across all interactive controls.
-  - Strict semantic heading hierarchy (`<h1>` -> `<h2>` -> `<h3>`) resolving Axe `heading-order` rules.
-  - Unique landmark `aria-label` attributes across `<aside>` and nested `<nav>` elements.
-  - Error boundary container cards decorated with `role="alert"` and `aria-live="assertive"`.
-
----
-
-## 7. TypeSafe AI Incident Triage Engine
-
-- **Architecture**: Powered by `@typesafe-ai/sdk`, transforming ambiguous natural language queries and raw operational telemetry metrics into deterministic, typed judgments.
-- **Judgments Implemented**:
-  - `choice`: Discriminates incident classification across `database_deadlock`, `network_dns`, `downstream_5xx`, `memory_pressure`, and `cpu_starvation`.
-  - `score`: Produces calibrated severity ratings (P1 to P5) and actionability probabilities.
-  - `noul`: Eliminates LLM hallucinations and open-ended parsing risks.
-- **Calibrated Local Fallback**: When `TYPESAFE_API_KEY` is not present in local test environments, the engine falls back to a deterministic heuristics matrix ensuring zero crashes and continuous operation.
-
----
-
-## 8. Dual-Key Ingestion Rotation & Zero Downtime
-
-Sentinel resolves the credential lifecycle trade-off through a dual-key architecture:
-
-- Every project maintains both `ingestion_key` (primary) and `secondary_key` (grace-period secondary).
-- When a key rotates manually or via automated policy (`weekly`, `monthly`, `90days`), the active key seamlessly transitions to `secondary_key`.
-- Ingestion gateways authenticate incoming requests against both keys, ensuring distributed edge agents and microservices continue streaming telemetry without experiencing dropped connections during cutover windows.
-
----
-
-## 9. Disaster Recovery & SQLite WAL Hot Backups (`VACUUM INTO`)
-
-In high-throughput environments with Write-Ahead Logging (WAL):
-
-- Copying database files directly from disk produces corrupted snapshots due to uncheckpointed pages in the WAL file.
-- Sentinel invokes SQLite 3’s atomic `VACUUM INTO ?` command via `/api/v1/admin/backup`.
-- `VACUUM INTO` flushes dirty pages in memory, checkpoints transactions, and outputs a clean, defragmented point-in-time snapshot with **zero write locks** on active ingestion transactions.
-- Automated retention limits snapshot history to the 10 most recent files, preventing disk exhaustion.
-
----
-
-## 10. Production Deployment: Render 1-Click Free Tier & 24/7 Anti-Spin-Down
-
-Sentinel is packaged with a native Render Blueprint ([`render.yaml`](../render.yaml)):
-
-- **Free Tier Constraints**: Render free tier web services spin down after 15 minutes of inactivity and offer 512MB RAM.
-- **Memory Bounding**: Node is initiated with `NODE_OPTIONS=--max-old-space-size=450` to prevent OOM errors while maximizing SQLite cache efficiency.
-- **Persistent Storage**: Mounts an isolated 1GB persistent disk at `/app/data` to ensure SQLite database persistence across redeploys.
-- **Anti-Spin-Down Engine**:
-  - **Tier 1 (In-Process Autonomous Heartbeat)**: Inspects `RENDER_EXTERNAL_URL` and issues an outbound ping to `${RENDER_EXTERNAL_URL}/api/v1/health` every 8 minutes. This traverses Render's ingress load balancer, resetting the 15-minute inactivity counter directly from within the container with zero third-party dependencies.
-  - **Tier 2 (Workstation CLI)**: `scripts/keepalive-local.sh` runs as a local daemon or cron entry (`*/10 * * * *`).
-  - **Tier 3 (GitHub Actions)**: `.github/workflows/keepalive.yml` pings the instance on a 10-minute cron.
-
----
-
-## 11. Production Edge Gateway: Nginx Reverse Proxy Architecture
-
-For on-premise and VPS multi-container deployments ([`deploy/`](../deploy/)):
-
-```mermaid
-flowchart LR
-    Client[Telemetry Agents & Browsers] -->|Port 80/443 TLS| Nginx[Nginx Edge Gateway]
-    Nginx -->|L7 Token Bucket Rate Limit: 100r/s| Next[Sentinel Engine: Port 3000]
-    Nginx -->|proxy_buffering off| SSE[Live Telemetry Stream SSE]
-    Nginx -->|Max Payload: 25M| Ingest[Batch Ingestion Route]
-    Next --> DB[(SQLite 3 WAL Engine)]
-```
-
-- **SSE Stream Buffering Bypass**: Disables Nginx response buffering (`proxy_buffering off;` and `proxy_read_timeout 3600s;`) on `/api/v1/telemetry/stream` so Server-Sent Events stream to the dashboard in real time without lag.
-- **High-Throughput Payloads**: Elevates `client_max_body_size` to `25M` to accommodate compressed micro-batches of thousands of spans and logs.
-- **Network Edge Rate Limiting**: Drops rogue IP storms at the Linux kernel level via `limit_req_zone` before they reach the Node.js event loop.
+1. Before an upgrade, capture the running revision and configuration names, take a restorable backup and test on a copy. Do not put production credentials in the test environment.
+2. After deploying, verify readiness, authentication and ingestion with a dedicated test project. Check the event appears in the intended project after a restart. Verify outbound integrations only against destinations you control.
+3. Monitor response errors, latency, memory, database size, retention and alert delivery independently. If checks fail, stop new writes, preserve the affected data and compare schema changes before rolling back application code.
+4. The optional [Nginx gateway](../deploy/nginx/nginx.conf) limits ingestion per connecting address. A reverse proxy can group clients under one address. Configure trusted proxy handling and rate limits at the outer edge for your network. [Docker port publishing](https://docs.docker.com/engine/network/port-publishing/) describes the host binding model.

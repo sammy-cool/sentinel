@@ -1,18 +1,15 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
-  eslint: {
-    // Skip eslint during next build to save memory in 512MB RAM container
-    ignoreDuringBuilds: true,
-  },
   images: {
     unoptimized: true,
   },
   async headers() {
     return [
       {
-        // Public embed telemetry widgets: allow framing for customer portals
+        // Only the authenticated workspace can frame the operator widget.
         source: '/embed/:path*',
         headers: [
+          { key: 'X-Frame-Options', value: 'SAMEORIGIN' },
           { key: 'X-Content-Type-Options', value: 'nosniff' },
           { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
         ],
@@ -21,6 +18,7 @@ const nextConfig = {
         // API routes: strictly enforce nosniff, deny framing, and HSTS
         source: '/api/:path*',
         headers: [
+          { key: 'Cache-Control', value: 'private, no-store' },
           { key: 'X-Content-Type-Options', value: 'nosniff' },
           { key: 'X-Frame-Options', value: 'DENY' },
           {

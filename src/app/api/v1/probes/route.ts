@@ -1,3 +1,4 @@
+import { requireOperator } from '@/lib/operator';
 import { NextRequest, NextResponse } from 'next/server';
 import { serverStore } from '@/lib/serverStore';
 import { getCorsHeaders, handleCorsPreflight, parseJsonRequest } from '@/lib/cors';
@@ -9,21 +10,25 @@ export async function OPTIONS(req: NextRequest) {
 }
 
 export async function GET(req: NextRequest) {
+  const denied = requireOperator(req);
+  if (denied) return denied;
   const cors = getCorsHeaders(req);
   try {
     const { searchParams } = new URL(req.url);
     const projectId = searchParams.get('projectId') || undefined;
     const probes = await serverStore.getSyntheticProbes(projectId);
     return NextResponse.json({ success: true, data: probes }, { headers: cors });
-  } catch (err: any) {
+  } catch {
     return NextResponse.json(
-      { success: false, error: err.message },
+      { success: false, error: 'Unable to complete the request' },
       { status: 500, headers: cors }
     );
   }
 }
 
 export async function POST(req: NextRequest) {
+  const denied = requireOperator(req);
+  if (denied) return denied;
   const cors = getCorsHeaders(req);
   try {
     const parsed = await parseJsonRequest<Record<string, any>>(req);
@@ -53,15 +58,17 @@ export async function POST(req: NextRequest) {
     });
 
     return NextResponse.json({ success: true, data: probe }, { status: 201, headers: cors });
-  } catch (err: any) {
+  } catch {
     return NextResponse.json(
-      { success: false, error: err.message },
+      { success: false, error: 'Unable to complete the request' },
       { status: 500, headers: cors }
     );
   }
 }
 
 export async function DELETE(req: NextRequest) {
+  const denied = requireOperator(req);
+  if (denied) return denied;
   const cors = getCorsHeaders(req);
   try {
     const { searchParams } = new URL(req.url);
@@ -82,9 +89,9 @@ export async function DELETE(req: NextRequest) {
 
     const deleted = await serverStore.deleteSyntheticProbe(id);
     return NextResponse.json({ success: deleted, id }, { headers: cors });
-  } catch (err: any) {
+  } catch {
     return NextResponse.json(
-      { success: false, error: err.message },
+      { success: false, error: 'Unable to complete the request' },
       { status: 500, headers: cors }
     );
   }

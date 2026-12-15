@@ -20,7 +20,7 @@ export async function POST(req: NextRequest) {
 
     const { projectId, service, message, level = 'INFO', attributes = {}, event } = body;
 
-    if (!projectId) {
+    if (typeof projectId !== 'string' || !projectId || typeof level !== 'string') {
       return NextResponse.json(
         { success: false, error: 'Missing required field: projectId' },
         { status: 400, headers: corsHeaders }
@@ -78,9 +78,9 @@ export async function POST(req: NextRequest) {
       },
       { headers: rateHeaders }
     );
-  } catch (error: any) {
+  } catch {
     return NextResponse.json(
-      { success: false, error: error.message || 'Internal Ingestion Error' },
+      { success: false, error: 'Internal Ingestion Error' },
       { status: 500, headers: corsHeaders }
     );
   }

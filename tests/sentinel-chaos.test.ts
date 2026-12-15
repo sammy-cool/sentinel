@@ -6,7 +6,7 @@
 
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
-import { NextRequest } from 'next/server';
+import { NextRequest } from './operator-request';
 import { POST as checkProbePOST } from '../src/app/api/v1/probes/check/route';
 import { POST as testWebhookPOST } from '../src/app/api/v1/alerts/test-webhook/route';
 import { POST as ingestBatchPOST } from '../src/app/api/v1/ingest/batch/route';

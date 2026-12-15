@@ -40,9 +40,9 @@ export function DesignSystemView() {
     { name: 'Sage 100 (Badge Pill)', hex: '#E0EEE4', bg: 'bg-forest-100', text: 'text-forest-900' },
     { name: 'Paper 100 (Warm Canvas)', hex: '#FAF9F5', bg: 'bg-paper-100', text: 'text-ink-900' },
     {
-      name: 'Coral 500 (Alert / Incident)',
-      hex: '#DF5626',
-      bg: 'bg-coral-500',
+      name: 'Coral 700 (Alert / Incident)',
+      hex: '#8F2C0D',
+      bg: 'bg-coral-700',
       text: 'text-white',
     },
     { name: 'Sand 200 (Warning Accent)', hex: '#F4EFE2', bg: 'bg-sand-200', text: 'text-ink-900' },
@@ -56,26 +56,23 @@ export function DesignSystemView() {
       <div className="pb-4 border-b border-border">
         <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-forest-700">
           <Palette className="w-3.5 h-3.5" />
-          <span>Figma Visual Parity & Living Style Guide</span>
+          <span>Workspace style guide</span>
         </div>
         <h1 className="font-display text-2xl sm:text-3xl text-ink-900 font-bold mt-1">
           Design System & Component Showcase
         </h1>
         <p className="text-xs sm:text-sm text-ink-600 mt-1 max-w-2xl leading-relaxed">
-          &quot;A clearer view. A calmer workday.&quot; A deliberate, human-crafted design language
-          engineered with warm paper surfaces, rich forest greens, and zero fluorescent dark-room
-          fatigue.
+          Preview the colors, type and controls used in the workspace. Sample values here do not
+          reflect live telemetry.
         </p>
       </div>
 
       {/* 1. Color Palette Tokens */}
       <div className="p-6 bg-white rounded-xl border border-border shadow-soft space-y-4">
         <div>
-          <h3 className="font-display text-base font-bold text-ink-900">
-            Brand Color Tokens & Accessibility Ratios
-          </h3>
+          <h3 className="font-display text-base font-bold text-ink-900">Color palette</h3>
           <p className="text-xs text-ink-500">
-            All text and surface combinations satisfy WCAG AAA 7:1 contrast requirements.
+            The samples pair each background with its text color.
           </p>
         </div>
 
@@ -187,7 +184,7 @@ export function DesignSystemView() {
               Critical Incident P1
             </span>
             <span className="px-2.5 py-0.5 rounded-full text-xs font-mono font-medium bg-paper-200 text-ink-700">
-              v2.14.0 Production
+              Example release
             </span>
           </div>
         </div>
@@ -196,6 +193,9 @@ export function DesignSystemView() {
         <div className="flex items-center gap-3">
           <span className="text-xs font-semibold text-ink-700">Interactive Toggle Switch:</span>
           <button
+            aria-label="Example setting"
+            role="switch"
+            aria-checked={toggleState}
             onClick={() => setToggleState(!toggleState)}
             className={`w-11 h-6 flex items-center rounded-full p-1 transition-colors duration-200 ${
               toggleState ? 'bg-forest-800' : 'bg-paper-300'

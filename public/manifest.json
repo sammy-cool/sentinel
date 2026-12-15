@@ -1,7 +1,7 @@
 {
   "name": "Sentinel Observability",
   "short_name": "Sentinel",
-  "description": "Full-Stack Application Observability & Monitoring Platform with Human Touch",
+  "description": "Investigate slow requests and errors with application traces, logs and browser performance data.",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#FAF9F5",

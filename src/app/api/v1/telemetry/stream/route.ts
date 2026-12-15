@@ -1,3 +1,4 @@
+import { requireOperator } from '@/lib/operator';
 import { NextRequest, NextResponse } from 'next/server';
 import { serverStore } from '@/lib/serverStore';
 import { getCorsHeaders, handleCorsPreflight } from '@/lib/cors';
@@ -9,6 +10,8 @@ export async function OPTIONS(req: NextRequest) {
 }
 
 export async function GET(req: NextRequest) {
+  const denied = requireOperator(req);
+  if (denied) return denied;
   const corsHeaders = getCorsHeaders(req);
   try {
     const { searchParams } = new URL(req.url);
@@ -74,9 +77,9 @@ export async function GET(req: NextRequest) {
         },
       }
     );
-  } catch (err: any) {
+  } catch {
     return NextResponse.json(
-      { success: false, error: err.message || 'Failed to stream telemetry' },
+      { success: false, error: 'Failed to stream telemetry' },
       { status: 500, headers: corsHeaders }
     );
   }

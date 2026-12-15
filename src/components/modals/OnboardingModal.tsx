@@ -173,6 +173,7 @@ function Step3ConnectView({
   createdProject,
   copiedKey,
   copiedSnippet,
+  busy,
   testSent,
   snippetTab,
   setSnippetTab,
@@ -185,6 +186,7 @@ function Step3ConnectView({
   createdProject: Project;
   copiedKey: boolean;
   copiedSnippet: boolean;
+  busy: boolean;
   testSent: boolean;
   snippetTab: SnippetTab;
   setSnippetTab: (t: SnippetTab) => void;
@@ -305,22 +307,20 @@ function Step3ConnectView({
         <div className="text-xs">
           <div className="font-semibold text-ink-800">Verify Telemetry Handshake</div>
           <div className="text-[11px] text-ink-500">
-            {testSent
-              ? 'Signal confirmed 200 OK • Ingestion stream open'
-              : 'Click to send a live verification beacon'}
+            {testSent ? 'One test log accepted' : 'Send one test log from this dashboard'}
           </div>
         </div>
         <button
           type="button"
           onClick={handleSendTestPing}
-          disabled={testSent}
+          disabled={testSent || busy}
           className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all shadow-2xs ${
             testSent
               ? 'bg-forest-100 text-forest-800 font-bold border border-forest-300'
               : 'bg-forest-800 text-white hover:bg-forest-900'
           }`}
         >
-          {testSent ? '✓ Signal Verified' : 'Send Test Ping'}
+          {testSent ? '✓ Signal Verified' : busy ? 'Sending…' : 'Send Test Ping'}
         </button>
       </div>
     </div>
@@ -344,17 +344,19 @@ export function OnboardingModal() {
   const [createdProject, setCreatedProject] = useState<Project | null>(null);
   const [copiedKey, setCopiedKey] = useState(false);
   const [copiedSnippet, setCopiedSnippet] = useState(false);
+  const [busy, setBusy] = useState(false);
   const [testSent, setTestSent] = useState(false);
   const [snippetTab, setSnippetTab] = useState<SnippetTab>('script');
 
   const handleClose = useCallback(() => {
+    if (busy) return;
     setOnboardingOpen(false);
     // Reset state for next time
     setStep(1);
     setName('');
     setCreatedProject(null);
     setTestSent(false);
-  }, [setOnboardingOpen]);
+  }, [setOnboardingOpen, busy]);
 
   // Lock body scroll and listen for Escape key
   useEffect(() => {
@@ -378,15 +380,27 @@ export function OnboardingModal() {
 
   if (!onboardingOpen) return null;
 
-  const handleCreate = () => {
-    if (!name.trim()) return;
-    const proj = createProject(name.trim(), platform, environment);
+  const handleCreate = async () => {
+    if (busy || !name.trim()) return;
+    setBusy(true);
+    const proj = await createProject(name.trim(), platform, environment);
+    setBusy(false);
+    if (!proj) return;
     setCreatedProject(proj);
     setStep(3);
   };
 
-  const handleCopy = (text: string, type: CopyType) => {
-    navigator.clipboard.writeText(text);
+  const handleCopy = async (text: string, type: CopyType) => {
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch {
+      addToast({
+        type: 'warning',
+        title: 'Clipboard unavailable',
+        message: 'Select the text and copy it manually.',
+      });
+      return;
+    }
     if (type === 'key') {
       setCopiedKey(true);
       setTimeout(() => setCopiedKey(false), 2000);
@@ -402,12 +416,12 @@ export function OnboardingModal() {
   };
 
   const handleSendTestPing = async () => {
-    if (!createdProject) return;
-    setTestSent(true);
-
+    if (!createdProject || busy || testSent) return;
+    setBusy(true);
     try {
-      await fetch('/api/v1/ingest/batch', {
+      const response = await fetch('/api/v1/ingest/batch', {
         method: 'POST',
+        signal: AbortSignal.timeout(15000),
         headers: {
           'Content-Type': 'application/json',
           'x-sentinel-project-id': createdProject.id,
@@ -418,72 +432,29 @@ export function OnboardingModal() {
           logs: [
             {
               level: 'INFO',
-              service: `${createdProject.slug}-app`,
-              message: `Telemetry agent handshake confirmed 200 OK (${createdProject.environment} mode)`,
-              attributes: {
-                platform: createdProject.platform,
-                environment: createdProject.environment,
-                handshake: true,
-              },
+              service: createdProject.slug,
+              message: 'Test ping from Sentinel onboarding',
+              attributes: { handshake: true },
             },
-            {
-              level: 'INFO',
-              service: `${createdProject.slug}-app`,
-              message: 'GET /api/v1/health HTTP/1.1 200 OK - 14ms',
-              attributes: {
-                route: '/api/v1/health',
-                statusCode: 200,
-                durationMs: 14,
-              },
-            },
-          ],
-          spans: [
-            {
-              traceId: `tr_${Date.now().toString(36)}_hs`,
-              name: 'sentinel.handshake',
-              service: `${createdProject.slug}-app`,
-              durationMs: 24,
-              status: 'ok',
-            },
-            {
-              traceId: `tr_${Date.now().toString(36)}_rt`,
-              name: `GET /${createdProject.slug}`,
-              service: `${createdProject.slug}-web`,
-              durationMs: 38,
-              status: 'ok',
-              tags: {
-                'http.method': 'GET',
-                'http.route': `/${createdProject.slug}`,
-                'http.status_code': '200',
-              },
-            },
-            {
-              traceId: `tr_${Date.now().toString(36)}_hl`,
-              name: 'GET /api/v1/health',
-              service: `${createdProject.slug}-app`,
-              durationMs: 14,
-              status: 'ok',
-              tags: {
-                'http.method': 'GET',
-                'http.route': '/api/v1/health',
-                'http.status_code': '200',
-              },
-            },
-          ],
-          vitals: [
-            { name: 'LCP', value: 1.18, service: `${createdProject.slug}-app` },
-            { name: 'INP', value: 38, service: `${createdProject.slug}-app` },
-            { name: 'CLS', value: 0.01, service: `${createdProject.slug}-app` },
           ],
         }),
       });
-    } catch (_) {}
-
-    addToast({
-      type: 'success',
-      title: 'Telemetry Signal Verified!',
-      message: `${createdProject.name} emitted first real telemetry beacon to SQLite store.`,
-    });
+      if (!response.ok || (await response.json()).ingested !== 1) throw new Error('Ping rejected');
+      setTestSent(true);
+      addToast({
+        type: 'success',
+        title: 'Telemetry Signal Verified',
+        message: `Sentinel accepted a test log for ${createdProject.name}.`,
+      });
+    } catch {
+      addToast({
+        type: 'error',
+        title: 'Test ping could not be confirmed',
+        message: 'Check the project key and try again.',
+      });
+    } finally {
+      setBusy(false);
+    }
   };
 
   const handleFinish = () => {
@@ -579,6 +550,7 @@ export function OnboardingModal() {
               createdProject={createdProject}
               copiedKey={copiedKey}
               copiedSnippet={copiedSnippet}
+              busy={busy}
               testSent={testSent}
               snippetTab={snippetTab}
               setSnippetTab={setSnippetTab}
@@ -596,7 +568,8 @@ export function OnboardingModal() {
           {step > 1 && step < 3 ? (
             <button
               type="button"
-              onClick={() => setStep((s) => (s - 1) as any)}
+              disabled={busy}
+              onClick={() => setStep(1)}
               className="flex items-center gap-1.5 text-xs font-medium text-ink-600 hover:text-ink-900 transition-colors"
             >
               <ArrowLeft className="w-3.5 h-3.5" /> Back
@@ -619,16 +592,18 @@ export function OnboardingModal() {
             <button
               type="button"
               onClick={handleCreate}
-              disabled={!name.trim()}
+              disabled={busy || !name.trim()}
               className="ml-auto flex items-center gap-1.5 px-4 py-2 bg-forest-800 text-white text-xs font-semibold rounded-lg hover:bg-forest-900 transition-colors disabled:opacity-50 shadow-2xs"
             >
-              Generate Ingestion Key <ArrowRight className="w-3.5 h-3.5" />
+              {busy ? 'Creating project…' : 'Generate Ingestion Key'}{' '}
+              <ArrowRight className="w-3.5 h-3.5" />
             </button>
           )}
 
           {step === 3 && (
             <button
               type="button"
+              disabled={busy}
               onClick={handleFinish}
               className="ml-auto flex items-center gap-1.5 px-4 py-2 bg-forest-800 text-white text-xs font-semibold rounded-lg hover:bg-forest-900 transition-colors shadow-2xs"
             >

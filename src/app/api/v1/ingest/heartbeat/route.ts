@@ -28,13 +28,13 @@ export async function POST(req: NextRequest) {
       heapUsedMb = 0,
       heapTotalMb = 0,
       eventLoopLagMs = 0,
-      diskUsagePercent = 25,
-      networkThroughputMb = 1.2,
-      uptimeHours = 1,
+      diskUsagePercent = 0,
+      networkThroughputMb = 0,
+      uptimeHours = 0,
       status = 'healthy',
     } = body;
 
-    if (!projectId || !nodeId) {
+    if (typeof projectId !== 'string' || !projectId || typeof nodeId !== 'string' || !nodeId) {
       return NextResponse.json(
         { success: false, error: 'Missing projectId or nodeId' },
         { status: 400, headers: corsHeaders }
@@ -85,9 +85,9 @@ export async function POST(req: NextRequest) {
     });
 
     return NextResponse.json({ success: true, recorded: true }, { headers: rateHeaders });
-  } catch (err: any) {
+  } catch {
     return NextResponse.json(
-      { success: false, error: err.message || 'Internal Heartbeat Error' },
+      { success: false, error: 'Internal Heartbeat Error' },
       { status: 500, headers: corsHeaders }
     );
   }

@@ -167,7 +167,7 @@ describe('Sentinel UI, UX, Design & Accessibility Test Suite', () => {
     // Platform health pill
     const clusterPill = screen.getByTitle('View SQLite Cluster & System Diagnostics');
     assert.ok(clusterPill !== null);
-    assert.ok(screen.getByText('Cluster: Healthy') !== null);
+    assert.ok(screen.getByText('System health') !== null);
 
     // Open cluster diagnostics popover
     fireEvent.click(clusterPill);
@@ -377,37 +377,22 @@ describe('Sentinel UI, UX, Design & Accessibility Test Suite', () => {
   });
 
   test('17. Navbar Strictly Isolates Logged-Out Public Marketing State (isLanding=true)', () => {
-    let authTriggered: string | null = null;
-    render(
-      <TelemetryProvider>
-        <Navbar
-          isLanding={true}
-          onOpenAuth={(mode) => {
-            authTriggered = mode;
-          }}
-        />
-      </TelemetryProvider>
+    render(<Navbar isLanding />);
+    assert.ok(screen.getByText('sentinel'));
+    for (const section of ['Product', 'Signals', 'Security']) {
+      assert.equal(
+        screen.getByRole('link', { name: section }).getAttribute('href'),
+        '#' + section.toLowerCase()
+      );
+    }
+    assert.equal(
+      screen.getByRole('link', { name: 'GitHub' }).getAttribute('href'),
+      'https://github.com/sammy-cool/sentinel'
     );
-
-    // 1. MUST SHOW: Brand Logo & Centered Figma Marketing Links
-    assert.ok(screen.getByText('sentinel') !== null);
-    assert.ok(screen.getByText('Product') !== null);
-    assert.ok(screen.getByText('Signals') !== null);
-    assert.ok(screen.getByText('Security') !== null);
-    assert.ok(screen.getByText('Docs') !== null);
-
-    // 2. MUST SHOW: Clean Auth Action Buttons
-    const signInBtn = screen.getByText('Sign in');
-    const getStartedBtn = screen.getByText('Get started');
-    assert.ok(signInBtn !== null);
-    assert.ok(getStartedBtn !== null);
-
-    // Test auth trigger callbacks
-    fireEvent.click(signInBtn);
-    assert.equal(authTriggered, 'login');
-
-    fireEvent.click(getStartedBtn);
-    assert.equal(authTriggered, 'register');
+    assert.equal(
+      screen.getByRole('link', { name: 'Workspace' }).getAttribute('href'),
+      '/dashboard'
+    );
 
     // 3. STRICTLY MUST NOT SHOW: Internal Workspace & Admin Controls
     assert.equal(screen.queryByText(/Search telemetry, routes/i), null);
@@ -420,34 +405,18 @@ describe('Sentinel UI, UX, Design & Accessibility Test Suite', () => {
   });
 
   test('18. Navbar Responsive Mobile Drawer for Logged-Out Visitors', () => {
-    let authTriggered: string | null = null;
-    render(
-      <TelemetryProvider>
-        <Navbar
-          isLanding={true}
-          onOpenAuth={(mode) => {
-            authTriggered = mode;
-          }}
-        />
-      </TelemetryProvider>
-    );
-
-    // Find the mobile landing navigation toggle
-    const toggleBtn = screen.getByLabelText('Toggle landing navigation');
-    assert.ok(toggleBtn !== null);
-
-    // Open mobile drawer
-    fireEvent.click(toggleBtn);
-
-    // Verify mobile drawer items render
-    assert.ok(screen.getByText('OpenAPI 3.1 Documentation') !== null);
-    assert.ok(screen.getByText('GitHub Repository') !== null);
-
-    // Click Sign in in mobile drawer
-    const mobileSignInBtns = screen.getAllByText('Sign in');
-    assert.ok(mobileSignInBtns.length >= 2); // desktop + mobile drawer
-    fireEvent.click(mobileSignInBtns[1]);
-    assert.equal(authTriggered, 'login');
+    render(<Navbar isLanding />);
+    const toggle = screen.getByLabelText('Toggle landing navigation');
+    assert.equal(toggle.getAttribute('aria-expanded'), 'false');
+    fireEvent.click(toggle);
+    assert.equal(toggle.getAttribute('aria-expanded'), 'true');
+    const link = screen.getByRole('link', { name: 'Product' });
+    fireEvent.keyDown(link, { key: 'Escape' });
+    assert.equal(toggle.getAttribute('aria-expanded'), 'false');
+    assert.equal(document.activeElement, toggle);
+    fireEvent.click(toggle);
+    fireEvent.click(link);
+    assert.equal(toggle.getAttribute('aria-expanded'), 'false');
   });
 
   test('19. SignInView Renders Serene Editorial Split Layout (Figma Artboard 3)', () => {
@@ -525,30 +494,32 @@ describe('Sentinel UI, UX, Design & Accessibility Test Suite', () => {
     assert.equal(returned, true);
   });
 
-  test('21. LandingPageView Renders Hero Headline, Value Proposition, and Auth Trigger', () => {
-    let authOpened = false;
-    let authMode = '';
-    render(
-      <TelemetryProvider>
-        <LandingPageView
-          onOpenApp={() => {}}
-          onOpenAuth={(mode) => {
-            authOpened = true;
-            authMode = mode;
-          }}
-        />
-      </TelemetryProvider>
+  test('21. LandingPageView explains the supported signal routes without inventing live data', () => {
+    render(<LandingPageView />);
+    assert.ok(screen.getByRole('heading', { level: 1, name: /A slow request/i }));
+    assert.equal(
+      screen.getByRole('link', { name: 'Open workspace' }).getAttribute('href'),
+      '/dashboard'
     );
-
-    // Hero title and value proposition
-    assert.ok(screen.getByText(/See the whole picture/i) !== null);
-    assert.ok(screen.getByText(/Keep your peace of mind/i) !== null);
-    assert.ok(screen.getByText(/Sentinel 2.4 is live/i) !== null);
-
-    // FAQ items
-    assert.ok(
-      screen.getByText(/How is Sentinel different from Datadog, New Relic, or Sentry\?/i) !== null
+    assert.equal(
+      screen.getByRole('link', { name: 'Get the source' }).getAttribute('href'),
+      'https://github.com/sammy-cool/sentinel'
     );
+    for (const [name, endpoint] of [
+      ['Logs', '/v1/logs'],
+      ['Errors', '/api/v1/ingest/errors'],
+      ['Web vitals', '/api/v1/ingest/vitals'],
+      ['Traces', '/v1/traces'],
+    ]) {
+      const button = screen.getByRole('button', { name });
+      fireEvent.click(button);
+      assert.equal(screen.getByRole('button', { pressed: true }), button);
+      assert.equal(
+        screen.getByRole('region', { name: 'Signal guide' }).querySelector('code')?.textContent,
+        endpoint
+      );
+      assert.ok(fs.existsSync(path.join(process.cwd(), 'src/app', endpoint, 'route.ts')));
+    }
   });
 
   test('22. ServersView Renders Infrastructure Node Fleet & Runtime Metrics', () => {
@@ -597,19 +568,19 @@ describe('Sentinel UI, UX, Design & Accessibility Test Suite', () => {
     assert.ok(screen.getByText(/Endpoint Health & Latency Distribution/i) !== null);
   });
 
-  test('26. DatabaseView Renders Connection Pool Saturation & Status', () => {
+  test('26. DatabaseView waits for diagnostics before displaying measurements', () => {
     render(
       <TelemetryProvider>
         <DatabaseView />
       </TelemetryProvider>
     );
 
-    const poolElements = screen.getAllByText(/Connection Pool Saturation/i);
-    assert.ok(poolElements.length > 0);
-    assert.ok(screen.getByText(/PostgreSQL 16 Cluster Nominal/i) !== null);
+    assert.ok(screen.getByText(/Loading storage diagnostics/));
+    assert.equal(screen.queryByText(/PostgreSQL 16 Cluster Nominal/i), null);
+    assert.equal(screen.queryByText('Create backup'), null);
   });
 
-  test('27. AiView Renders SRE Engine Chat & Statistical Telemetry', () => {
+  test('27. AiView discloses provider use and requires a trace sample', () => {
     render(
       <TelemetryProvider>
         <AiView />
@@ -617,18 +588,21 @@ describe('Sentinel UI, UX, Design & Accessibility Test Suite', () => {
     );
 
     assert.ok(screen.getByText('Evaluate Alert Rules') !== null);
-    assert.ok(screen.getByText(/Internal SRE Engine Active/i) !== null);
+    assert.ok(screen.getByText(/TypeSafe AI receives/i));
+    assert.ok(screen.getByText(/No trace durations available/i));
+    assert.ok(screen.getByRole('button', { name: 'Suggest priority' }).hasAttribute('disabled'));
   });
 
-  test('28. TeamView Renders Active Organization Members and RBAC Controls', () => {
+  test('28. TeamView explains operator-only access and directory entries', () => {
     render(
       <TelemetryProvider>
         <TeamView />
       </TelemetryProvider>
     );
 
-    assert.ok(screen.getByText(/Active Organization Members/i) !== null);
-    assert.ok(screen.getByText(/Workspace Role-Based Access Control/i) !== null);
+    assert.ok(screen.getByText(/Only the workspace operator can sign in/i));
+    assert.ok(screen.getByText(/sends no invitation and grants no access/i));
+    assert.equal(screen.queryByText(/Send Invite|MFA Enforced/i), null);
   });
 
   test('29. DesignSystemView Renders Serene Green Living Style Guide & Tokens', () => {
@@ -638,7 +612,7 @@ describe('Sentinel UI, UX, Design & Accessibility Test Suite', () => {
       </TelemetryProvider>
     );
 
-    assert.ok(screen.getByText(/Figma Visual Parity & Living Style Guide/i) !== null);
+    assert.ok(screen.getByText(/Workspace style guide/i) !== null);
     assert.ok(screen.getByText(/Forest 800/i) !== null);
     assert.ok(screen.getByText(/Paper 100/i) !== null);
   });
@@ -708,15 +682,18 @@ describe('Sentinel UI, UX, Design & Accessibility Test Suite', () => {
     assert.ok(screen.getByText(/Analytical Time-Series & Fleet Distribution/i) !== null);
   });
 
-  test('33. ReportsView Renders SLA Compliance, SOC2 Audit Trail & CSV Export Actions', () => {
+  test('33. ReportsView distinguishes missing telemetry and disables empty downloads', () => {
     render(
-      <TelemetryProvider>
+      <TelemetryProvider pollEnabled={false}>
         <ReportsView />
       </TelemetryProvider>
     );
-
-    assert.ok(screen.getByText(/Reports & Status Pages/i) !== null);
-    assert.ok(screen.getByText(/Public Status Pages & Compliance SLA Reports/i) !== null);
+    assert.ok(screen.getByRole('heading', { name: 'Operations report' }));
+    assert.ok(screen.getByText(/No recorded spans in this snapshot/));
+    assert.equal(screen.queryByText(/99.99%|Operational|SLA breach/i), null);
+    for (const name of ['Incidents', 'Hourly spans', 'Workspace activity']) {
+      assert.ok(screen.getByRole('button', { name: name + ' (0)' }).hasAttribute('disabled'));
+    }
   });
 
   test('34. IntegrationsView Renders Multi-Platform SDK Tabs and Ingestion Simulator', () => {
@@ -741,15 +718,20 @@ describe('Sentinel UI, UX, Design & Accessibility Test Suite', () => {
     assert.ok(screen.getByText(/Telemetry Governance & Data Protection/i) !== null);
   });
 
-  test('36. BillingView Renders Subscription Tiers, Telemetry Quota Meters & Air-Gapped Cluster', () => {
+  test('36. BillingView distinguishes dashboard counts from provider charges', () => {
     render(
       <TelemetryProvider>
         <BillingView />
       </TelemetryProvider>
     );
 
-    assert.ok(screen.getByText(/Billing & Deployment Models/i) !== null);
-    assert.ok(screen.getByText(/Commercial Subscription & Enterprise Infrastructure/i) !== null);
+    assert.ok(screen.getByText(/no subscription or billing service/i));
+    assert.ok(screen.getByText(/only the records loaded/i));
+    assert.equal(screen.queryByText(/Current Plan|Validate License|Renews/i), null);
+    assert.equal(
+      screen.getByRole('link', { name: 'Read the deployment guide' }).getAttribute('href'),
+      'https://github.com/sammy-cool/sentinel#deployment'
+    );
   });
 
   test('37. OnboardingModal Renders Multi-Step Wizard, Platform Selector & Code Snippets', () => {
@@ -836,6 +818,7 @@ describe('Sentinel UI, UX, Design & Accessibility Test Suite', () => {
     );
 
     // Initial state: Demo Mode trigger button rendered
+    fireEvent.click(screen.getByTitle('Workspace menu'));
     const demoModeBtn = screen.getByText(/Demo Mode/i);
     assert.ok(demoModeBtn !== null);
   });
@@ -889,17 +872,38 @@ describe('Sentinel UI, UX, Design & Accessibility Test Suite', () => {
     }
   });
 
-  test('42. DatabaseView Zero-Downtime Hot Backup (VACUUM INTO) Card & Trigger Button', async () => {
-    const { DatabaseView } = await import('../src/components/views/DatabaseView');
-
-    render(
-      <TelemetryProvider>
-        <DatabaseView />
-      </TelemetryProvider>
-    );
-
-    // Verify Hot Backup card header and trigger button
-    assert.ok(screen.getByText(/Zero-Downtime Hot Backups/i) !== null);
-    assert.ok(screen.getByText(/Trigger Hot Backup Now/i) !== null);
+  test('42. DatabaseView offers local backups only for SQLite', async () => {
+    const original = globalThis.fetch;
+    let local = false;
+    try {
+      globalThis.fetch = async (url, init) =>
+        String(url) === '/api/v1/admin/backup'
+          ? Response.json({
+              success: true,
+              data: {
+                atomicMethod: local ? 'VACUUM INTO' : 'Provider managed',
+                backups: [],
+                database: {
+                  status: 'connected',
+                  engine: local ? 'SQLite' : 'Turso',
+                  counts: { projects: 3 },
+                },
+              },
+            })
+          : original(url, init);
+      render(
+        <TelemetryProvider>
+          <DatabaseView />
+        </TelemetryProvider>
+      );
+      assert.ok(await screen.findByText('Turso'));
+      assert.equal(screen.queryByText('Create backup'), null);
+      local = true;
+      fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+      assert.ok(await screen.findByRole('button', { name: 'Create backup' }));
+      assert.ok(screen.getByText('SQLite'));
+    } finally {
+      globalThis.fetch = original;
+    }
   });
 });

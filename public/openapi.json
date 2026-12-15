@@ -2,8 +2,8 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Sentinel Observability & APM API",
-    "version": "1.0.0",
-    "description": "High-throughput telemetry ingestion, distributed tracing, synthetic uptime probes, SLA alerting, and TypeSafe AI incident triage API.",
+    "version": "0.1.0",
+    "description": "Single-operator monitoring. Use HTTPS for remote connections. Supply Basic credentials for management and the project ingestion key as a bearer token for telemetry.",
     "license": {
       "name": "MIT",
       "url": "https://opensource.org/licenses/MIT"
@@ -11,130 +11,517 @@
   },
   "servers": [
     {
-      "url": "http://localhost:3000",
-      "description": "Local Sentinel Control Plane"
+      "url": "/",
+      "description": "Current Sentinel instance"
     }
   ],
   "paths": {
     "/api/v1/health": {
       "get": {
         "summary": "Platform Health & Diagnostics",
-        "description": "Retrieves SQLite database state, WAL journal mode, and active entity counts.",
+        "description": "Public readiness status. Authenticated operators also receive database and process diagnostics.",
         "responses": {
-          "200": { "description": "System operational" }
+          "200": {
+            "description": "System operational"
+          },
+          "503": {
+            "description": "Database unavailable"
+          }
+        },
+        "security": [
+          {},
+          {
+            "Operator": []
+          }
+        ]
+      },
+      "head": {
+        "summary": "Check database readiness",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "System operational"
+          },
+          "503": {
+            "description": "Database unavailable"
+          }
         }
       }
     },
     "/api/v1/admin/backup": {
       "get": {
-        "summary": "List SQLite WAL Hot Backups",
-        "description": "Returns all available zero-lock database snapshots and storage diagnostics.",
+        "summary": "List local backups and storage diagnostics",
         "responses": {
-          "200": { "description": "Backups list retrieved" }
+          "200": {
+            "description": "List local backups and storage diagnostics"
+          },
+          "500": {
+            "description": "Request failed"
+          },
+          "401": {
+            "$ref": "#/components/responses/Operator401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Operator403"
+          },
+          "503": {
+            "$ref": "#/components/responses/Operator503"
+          }
         }
       },
       "post": {
-        "summary": "Trigger Zero-Downtime Hot Backup",
-        "description": "Executes SQLite VACUUM INTO to create an atomic point-in-time database snapshot while writes continue.",
+        "summary": "Create a local SQLite snapshot",
+        "description": "Uses VACUUM INTO with a server-managed destination. Use provider backups for Turso.",
         "responses": {
-          "201": { "description": "Hot backup created successfully" },
-          "500": { "description": "Backup execution error" }
+          "201": {
+            "description": "Hot backup created successfully"
+          },
+          "500": {
+            "description": "Backup execution error"
+          },
+          "409": {
+            "description": "Remote storage requires provider-managed backups"
+          },
+          "400": {
+            "description": "Invalid request"
+          },
+          "401": {
+            "$ref": "#/components/responses/Operator401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Operator403"
+          },
+          "503": {
+            "$ref": "#/components/responses/Operator503"
+          }
+        },
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "retentionCount": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 10,
+                    "default": 10
+                  }
+                }
+              }
+            }
+          }
         }
       },
       "delete": {
         "summary": "Delete Hot Backup Snapshot",
         "description": "Removes a specified backup file from storage.",
         "parameters": [
-          { "name": "filename", "in": "query", "required": true, "schema": { "type": "string" } }
+          {
+            "in": "query",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
         ],
         "responses": {
-          "200": { "description": "Backup deleted successfully" },
-          "404": { "description": "Backup not found" }
+          "200": {
+            "description": "Backup deleted successfully"
+          },
+          "404": {
+            "description": "Backup not found"
+          },
+          "400": {
+            "description": "Invalid request"
+          },
+          "500": {
+            "description": "Request failed"
+          },
+          "401": {
+            "$ref": "#/components/responses/Operator401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Operator403"
+          },
+          "503": {
+            "$ref": "#/components/responses/Operator503"
+          }
         }
       }
     },
     "/api/v1/projects": {
       "get": {
         "summary": "List Monitored Projects",
-        "description": "Returns all registered projects with live error rates and throughput.",
+        "description": "Includes private ingestion credentials. Treat the response as sensitive.",
         "responses": {
-          "200": { "description": "Projects list retrieved" }
+          "200": {
+            "description": "Projects list retrieved"
+          },
+          "401": {
+            "$ref": "#/components/responses/Operator401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Operator403"
+          },
+          "503": {
+            "$ref": "#/components/responses/Operator503"
+          }
         }
       },
       "post": {
         "summary": "Register New Project",
         "description": "Creates a new monitored workspace and generates a secure ingestion key.",
         "responses": {
-          "200": { "description": "Project created successfully" },
-          "400": { "description": "Missing project name" }
+          "200": {
+            "description": "Project created successfully"
+          },
+          "400": {
+            "description": "Missing project name"
+          },
+          "404": {
+            "description": "Record unavailable"
+          },
+          "500": {
+            "description": "Request failed"
+          },
+          "401": {
+            "$ref": "#/components/responses/Operator401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Operator403"
+          },
+          "503": {
+            "$ref": "#/components/responses/Operator503"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  }
+                },
+                "required": ["name"]
+              }
+            }
+          }
         }
       },
       "patch": {
         "summary": "Mutate Project / Key Rotation / Schedule Policy",
-        "description": "Pauses or resumes ingestion, triggers zero-downtime key rotation with grace period, or updates automated rotation schedules.",
+        "description": "Specify rotate-key, update-rotation-policy, check-rotations or toggle-pause. Omitting action toggles pause. Only check-rotations can omit the project ID.",
         "responses": {
-          "200": { "description": "Project or rotation policy successfully updated" },
-          "400": { "description": "Missing project ID or invalid payload" },
-          "404": { "description": "Project not found" }
+          "200": {
+            "description": "Project or rotation policy successfully updated"
+          },
+          "400": {
+            "description": "Missing project ID or invalid payload"
+          },
+          "404": {
+            "description": "Project not found"
+          },
+          "500": {
+            "description": "Request failed"
+          },
+          "401": {
+            "$ref": "#/components/responses/Operator401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Operator403"
+          },
+          "503": {
+            "$ref": "#/components/responses/Operator503"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "action": {
+                    "enum": [
+                      "toggle-pause",
+                      "rotate-key",
+                      "update-rotation-policy",
+                      "check-rotations"
+                    ]
+                  },
+                  "retainSecondary": {
+                    "type": "boolean"
+                  },
+                  "autoRotate": {
+                    "type": "boolean"
+                  },
+                  "rotationSchedule": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
         }
       },
       "delete": {
         "summary": "Delete Project Workspace",
         "description": "Permanently deletes a project and cascades cleanup across telemetry tables.",
         "responses": {
-          "200": { "description": "Project deleted" },
-          "400": { "description": "Missing project ID" }
-        }
+          "200": {
+            "description": "Project deleted"
+          },
+          "400": {
+            "description": "Missing project ID"
+          },
+          "500": {
+            "description": "Request failed"
+          },
+          "401": {
+            "$ref": "#/components/responses/Operator401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Operator403"
+          },
+          "503": {
+            "$ref": "#/components/responses/Operator503"
+          }
+        },
+        "parameters": [
+          {
+            "in": "query",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
       }
     },
     "/api/v1/team": {
       "get": {
-        "summary": "List Organization Team Members",
-        "description": "Returns organization members and their RBAC roles.",
+        "summary": "List directory contacts and role labels",
         "responses": {
-          "200": { "description": "Team list retrieved" }
+          "200": {
+            "description": "List directory contacts and role labels"
+          },
+          "401": {
+            "$ref": "#/components/responses/Operator401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Operator403"
+          },
+          "503": {
+            "$ref": "#/components/responses/Operator503"
+          }
         }
       },
       "post": {
-        "summary": "Invite Organization Member",
-        "description": "Invites a new member with Owner, Admin, Developer, Responder, or Viewer role.",
+        "summary": "Add a directory contact",
         "responses": {
-          "200": { "description": "Member invited" },
-          "400": { "description": "Missing name or email" }
+          "200": {
+            "description": "Add a directory contact"
+          },
+          "400": {
+            "description": "Invalid request"
+          },
+          "500": {
+            "description": "Request failed"
+          },
+          "401": {
+            "$ref": "#/components/responses/Operator401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Operator403"
+          },
+          "503": {
+            "$ref": "#/components/responses/Operator503"
+          }
+        },
+        "description": "Saves a contact without sending an invitation or granting access.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "email": {
+                    "type": "string"
+                  },
+                  "role": {
+                    "enum": ["Owner", "Admin", "Developer", "Responder", "Viewer"],
+                    "default": "Developer"
+                  }
+                },
+                "required": ["name", "email"]
+              }
+            }
+          }
         }
       }
     },
     "/api/v1/alerts/rules": {
       "get": {
         "summary": "List SLA Alert Rules",
-        "description": "Returns all active alert rules configured for a project or global workspace.",
+        "description": "Lists configured alert rules, optionally filtered by project.",
         "responses": {
-          "200": { "description": "Rules retrieved" }
-        }
+          "200": {
+            "description": "Rules retrieved"
+          },
+          "401": {
+            "$ref": "#/components/responses/Operator401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Operator403"
+          },
+          "503": {
+            "$ref": "#/components/responses/Operator503"
+          }
+        },
+        "parameters": [
+          {
+            "in": "query",
+            "name": "projectId",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
       },
       "post": {
         "summary": "Create SLA Alert Rule",
         "description": "Registers an anomaly rule with threshold, condition, duration window, and notification channels.",
         "responses": {
-          "201": { "description": "Rule created" },
-          "400": { "description": "Invalid rule parameters" }
+          "201": {
+            "description": "Rule created"
+          },
+          "400": {
+            "description": "Invalid rule parameters"
+          },
+          "500": {
+            "description": "Request failed"
+          },
+          "401": {
+            "$ref": "#/components/responses/Operator401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Operator403"
+          },
+          "503": {
+            "$ref": "#/components/responses/Operator503"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "metricTarget": {
+                    "type": "string"
+                  },
+                  "threshold": {
+                    "type": "number"
+                  }
+                },
+                "required": ["name", "metricTarget", "threshold"]
+              }
+            }
+          }
         }
       },
       "patch": {
         "summary": "Toggle Alert Rule Status",
         "description": "Enables or disables an existing alert rule.",
         "responses": {
-          "200": { "description": "Rule status updated" },
-          "400": { "description": "Missing rule ID" }
+          "200": {
+            "description": "Rule status updated"
+          },
+          "400": {
+            "description": "Missing rule ID"
+          },
+          "500": {
+            "description": "Request failed"
+          },
+          "401": {
+            "$ref": "#/components/responses/Operator401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Operator403"
+          },
+          "503": {
+            "$ref": "#/components/responses/Operator503"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  }
+                },
+                "required": ["id"]
+              }
+            }
+          }
         }
       },
       "delete": {
         "summary": "Delete Alert Rule",
         "description": "Removes an alert rule from evaluation.",
         "responses": {
-          "200": { "description": "Rule deleted" },
-          "400": { "description": "Missing rule ID" }
-        }
+          "200": {
+            "description": "Rule deleted"
+          },
+          "400": {
+            "description": "Missing rule ID"
+          },
+          "500": {
+            "description": "Request failed"
+          },
+          "401": {
+            "$ref": "#/components/responses/Operator401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Operator403"
+          },
+          "503": {
+            "$ref": "#/components/responses/Operator503"
+          }
+        },
+        "parameters": [
+          {
+            "in": "query",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
       }
     },
     "/api/v1/alerts/test-webhook": {
@@ -142,43 +529,187 @@
         "summary": "Test Webhook Channel Dispatcher",
         "description": "Dispatches a formatted rich payload to Slack, Discord, or generic webhook receivers.",
         "responses": {
-          "200": { "description": "Webhook dispatched successfully" },
-          "400": { "description": "Webhook delivery failed or invalid URL" }
+          "200": {
+            "description": "Webhook dispatched successfully"
+          },
+          "400": {
+            "description": "Webhook delivery failed or invalid URL"
+          },
+          "500": {
+            "description": "Request failed"
+          },
+          "401": {
+            "$ref": "#/components/responses/Operator401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Operator403"
+          },
+          "503": {
+            "$ref": "#/components/responses/Operator503"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "webhookUrl": {
+                    "type": "string"
+                  }
+                },
+                "required": ["webhookUrl"]
+              }
+            }
+          }
         }
       }
     },
     "/api/v1/alerts/evaluate": {
       "post": {
-        "summary": "Headless Alert Daemon Evaluation",
-        "description": "Evaluates active alert rules against live SQLite telemetry metrics with 15-minute anti-flap suppression.",
+        "summary": "Run synthetic probes and evaluate alert rules",
         "responses": {
-          "200": { "description": "Alert evaluation executed" }
+          "200": {
+            "description": "Run synthetic probes and evaluate alert rules"
+          },
+          "401": {
+            "$ref": "#/components/responses/Operator401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Operator403"
+          },
+          "503": {
+            "$ref": "#/components/responses/Operator503"
+          }
+        }
+      },
+      "get": {
+        "summary": "Preview alert rules without creating incidents or sending notifications",
+        "responses": {
+          "200": {
+            "description": "Preview alert rules without creating incidents or sending notifications"
+          },
+          "401": {
+            "$ref": "#/components/responses/Operator401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Operator403"
+          },
+          "503": {
+            "$ref": "#/components/responses/Operator503"
+          }
         }
       }
     },
     "/api/v1/probes": {
       "get": {
         "summary": "List Synthetic Uptime Probes",
-        "description": "Returns all configured probes, target URLs, latency curves, and health status.",
+        "description": "Lists monitored URLs and the latest available check results.",
         "responses": {
-          "200": { "description": "Probes retrieved" }
-        }
+          "200": {
+            "description": "Probes retrieved"
+          },
+          "500": {
+            "description": "Request failed"
+          },
+          "401": {
+            "$ref": "#/components/responses/Operator401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Operator403"
+          },
+          "503": {
+            "$ref": "#/components/responses/Operator503"
+          }
+        },
+        "parameters": [
+          {
+            "in": "query",
+            "name": "projectId",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
       },
       "post": {
         "summary": "Register Synthetic Probe",
         "description": "Configures a new probe target URL and execution interval.",
         "responses": {
-          "201": { "description": "Probe registered" },
-          "400": { "description": "Missing URL or name" }
+          "201": {
+            "description": "Probe registered"
+          },
+          "400": {
+            "description": "Missing URL or name"
+          },
+          "500": {
+            "description": "Request failed"
+          },
+          "401": {
+            "$ref": "#/components/responses/Operator401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Operator403"
+          },
+          "503": {
+            "$ref": "#/components/responses/Operator503"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "url": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  }
+                },
+                "required": ["url", "name"]
+              }
+            }
+          }
         }
       },
       "delete": {
         "summary": "Delete Synthetic Probe",
         "description": "Removes a probe target.",
         "responses": {
-          "200": { "description": "Probe removed" },
-          "400": { "description": "Missing probe ID" }
-        }
+          "200": {
+            "description": "Probe removed"
+          },
+          "400": {
+            "description": "Missing probe ID"
+          },
+          "500": {
+            "description": "Request failed"
+          },
+          "401": {
+            "$ref": "#/components/responses/Operator401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Operator403"
+          },
+          "503": {
+            "$ref": "#/components/responses/Operator503"
+          }
+        },
+        "parameters": [
+          {
+            "in": "query",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
       }
     },
     "/api/v1/probes/check": {
@@ -186,8 +717,40 @@
         "summary": "Execute Ad-Hoc Probe Check",
         "description": "Performs immediate HTTP GET health probe against target URL measuring roundtrip latency.",
         "responses": {
-          "200": { "description": "Probe check executed (up or down)" },
-          "400": { "description": "Invalid URL" }
+          "200": {
+            "description": "Probe check executed (up or down)"
+          },
+          "400": {
+            "description": "Invalid URL"
+          },
+          "500": {
+            "description": "Request failed"
+          },
+          "401": {
+            "$ref": "#/components/responses/Operator401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Operator403"
+          },
+          "503": {
+            "$ref": "#/components/responses/Operator503"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "url": {
+                    "type": "string"
+                  }
+                },
+                "required": ["url"]
+              }
+            }
+          }
         }
       }
     },
@@ -196,15 +759,71 @@
         "summary": "List Telemetry Incidents",
         "description": "Returns incident timeline, severity levels, affected services, and assigned SRE responders.",
         "responses": {
-          "200": { "description": "Incidents retrieved" }
-        }
+          "200": {
+            "description": "Incidents retrieved"
+          },
+          "401": {
+            "$ref": "#/components/responses/Operator401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Operator403"
+          },
+          "503": {
+            "$ref": "#/components/responses/Operator503"
+          }
+        },
+        "parameters": [
+          {
+            "in": "query",
+            "name": "projectId",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
       },
       "patch": {
         "summary": "Mutate Incident Status",
-        "description": "Transitions incident state to investigating, identified, monitoring, or resolved.",
+        "description": "Updates the status of the specified record.",
         "responses": {
-          "200": { "description": "Incident updated" },
-          "400": { "description": "Missing ID or status" }
+          "200": {
+            "description": "Incident updated"
+          },
+          "400": {
+            "description": "Missing ID or status"
+          },
+          "500": {
+            "description": "Request failed"
+          },
+          "401": {
+            "$ref": "#/components/responses/Operator401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Operator403"
+          },
+          "503": {
+            "$ref": "#/components/responses/Operator503"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "status": {
+                    "enum": ["open", "resolved", "acknowledged", "mitigated"]
+                  }
+                },
+                "required": ["id", "status"]
+              }
+            }
+          }
         }
       }
     },
@@ -213,15 +832,77 @@
         "summary": "List Grouped Error Fingerprints",
         "description": "Returns aggregated stack traces, occurrence counts, and unresolved issue status.",
         "responses": {
-          "200": { "description": "Errors retrieved" }
-        }
+          "200": {
+            "description": "Errors retrieved"
+          },
+          "500": {
+            "description": "Request failed"
+          },
+          "401": {
+            "$ref": "#/components/responses/Operator401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Operator403"
+          },
+          "503": {
+            "$ref": "#/components/responses/Operator503"
+          }
+        },
+        "parameters": [
+          {
+            "in": "query",
+            "name": "projectId",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
       },
       "patch": {
         "summary": "Mutate Error Group Status",
-        "description": "Updates error group state to unresolved, resolved, or ignored.",
+        "description": "Updates the status of the specified record.",
         "responses": {
-          "200": { "description": "Error group status mutated" },
-          "400": { "description": "Missing error ID" }
+          "200": {
+            "description": "Error group status mutated"
+          },
+          "400": {
+            "description": "Missing error ID"
+          },
+          "404": {
+            "description": "Record unavailable"
+          },
+          "500": {
+            "description": "Request failed"
+          },
+          "401": {
+            "$ref": "#/components/responses/Operator401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Operator403"
+          },
+          "503": {
+            "$ref": "#/components/responses/Operator503"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "status": {
+                    "enum": ["open", "investigating", "resolved", "ignored"]
+                  }
+                },
+                "required": ["id", "status"]
+              }
+            }
+          }
         }
       }
     },
@@ -230,61 +911,332 @@
         "summary": "Get Telemetry Retention Policies",
         "description": "Returns retention days for logs, traces, errors, and vitals tables.",
         "responses": {
-          "200": { "description": "Retention policies retrieved" }
+          "200": {
+            "description": "Retention policies retrieved"
+          },
+          "500": {
+            "description": "Request failed"
+          },
+          "401": {
+            "$ref": "#/components/responses/Operator401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Operator403"
+          },
+          "503": {
+            "$ref": "#/components/responses/Operator503"
+          }
         }
       },
       "post": {
         "summary": "Update Telemetry Retention Policies",
         "description": "Updates retention threshold days per telemetry category.",
         "responses": {
-          "200": { "description": "Policies updated" }
+          "200": {
+            "description": "Policies updated"
+          },
+          "400": {
+            "description": "Invalid request"
+          },
+          "500": {
+            "description": "Request failed"
+          },
+          "401": {
+            "$ref": "#/components/responses/Operator401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Operator403"
+          },
+          "503": {
+            "$ref": "#/components/responses/Operator503"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "retentionLogs": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "retentionMetrics": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "retentionTraces": {
+                    "type": "integer",
+                    "minimum": 1
+                  }
+                }
+              }
+            }
+          }
         }
       }
     },
     "/api/v1/admin/prune": {
       "post": {
         "summary": "Administrative Telemetry Prune",
-        "description": "Executes immediate SQLite cleanup of records older than configured retention limits.",
+        "description": "Deletes expired telemetry. Send usePolicies set to true for per-table retention or retentionDays for a single threshold. Omitting both uses 30 days.",
         "responses": {
-          "200": { "description": "Prune executed successfully" },
-          "400": { "description": "Confirmation required" }
+          "200": {
+            "description": "Prune executed successfully"
+          },
+          "400": {
+            "description": "Invalid or conflicting retention options"
+          },
+          "500": {
+            "description": "Request failed"
+          },
+          "401": {
+            "$ref": "#/components/responses/Operator401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Operator403"
+          },
+          "503": {
+            "$ref": "#/components/responses/Operator503"
+          }
+        },
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "retentionDays": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "usePolicies": {
+                    "const": true
+                  }
+                }
+              }
+            }
+          }
         }
       }
     },
     "/api/v1/audit": {
       "get": {
         "summary": "Retrieve Administrative Audit Trail",
-        "description": "Returns immutable audit logs tracking role modifications, project pruning, and policy changes.",
+        "description": "Lists recent audit entries. Actor details are supplied by clients.",
         "responses": {
-          "200": { "description": "Audit trail retrieved" }
+          "200": {
+            "description": "Audit trail retrieved"
+          },
+          "500": {
+            "description": "Request failed"
+          },
+          "401": {
+            "$ref": "#/components/responses/Operator401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Operator403"
+          },
+          "503": {
+            "$ref": "#/components/responses/Operator503"
+          }
+        },
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 10,
+              "maximum": 200,
+              "default": 50
+            }
+          }
+        ]
+      },
+      "post": {
+        "summary": "Record an operator-supplied audit event",
+        "responses": {
+          "201": {
+            "description": "Record an operator-supplied audit event"
+          },
+          "400": {
+            "description": "Invalid request"
+          },
+          "500": {
+            "description": "Request failed"
+          },
+          "401": {
+            "$ref": "#/components/responses/Operator401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Operator403"
+          },
+          "503": {
+            "$ref": "#/components/responses/Operator503"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "actorName": {
+                    "type": "string"
+                  },
+                  "action": {
+                    "type": "string"
+                  },
+                  "targetType": {
+                    "type": "string"
+                  },
+                  "targetId": {
+                    "type": "string"
+                  },
+                  "details": {
+                    "type": "string"
+                  }
+                },
+                "required": ["actorName", "action", "targetType", "targetId", "details"]
+              }
+            }
+          }
         }
       }
     },
     "/api/v1/telemetry/stream": {
       "get": {
         "summary": "Live Multi-Entity Telemetry Feed",
-        "description": "Consolidated stream for dashboard hydration including logs, vitals, spans, incidents, and probes.",
+        "description": "Dashboard snapshot. Filters apply to selected telemetry series. Workspace metadata and counters can cover other projects.",
         "responses": {
-          "200": { "description": "Telemetry stream snapshot" }
-        }
+          "200": {
+            "description": "Telemetry stream snapshot"
+          },
+          "500": {
+            "description": "Request failed"
+          },
+          "401": {
+            "$ref": "#/components/responses/Operator401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Operator403"
+          },
+          "503": {
+            "$ref": "#/components/responses/Operator503"
+          }
+        },
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200,
+              "default": 200
+            }
+          },
+          {
+            "in": "query",
+            "name": "projectId",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "service",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
       }
     },
     "/api/v1/ai/triage": {
       "post": {
-        "summary": "TypeSafe System One Incident Triage",
-        "description": "Evaluates telemetry degradation signals into typed judgments (category, severity, actionability).",
+        "summary": "Triage telemetry",
+        "description": "Evaluates submitted telemetry using local rules or the configured TypeSafe service.",
         "responses": {
-          "200": { "description": "Triage evaluation completed" },
-          "400": { "description": "Malformed telemetry payload" }
+          "200": {
+            "description": "Triage evaluation completed"
+          },
+          "400": {
+            "description": "Malformed telemetry payload"
+          },
+          "500": {
+            "description": "Request failed"
+          },
+          "401": {
+            "$ref": "#/components/responses/Operator401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Operator403"
+          },
+          "503": {
+            "$ref": "#/components/responses/Operator503"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "openErrorsCount": {
+                    "type": "number"
+                  },
+                  "unhealthyNodesCount": {
+                    "type": "number"
+                  },
+                  "p95Latency": {
+                    "type": "number"
+                  },
+                  "activeIncidentsCount": {
+                    "type": "number"
+                  },
+                  "slowQueriesCount": {
+                    "type": "number"
+                  },
+                  "affectedUsers": {
+                    "type": "number"
+                  }
+                }
+              }
+            }
+          }
         }
       }
     },
     "/api/v1/schema": {
       "get": {
         "summary": "OpenAPI Specification Schema",
-        "description": "Returns OpenAPI 3.1.0 document detailing all control plane endpoints and parameters.",
+        "description": "Returns the API reference for this instance.",
         "responses": {
-          "200": { "description": "OpenAPI 3.1 schema specification" }
+          "200": {
+            "description": "OpenAPI 3.1 schema specification"
+          },
+          "500": {
+            "description": "Request failed"
+          },
+          "401": {
+            "$ref": "#/components/responses/Operator401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Operator403"
+          },
+          "503": {
+            "$ref": "#/components/responses/Operator503"
+          }
         }
       }
     },
@@ -292,11 +1244,81 @@
       "post": {
         "summary": "Micro-Batch Ingestion Buffer",
         "description": "Ingests polymorphic batches of logs, errors, spans, and web vitals with rate-limiting and PII redaction.",
-        "security": [{ "ApiKeyAuth": [] }],
+        "security": [
+          {
+            "ApiKeyAuth": []
+          },
+          {
+            "ProjectKey": []
+          }
+        ],
         "responses": {
-          "200": { "description": "Batch successfully ingested" },
-          "401": { "description": "Unauthorized ingestion key" },
-          "429": { "description": "Rate limit quota exceeded" }
+          "200": {
+            "description": "Batch successfully ingested"
+          },
+          "401": {
+            "description": "Unauthorized ingestion key"
+          },
+          "429": {
+            "description": "Rate limit quota exceeded"
+          },
+          "400": {
+            "description": "Invalid request"
+          },
+          "500": {
+            "description": "Request failed"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "array",
+                    "items": {
+                      "type": "object"
+                    },
+                    "minItems": 1
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "logs": {
+                        "type": "array",
+                        "items": {
+                          "type": "object"
+                        },
+                        "minItems": 1
+                      },
+                      "spans": {
+                        "type": "array",
+                        "items": {
+                          "type": "object"
+                        },
+                        "minItems": 1
+                      },
+                      "errors": {
+                        "type": "array",
+                        "items": {
+                          "type": "object"
+                        },
+                        "minItems": 1
+                      },
+                      "vitals": {
+                        "type": "array",
+                        "items": {
+                          "type": "object"
+                        },
+                        "minItems": 1
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          }
         }
       }
     },
@@ -304,74 +1326,496 @@
       "post": {
         "summary": "Ingest Structured Log Events",
         "description": "Ingests JSON log events with automatic PII sanitization and level indexing.",
-        "security": [{ "ApiKeyAuth": [] }],
-        "responses": { "200": { "description": "Event accepted" } }
+        "security": [
+          {
+            "ApiKeyAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Event accepted"
+          },
+          "429": {
+            "description": "Ingestion limit reached"
+          },
+          "400": {
+            "description": "Invalid request"
+          },
+          "500": {
+            "description": "Request failed"
+          },
+          "401": {
+            "description": "Invalid project key"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["projectId"],
+                "properties": {
+                  "projectId": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/api/v1/ingest/errors": {
       "post": {
         "summary": "Ingest Unhandled Exceptions",
         "description": "Ingests stack traces, line/col numbers, and maps them to deduplicated error groups.",
-        "security": [{ "ApiKeyAuth": [] }],
-        "responses": { "200": { "description": "Error recorded" } }
+        "security": [
+          {
+            "ApiKeyAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Error recorded"
+          },
+          "429": {
+            "description": "Ingestion limit reached"
+          },
+          "400": {
+            "description": "Invalid request"
+          },
+          "500": {
+            "description": "Request failed"
+          },
+          "401": {
+            "description": "Invalid project key"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["projectId", "message"],
+                "properties": {
+                  "projectId": {
+                    "type": "string"
+                  },
+                  "message": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/api/v1/ingest/spans": {
       "post": {
         "summary": "Ingest Distributed Tracing Span",
         "description": "Ingests parent-child trace spans with execution duration and service boundaries.",
-        "security": [{ "ApiKeyAuth": [] }],
-        "responses": { "200": { "description": "Span accepted" } }
+        "security": [
+          {
+            "ApiKeyAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Span accepted"
+          },
+          "429": {
+            "description": "Ingestion limit reached"
+          },
+          "400": {
+            "description": "Invalid request"
+          },
+          "500": {
+            "description": "Request failed"
+          },
+          "401": {
+            "description": "Invalid project key"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "required": ["projectId", "traceId"],
+                    "properties": {
+                      "projectId": {
+                        "type": "string"
+                      },
+                      "traceId": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "required": ["projectId", "traceId"],
+                      "properties": {
+                        "projectId": {
+                          "type": "string"
+                        },
+                        "traceId": {
+                          "type": "string"
+                        }
+                      }
+                    },
+                    "minItems": 1
+                  }
+                ]
+              }
+            }
+          }
+        }
       }
     },
     "/api/v1/ingest/vitals": {
       "post": {
         "summary": "Ingest Real User Monitoring (Web Vitals)",
         "description": "Ingests Core Web Vitals (CLS, LCP, FID, FCP, TTFB) with performance ratings.",
-        "security": [{ "ApiKeyAuth": [] }],
-        "responses": { "200": { "description": "Vital recorded" } }
+        "security": [
+          {
+            "ApiKeyAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Vital recorded"
+          },
+          "429": {
+            "description": "Ingestion limit reached"
+          },
+          "400": {
+            "description": "Invalid request"
+          },
+          "500": {
+            "description": "Request failed"
+          },
+          "401": {
+            "description": "Invalid project key"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["projectId", "name", "value"],
+                "properties": {
+                  "projectId": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "value": {
+                    "type": "number"
+                  }
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/api/v1/ingest/heartbeat": {
       "post": {
         "summary": "Ingest Infrastructure Node Heartbeat",
         "description": "Ingests CPU percentage, memory heap, and event loop lag from Node.js runtimes.",
-        "security": [{ "ApiKeyAuth": [] }],
-        "responses": { "200": { "description": "Heartbeat updated" } }
+        "security": [
+          {
+            "ApiKeyAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Heartbeat updated"
+          },
+          "429": {
+            "description": "Ingestion limit reached"
+          },
+          "400": {
+            "description": "Invalid request"
+          },
+          "500": {
+            "description": "Request failed"
+          },
+          "401": {
+            "description": "Invalid project key"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["projectId", "nodeId"],
+                "properties": {
+                  "projectId": {
+                    "type": "string"
+                  },
+                  "nodeId": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/v1/traces": {
       "post": {
-        "summary": "W3C OpenTelemetry OTLP Traces Ingestion",
-        "description": "Native OpenTelemetry protocol trace endpoint.",
-        "security": [{ "ApiKeyAuth": [] }],
-        "responses": { "200": { "description": "OTLP traces accepted" } }
+        "summary": "Ingest OTLP JSON traces",
+        "description": "Receives JSON resourceSpans.",
+        "security": [
+          {
+            "ApiKeyAuth": []
+          },
+          {
+            "ProjectKey": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OTLP traces accepted"
+          },
+          "429": {
+            "description": "Ingestion limit reached"
+          },
+          "400": {
+            "description": "Invalid request"
+          },
+          "401": {
+            "description": "Invalid project key"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "resourceSpans": {
+                    "type": "array",
+                    "items": {
+                      "type": "object"
+                    },
+                    "minItems": 1
+                  }
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/v1/metrics": {
       "post": {
         "summary": "OpenTelemetry OTLP Metrics Ingestion",
-        "description": "Native OpenTelemetry protocol metrics endpoint.",
-        "security": [{ "ApiKeyAuth": [] }],
-        "responses": { "200": { "description": "OTLP metrics accepted" } }
+        "description": "Reserved endpoint. OTLP metric persistence is unavailable.",
+        "security": [
+          {
+            "ApiKeyAuth": []
+          },
+          {
+            "ProjectKey": []
+          }
+        ],
+        "responses": {
+          "501": {
+            "description": "OTLP metric storage is not implemented"
+          },
+          "429": {
+            "description": "Ingestion limit reached"
+          },
+          "400": {
+            "description": "Invalid request"
+          },
+          "401": {
+            "description": "Invalid project key"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "resourceMetrics": {
+                    "type": "array",
+                    "items": {
+                      "type": "object"
+                    },
+                    "minItems": 1
+                  }
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/v1/logs": {
       "post": {
         "summary": "OpenTelemetry OTLP Logs Ingestion",
-        "description": "Native OpenTelemetry protocol log streaming endpoint.",
-        "security": [{ "ApiKeyAuth": [] }],
-        "responses": { "200": { "description": "OTLP logs accepted" } }
+        "description": "Receives JSON resourceLogs.",
+        "security": [
+          {
+            "ApiKeyAuth": []
+          },
+          {
+            "ProjectKey": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OTLP logs accepted"
+          },
+          "429": {
+            "description": "Ingestion limit reached"
+          },
+          "400": {
+            "description": "Invalid request"
+          },
+          "401": {
+            "description": "Invalid project key"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "resourceLogs": {
+                    "type": "array",
+                    "items": {
+                      "type": "object"
+                    },
+                    "minItems": 1
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/sandbox": {
+      "get": {
+        "summary": "Read demo workspace status",
+        "responses": {
+          "200": {
+            "description": "Read demo workspace status"
+          },
+          "500": {
+            "description": "Request failed"
+          },
+          "401": {
+            "$ref": "#/components/responses/Operator401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Operator403"
+          },
+          "503": {
+            "$ref": "#/components/responses/Operator503"
+          }
+        }
+      },
+      "post": {
+        "summary": "Seed or purge demo data",
+        "responses": {
+          "200": {
+            "description": "Demo data purged"
+          },
+          "201": {
+            "description": "Demo data seeded"
+          },
+          "400": {
+            "description": "Invalid request"
+          },
+          "500": {
+            "description": "Request failed"
+          },
+          "401": {
+            "$ref": "#/components/responses/Operator401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Operator403"
+          },
+          "503": {
+            "$ref": "#/components/responses/Operator503"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "action": {
+                    "enum": ["seed", "purge"]
+                  }
+                },
+                "required": ["action"]
+              }
+            }
+          }
+        }
       }
     }
   },
   "components": {
     "securitySchemes": {
+      "Operator": {
+        "type": "http",
+        "scheme": "basic",
+        "description": "Username operator and the configured SENTINEL_OPERATOR_PASSWORD."
+      },
       "ApiKeyAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "Project ingestion key."
+      },
+      "ProjectKey": {
         "type": "apiKey",
-        "in": "header",
-        "name": "Authorization"
+        "name": "x-sentinel-key",
+        "in": "header"
+      }
+    },
+    "responses": {
+      "Operator401": {
+        "description": "Operator authentication required"
+      },
+      "Operator403": {
+        "description": "Cross-origin console request denied"
+      },
+      "Operator503": {
+        "description": "Operator access is not configured"
       }
     }
-  }
+  },
+  "security": [
+    {
+      "Operator": []
+    }
+  ]
 }

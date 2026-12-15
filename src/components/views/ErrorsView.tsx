@@ -2,7 +2,7 @@
 
 import React, { useState } from 'react';
 import { useTelemetry } from '@/lib/telemetryContext';
-import { ErrorEvent } from '@/types';
+import { hasPermission } from '@/lib/rbac';
 import {
   AlertOctagon,
   Users,
@@ -19,39 +19,43 @@ import {
 } from 'lucide-react';
 
 export function ErrorsView() {
-  const { errors, setActiveTab, addToast, recordAuditAction, isSandboxMode, loadDemoSandbox } =
-    useTelemetry();
-  const [selectedError, setSelectedError] = useState<ErrorEvent | undefined>(errors[0]);
+  const {
+    currentUser,
+    errors,
+    setActiveTab,
+    addToast,
+    recordAuditAction,
+    isSandboxMode,
+    loadDemoSandbox,
+  } = useTelemetry();
+  const [selectedId, setSelectedId] = useState('');
   const [copiedStack, setCopiedStack] = useState(false);
-  const [localErrors, setLocalErrors] = useState<ErrorEvent[]>(errors);
-
-  // Sync with live stream of errors
-  React.useEffect(() => {
-    setLocalErrors(errors);
-    setSelectedError((prev) => (prev && errors.some((e) => e.id === prev.id) ? prev : errors[0]));
-  }, [errors]);
-
+  const [resolving, setResolving] = useState(false);
+  const selectedError = errors.find((error) => error.id === selectedId) ?? errors[0];
+  const canResolve = hasPermission(currentUser.role, 'incident:resolve');
   const handleResolve = async (id: string) => {
-    setLocalErrors((prev) =>
-      prev.map((err) => (err.id === id ? { ...err, status: 'resolved' } : err))
-    );
-    if (selectedError?.id === id) {
-      setSelectedError((prev) => (prev ? { ...prev, status: 'resolved' } : undefined));
-    }
-
+    if (resolving || !canResolve) return;
+    setResolving(true);
     try {
-      await fetch('/api/v1/errors', {
+      const res = await fetch('/api/v1/errors', {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ id, status: 'resolved' }),
+        signal: AbortSignal.timeout(15000),
       });
+      if (!res.ok || !(await res.json()).success) throw new Error('Update rejected');
       recordAuditAction?.(
         'error:resolve',
         'error',
         id,
         `Resolved ${selectedError?.type || 'exception'} in release tracking`
       );
-    } catch (_) {}
+    } catch {
+      addToast({ type: 'error', title: 'Could not confirm resolution' });
+      return;
+    } finally {
+      setResolving(false);
+    }
 
     addToast({
       type: 'success',
@@ -60,8 +64,13 @@ export function ErrorsView() {
     });
   };
 
-  const handleCopyStack = (stack: string) => {
-    navigator.clipboard.writeText(stack);
+  const handleCopyStack = async (stack: string) => {
+    try {
+      await navigator.clipboard.writeText(stack);
+    } catch {
+      addToast({ type: 'warning', title: 'Clipboard unavailable' });
+      return;
+    }
     setCopiedStack(true);
     addToast({
       type: 'info',
@@ -103,10 +112,10 @@ export function ErrorsView() {
         {/* Left 1.5 Col: Grouped Errors List */}
         <div className="lg:col-span-1 space-y-3">
           <div className="text-xs font-semibold text-ink-500 uppercase tracking-wider px-1">
-            Active Exception Groups ({localErrors.length})
+            Exception Groups ({errors.length})
           </div>
 
-          {localErrors.length === 0 ? (
+          {errors.length === 0 ? (
             <div className="p-8 text-center bg-white rounded-xl border border-border border-dashed">
               <CheckCircle2 className="w-8 h-8 text-forest-600 mx-auto mb-2" />
               <div className="font-semibold text-ink-900 text-xs">Zero Uncaught Exceptions</div>
@@ -124,14 +133,14 @@ export function ErrorsView() {
               )}
             </div>
           ) : (
-            localErrors.map((err) => {
+            errors.map((err) => {
               const isSelected = selectedError?.id === err.id;
               const isResolved = err.status === 'resolved';
 
               return (
                 <div
                   key={err.id}
-                  onClick={() => setSelectedError(err)}
+                  onClick={() => setSelectedId(err.id)}
                   className={`p-4 rounded-xl border transition-all cursor-pointer ${
                     isSelected
                       ? 'border-forest-700 bg-forest-50/50 shadow-soft ring-1 ring-forest-700'
@@ -193,8 +202,9 @@ export function ErrorsView() {
                     )}
                     <span>{copiedStack ? 'Copied' : 'Copy Trace'}</span>
                   </button>
-                  {selectedError.status !== 'resolved' && (
+                  {canResolve && selectedError.status !== 'resolved' && (
                     <button
+                      disabled={resolving}
                       onClick={() => handleResolve(selectedError.id)}
                       className="px-3 py-1.5 bg-forest-800 hover:bg-forest-900 text-white rounded-lg text-xs font-semibold transition-colors"
                     >

@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
+import { hasPermission } from '@/lib/rbac';
 import { useRouter } from 'next/navigation';
 import { TelemetryProvider, useTelemetry } from '@/lib/telemetryContext';
 import { Navbar } from '@/components/layout/Navbar';
@@ -35,17 +36,27 @@ import { DesignSystemView } from '@/components/views/DesignSystemView';
 
 function AppContent() {
   const router = useRouter();
-  const { activeTab, setActiveTab, setOnboardingOpen } = useTelemetry();
+  const { activeTab, setActiveTab, setOnboardingOpen, currentUser } = useTelemetry();
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
 
+  const closeMobileNav = React.useCallback(() => setMobileNavOpen(false), []);
+  const lastTab = React.useRef(activeTab);
+  const main = React.useRef<HTMLElement>(null);
+
   useEffect(() => {
-    if (typeof window !== 'undefined') {
-      const params = new URLSearchParams(window.location.search);
-      if (params.get('onboarding') === '1') {
-        setOnboardingOpen(true);
-      }
-    }
-  }, [setOnboardingOpen]);
+    const url = new URL(window.location.href);
+    if (url.searchParams.get('onboarding') !== '1') return;
+    if (hasPermission(currentUser.role, 'project:create')) setOnboardingOpen(true);
+    url.searchParams.delete('onboarding');
+    window.history.replaceState(window.history.state, '', url);
+  }, [currentUser.role, setOnboardingOpen]);
+
+  useEffect(() => {
+    if (lastTab.current === activeTab) return;
+    lastTab.current = activeTab;
+    window.scrollTo(0, 0);
+    main.current?.focus({ preventScroll: true });
+  }, [activeTab]);
 
   const renderActiveView = () => {
     switch (activeTab) {
@@ -96,6 +107,12 @@ function AppContent() {
 
   return (
     <div className="min-h-screen bg-background flex flex-col">
+      <a
+        href="#workspace"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:p-3 focus:bg-white"
+      >
+        Skip to workspace
+      </a>
       {/* Top Navbar */}
       <Navbar
         onToggleMobileNav={() => setMobileNavOpen(true)}
@@ -110,18 +127,27 @@ function AppContent() {
       {/* Main Workspace Frame */}
       <div className="flex-1 flex w-full max-w-[1720px] mx-auto">
         {/* Desktop Sticky Sidebar */}
-        <Sidebar className="hidden lg:flex" />
+        <Sidebar className="hidden lg:flex shrink-0 w-64 border-r border-border h-[calc(100dvh-60px)] sticky top-[60px]" />
 
         {/* Dynamic Main Workspace Content */}
-        <main className="flex-1 p-4 sm:p-6 lg:p-8 min-w-0 pb-20 lg:pb-8 overflow-x-hidden">
-          <ViewErrorBoundary viewName={activeTab} onResetView={() => setActiveTab('overview')}>
+        <main
+          ref={main}
+          id="workspace"
+          tabIndex={-1}
+          className="flex-1 px-4 pt-4 sm:px-6 sm:pt-6 lg:p-8 min-w-0 pb-[calc(5rem+env(safe-area-inset-bottom))] overflow-x-auto"
+        >
+          <ViewErrorBoundary
+            key={activeTab}
+            viewName={activeTab}
+            onResetView={() => setActiveTab('overview')}
+          >
             {renderActiveView()}
           </ViewErrorBoundary>
         </main>
       </div>
 
       {/* Mobile slide-over drawer navigation */}
-      <MobileNav isOpen={mobileNavOpen} onClose={() => setMobileNavOpen(false)} />
+      <MobileNav isOpen={mobileNavOpen} onClose={closeMobileNav} />
 
       {/* Mobile bottom thumb bar */}
       <MobileBottomBar />

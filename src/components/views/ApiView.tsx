@@ -66,7 +66,7 @@ function recordTraceSpanEndpoint(map: Map<string, any>, root: any) {
     status5xx: 0,
   };
 
-  entry.durations.push(root.durationMs || 10);
+  entry.durations.push(root.durationMs ?? 0);
   const statusCode = Number(root.tags?.['http.status_code'] || 200);
   const isErr = root.status === 'error' || statusCode >= 400;
   if (isErr) {
@@ -114,56 +114,58 @@ export function ApiView() {
     return [];
   }, [traces, isSandboxMode, apiEndpoints]);
 
-  const [selectedEndpoint, setSelectedEndpoint] = useState<ApiEndpointMetric | null>(
-    dynamicEndpoints && dynamicEndpoints.length > 0 ? dynamicEndpoints[0] : null
-  );
-
-  React.useEffect(() => {
-    setSelectedEndpoint((prev) =>
-      prev && dynamicEndpoints.some((e) => e.path === prev.path)
-        ? prev
-        : dynamicEndpoints[0] || null
-    );
-  }, [dynamicEndpoints]);
-
+  const [selection, setSelection] = useState('');
+  const selectedEndpoint =
+    dynamicEndpoints.find((ep) => `${ep.method} ${ep.path}` === selection) ?? dynamicEndpoints[0];
   const [testMethod, setTestMethod] = useState<string>('GET');
   const [testPath, setTestPath] = useState<string>('/api/v1/health');
-  const [testLatency, setTestLatency] = useState<number | null>(null);
-
+  const [result, setResult] = useState<{
+    status: string;
+    latency: number;
+    ok: boolean;
+    path: string;
+  } | null>(null);
+  const [sending, setSending] = useState(false);
   const handleRunApiTest = async () => {
-    const start = performance.now();
-    let statusText = '200 OK';
-    let isError = false;
-
-    try {
-      if (testPath.startsWith('/')) {
-        const res = await fetch(testPath, {
-          method: testMethod,
-          signal: AbortSignal.timeout(3000),
-        });
-        statusText = `${res.status} ${res.statusText || 'Response'}`;
-        if (!res.ok && res.status >= 500) isError = true;
-      }
-    } catch {
-      statusText = 'Down / Timeout';
-      isError = true;
+    if (sending) return;
+    if (!testPath.startsWith('/') || testPath.startsWith('//') || testPath.includes('\\')) {
+      addToast({ type: 'error', title: 'Enter a relative path starting with a single slash' });
+      return;
     }
-
-    const lat = Math.round(performance.now() - start);
-    setTestLatency(lat);
-    ingestCustomTelemetry({
-      type: 'ApiProbe',
-      service: 'api-gateway',
-      message: `HTTP ${testMethod} ${testPath} returned ${statusText} in ${lat}ms`,
-      level: isError ? 'ERROR' : 'INFO',
-    });
-    addToast({
-      type: isError ? 'error' : 'success',
-      title: 'API Request Completed',
-      message: `${testMethod} ${testPath} — ${statusText} (${lat}ms)`,
-    });
+    if (
+      testMethod !== 'GET' &&
+      !confirm(`Send a real ${testMethod} request to ${testPath}? This can change stored data.`)
+    )
+      return;
+    setSending(true);
+    const start = performance.now();
+    let status = 'Request failed or timed out';
+    let ok = false;
+    const path = new URL(testPath, window.location.origin).pathname;
+    try {
+      const res = await fetch(testPath, {
+        method: testMethod,
+        mode: 'same-origin',
+        redirect: 'error',
+        signal: AbortSignal.timeout(3000),
+      });
+      status = `${res.status} ${res.statusText}`.trim();
+      ok = res.ok;
+    } catch {
+      addToast({ type: 'error', title: status });
+    } finally {
+      setSending(false);
+    }
+    const latency = Math.round(performance.now() - start);
+    setResult({ path: `${testMethod} ${path}`, status, latency, ok });
+    if (currentProject)
+      ingestCustomTelemetry({
+        type: 'ApiProbe',
+        service: 'api-gateway',
+        message: `HTTP ${testMethod} ${path} returned ${status} in ${latency}ms`,
+        level: ok ? 'INFO' : 'ERROR',
+      });
   };
-
   const methodColors: Record<string, string> = {
     GET: 'bg-forest-100 text-forest-800 border-forest-200',
     POST: 'bg-sand-200 text-sand-500 border-sand-300 font-bold',
@@ -191,7 +193,7 @@ export function ApiView() {
 
         <div className="flex items-center gap-2">
           <span className="text-xs font-semibold text-forest-700 bg-forest-50 border border-forest-200 px-3 py-1.5 rounded-lg">
-            99.92% HTTP Success Rate
+            {traces.length} recent traces
           </span>
         </div>
       </div>
@@ -210,17 +212,19 @@ export function ApiView() {
             <span className="text-xs font-sans text-ink-500">ms</span>
           </div>
           <div className="text-[11px] text-forest-700 mt-1 font-medium">
-            Within 250ms target threshold
+            Based on recent samples
           </div>
         </div>
 
         <div className="p-4 bg-white rounded-xl border border-border shadow-soft">
           <div className="text-xs text-ink-500 font-medium">HTTP Server Failure Rate</div>
           <div className="mt-2 font-display text-2xl font-bold text-ink-900 tabular-nums">
-            {currentProject?.errorRate !== undefined ? `${currentProject.errorRate}%` : '0.00%'}
+            {currentProject?.errorRate !== undefined ? `${currentProject.errorRate}%` : '—'}
           </div>
           <div className="text-[11px] text-ink-500 mt-1 font-medium">
-            {currentProject ? `Workspace status: ${currentProject.status}` : 'Nominal API health'}
+            {currentProject
+              ? `Workspace status: ${currentProject.status}`
+              : 'Select a project to see its error rate'}
           </div>
         </div>
 
@@ -286,12 +290,12 @@ export function ApiView() {
                   </td>
                 </tr>
               ) : (
-                dynamicEndpoints.map((ep, idx) => {
-                  const isSelected = selectedEndpoint?.path === ep.path;
+                dynamicEndpoints.map((ep) => {
+                  const isSelected = selectedEndpoint === ep;
                   return (
                     <tr
-                      key={idx}
-                      onClick={() => setSelectedEndpoint(ep)}
+                      key={`${ep.method} ${ep.path}`}
+                      onClick={() => setSelection(`${ep.method} ${ep.path}`)}
                       className={`cursor-pointer transition-colors ${
                         isSelected ? 'bg-forest-50/70' : 'hover:bg-paper-50/70'
                       }`}
@@ -341,15 +345,16 @@ export function ApiView() {
       <div className="p-5 bg-white rounded-xl border border-border shadow-soft space-y-4">
         <div>
           <h3 className="font-display text-base font-semibold text-ink-900">
-            Interactive Live API Endpoint Simulator
+            Send an HTTP request
           </h3>
           <p className="text-xs text-ink-500">
-            Test latency measurement directly against your configured instrumentation pipeline.
+            Requests run against this deployment. Select a project to log the result.
           </p>
         </div>
 
         <div className="flex flex-col sm:flex-row items-center gap-2">
           <select
+            aria-label="HTTP method"
             value={testMethod}
             onChange={(e) => setTestMethod(e.target.value)}
             className="px-3 py-2 rounded-lg border border-border bg-paper-50 text-xs font-mono font-semibold text-ink-800"
@@ -361,12 +366,14 @@ export function ApiView() {
           </select>
           <input
             type="text"
+            aria-label="Request path"
             value={testPath}
             onChange={(e) => setTestPath(e.target.value)}
             className="flex-1 px-3.5 py-2 rounded-lg border border-border text-xs font-mono text-ink-900 focus:outline-none focus:ring-2 focus:ring-forest-600"
             placeholder="/api/v1/endpoint"
           />
           <button
+            disabled={sending}
             onClick={handleRunApiTest}
             className="flex items-center gap-1.5 px-4 py-2 rounded-lg bg-forest-800 text-white text-xs font-semibold hover:bg-forest-900 transition-colors shadow-2xs"
           >
@@ -375,13 +382,12 @@ export function ApiView() {
           </button>
         </div>
 
-        {testLatency !== null && (
-          <div className="p-3 bg-forest-50 border border-forest-200 rounded-lg flex items-center justify-between text-xs animate-fadeIn">
-            <span className="text-forest-900 font-mono">
-              Status: <strong>200 OK</strong> • Response header:{' '}
-              <code>x-sentinel-trace: tr_8f9a2b71c49e</code>
-            </span>
-            <span className="font-mono font-bold text-forest-800">Latency: {testLatency} ms</span>
+        {result && (
+          <div
+            role="status"
+            className={`p-3 break-all rounded-lg text-xs font-mono ${result.ok ? 'bg-forest-50 text-forest-900' : 'bg-coral-50 text-coral-800'}`}
+          >
+            {result.path} · {result.status} · {result.latency} ms
           </div>
         )}
       </div>

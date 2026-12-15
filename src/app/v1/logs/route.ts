@@ -9,7 +9,7 @@ export async function OPTIONS(request: NextRequest) {
 }
 
 function parseOtlpAttributes(attrs: any[] = []): Record<string, any> {
-  const result: Record<string, any> = {};
+  const result: Record<string, any> = Object.create(null);
   for (const attr of attrs) {
     if (!attr || !attr.key) continue;
     const v = attr.value;
@@ -63,7 +63,7 @@ async function processResourceLogs(
 
         await serverStore.ingestLog(
           {
-            projectId: recordAttrs['sentinel.project_id'] || fallbackProjectId,
+            projectId: fallbackProjectId,
             level: severity as any,
             service: serviceName,
             message,
@@ -139,9 +139,9 @@ export async function POST(request: NextRequest) {
       },
       { headers: rateHeaders }
     );
-  } catch (error: any) {
+  } catch {
     return NextResponse.json(
-      { error: 'Failed to process OTLP logs', details: error.message },
+      { error: 'Failed to process OTLP logs' },
       { status: 400, headers: cors }
     );
   }

@@ -128,6 +128,7 @@ export function LogsView() {
           <Filter className="w-3.5 h-3.5 text-ink-500" />
           <span className="text-ink-600 font-medium">Service:</span>
           <select
+            aria-label="Filter logs by service"
             value={serviceFilter}
             onChange={(e) => setServiceFilter(e.target.value)}
             className="bg-white border border-border rounded px-2 py-1 text-xs text-ink-900 font-mono font-medium focus:outline-none focus:ring-1 focus:ring-forest-600"

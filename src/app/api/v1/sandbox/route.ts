@@ -1,7 +1,8 @@
+import { requireOperator } from '@/lib/operator';
 import { NextRequest, NextResponse } from 'next/server';
 import { serverStore } from '@/lib/serverStore';
 import { db } from '@/lib/db';
-import { getCorsHeaders, handleCorsPreflight } from '@/lib/cors';
+import { getCorsHeaders, handleCorsPreflight, parseJsonRequest } from '@/lib/cors';
 
 export const dynamic = 'force-dynamic';
 
@@ -10,6 +11,8 @@ export async function OPTIONS(req: NextRequest) {
 }
 
 export async function GET(req: NextRequest) {
+  const denied = requireOperator(req);
+  if (denied) return denied;
   const cors = getCorsHeaders(req);
   try {
     const projects = await serverStore.getProjects();
@@ -30,29 +33,26 @@ export async function GET(req: NextRequest) {
       },
       { headers: cors }
     );
-  } catch (err: any) {
+  } catch {
     return NextResponse.json(
-      { success: false, error: err.message },
+      { success: false, error: 'Unable to complete the request' },
       { status: 500, headers: cors }
     );
   }
 }
 
 export async function POST(req: NextRequest) {
+  const denied = requireOperator(req);
+  if (denied) return denied;
   const cors = getCorsHeaders(req);
   try {
-    let body: any = {};
-    try {
-      body = await req.json();
-    } catch (_) {
-      // default empty
-    }
-
-    if (body.action && body.action !== 'seed' && body.action !== 'purge') {
+    const parsed = await parseJsonRequest(req);
+    const body = parsed.ok ? parsed.data : null;
+    if (body?.action !== 'seed' && body?.action !== 'purge') {
       return NextResponse.json(
         {
           success: false,
-          error: `Invalid action '${body.action}'. Supported actions: 'seed', 'purge'.`,
+          error: `Invalid action. Supported actions: 'seed', 'purge'.`,
         },
         { status: 400, headers: cors }
       );
@@ -191,9 +191,9 @@ export async function POST(req: NextRequest) {
       },
       { status: 201, headers: cors }
     );
-  } catch (err: any) {
+  } catch {
     return NextResponse.json(
-      { success: false, error: err.message },
+      { success: false, error: 'Unable to complete the request' },
       { status: 500, headers: cors }
     );
   }

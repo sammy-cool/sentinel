@@ -2,149 +2,125 @@
 
 import React, { useState, useEffect } from 'react';
 import { useParams } from 'next/navigation';
-import { Project, MetricPoint } from '@/types';
+import type { Project } from '@/types';
 import { BrandLogo } from '@/components/ui/BrandLogo';
-import { CheckCircle2, AlertTriangle, Layers, Activity } from 'lucide-react';
+
+type Snapshot =
+  | { status: 'loading' | 'missing' | 'unavailable' | 'denied' }
+  | { status: 'ready'; project: Project; updated: Date };
+
+async function readProject(projectId: string, signal: AbortSignal): Promise<Snapshot> {
+  const response = await fetch('/api/v1/projects', { cache: 'no-store', signal });
+  if (response.status === 401 || response.status === 403) return { status: 'denied' };
+  if (!response.ok) return { status: 'unavailable' };
+  const { data } = await response.json();
+  if (!Array.isArray(data)) return { status: 'unavailable' };
+  const project = data.find((p) => p?.id === projectId) ?? data.find((p) => p?.slug === projectId);
+  if (!project) return { status: 'missing' };
+  if (typeof project.name !== 'string') return { status: 'unavailable' };
+  return { status: 'ready', project, updated: new Date() };
+}
+
+function useSnapshot(projectId: string) {
+  const [snapshot, setSnapshot] = useState<Snapshot>({ status: 'loading' });
+  useEffect(() => {
+    let disposed = false;
+    let timer: number;
+    let controller: AbortController;
+    async function refresh() {
+      controller = new AbortController();
+      const timeout = window.setTimeout(() => controller.abort(), 10000);
+      const result = await readProject(projectId, controller.signal).catch((): Snapshot => ({
+        status: 'unavailable',
+      }));
+      window.clearTimeout(timeout);
+      if (disposed) return;
+      setSnapshot(result);
+      if (result.status === 'ready' || result.status === 'unavailable') {
+        timer = window.setTimeout(refresh, result.status === 'ready' ? 5000 : 15000);
+      }
+    }
+    void refresh();
+    return () => {
+      disposed = true;
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [projectId]);
+  return snapshot;
+}
+
+const messages = {
+  loading: 'Loading Sentinel project…',
+  missing: 'Project not found. Check the project ID or slug in the link.',
+  denied: 'Operator access required. Reload to sign in.',
+  unavailable: 'Project data is unavailable. Retrying in 15 seconds.',
+};
+
+function metric(value: number, unit: string) {
+  return Number.isFinite(value) && value >= 0 ? `${value}${unit}` : 'No data';
+}
+
+function ProjectSnapshot({ projectId }: { projectId: string }) {
+  const snapshot = useSnapshot(projectId);
+  if (snapshot.status !== 'ready') {
+    return (
+      <p
+        role="status"
+        className="rounded-xl border border-border bg-white p-5 text-sm text-ink-700"
+      >
+        {messages[snapshot.status]}
+      </p>
+    );
+  }
+
+  const { project, updated } = snapshot;
+  const sampled = Number.isFinite(project.requestRate) && project.requestRate > 0;
+  const metrics = [
+    ['Request rate', metric(project.requestRate, ' req/s')],
+    ['p95 latency', sampled ? metric(project.p95Latency, ' ms') : 'No data'],
+    ['Error rate', sampled ? metric(project.errorRate, '%') : 'No data'],
+  ];
+  return (
+    <>
+      <header className="space-y-1 break-words">
+        <h1 className="font-display text-3xl font-semibold">{project.name}</h1>
+        <p className="text-sm text-ink-700">
+          {[project.domain, project.environment, project.status === 'paused' && 'Paused']
+            .filter((value) => typeof value === 'string' && value)
+            .join(' · ')}
+        </p>
+      </header>
+      <dl className="grid gap-3 sm:grid-cols-3">
+        {metrics.map(([label, value]) => (
+          <div
+            key={label}
+            className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-white p-4 sm:block"
+          >
+            <dt className="text-sm text-ink-700">{label}</dt>
+            <dd className="break-all text-xl font-semibold tabular-nums">{value}</dd>
+          </div>
+        ))}
+      </dl>
+      <footer className="flex flex-wrap justify-between gap-2 text-sm text-ink-700">
+        <span>Root spans in the last minute</span>
+        <time dateTime={updated.toISOString()}>Updated {updated.toLocaleTimeString()}</time>
+      </footer>
+    </>
+  );
+}
 
 export function EmbeddedDashboardClient() {
   const params = useParams();
-  const projectId = (params?.projectId as string) || '';
-
-  const [project, setProject] = useState<Project | null>(null);
-  const [metrics, setMetrics] = useState<MetricPoint[]>([]);
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    if (!projectId) return;
-
-    const fetchProjectData = async () => {
-      try {
-        const res = await fetch(`/api/v1/telemetry/stream?limit=20&projectId=${projectId}`);
-        if (res.ok) {
-          const json = await res.json();
-          const found = (json.data?.projects || []).find(
-            (p: Project) => p.id === projectId || p.slug === projectId
-          );
-          if (found) {
-            setProject(found);
-          } else if (
-            Array.isArray(json.data?.projects) &&
-            json.data.projects.length > 0 &&
-            projectId === 'default'
-          ) {
-            setProject(json.data.projects[0]);
-          }
-        }
-      } catch (_) {}
-      setLoading(false);
-    };
-
-    fetchProjectData();
-    const interval = setInterval(fetchProjectData, 5000);
-    return () => clearInterval(interval);
-  }, [projectId]);
-
-  if (loading) {
-    return (
-      <div className="bg-paper-50 text-ink-900 p-6 min-h-screen flex items-center justify-center font-sans">
-        <div className="flex items-center gap-2 text-xs text-ink-600 font-medium">
-          <Activity className="w-4 h-4 text-forest-700 animate-spin" />
-          <span>Connecting to Sentinel Live Stream...</span>
-        </div>
-      </div>
-    );
-  }
-
-  if (!project) {
-    return (
-      <div className="bg-paper-50 text-ink-900 p-6 min-h-screen flex items-center justify-center font-sans">
-        <div className="max-w-md w-full bg-white p-6 rounded-xl border border-border shadow-soft text-center space-y-3">
-          <div className="w-10 h-10 rounded-full bg-paper-100 border border-border flex items-center justify-center mx-auto text-ink-500">
-            <AlertTriangle className="w-5 h-5" />
-          </div>
-          <h2 className="font-display text-base font-bold text-ink-900">
-            Telemetry Target Not Found
-          </h2>
-          <p className="text-xs text-ink-600 leading-relaxed">
-            No active project matches identifier{' '}
-            <code className="bg-paper-100 px-1 py-0.5 rounded font-mono text-[11px]">
-              {projectId}
-            </code>
-            . Verify your embed parameters or ensure the workspace is not deleted.
-          </p>
-          <div className="pt-2">
-            <BrandLogo size="sm" />
-          </div>
-        </div>
-      </div>
-    );
-  }
-
-  const isPaused = project.status === 'paused';
-
+  const id = params?.projectId;
   return (
-    <div className="bg-paper-50 text-ink-900 p-4 min-h-screen font-sans selection:bg-forest-100">
-      <div className="max-w-4xl mx-auto space-y-4">
-        {/* Compact Header */}
-        <div className="flex items-center justify-between pb-3 border-b border-border bg-white p-3.5 rounded-xl shadow-2xs">
-          <div className="flex items-center gap-2.5">
-            <span
-              className={`w-2.5 h-2.5 rounded-full ${
-                isPaused
-                  ? 'bg-amber-500'
-                  : project.status === 'healthy'
-                    ? 'bg-forest-600 animate-pulse'
-                    : 'bg-coral-500'
-              }`}
-            />
-            <div>
-              <h2 className="text-sm font-bold text-ink-900">{project.name}</h2>
-              <span className="text-[10px] text-ink-500 font-mono">
-                {project.domain} • {(project.environment || 'PRODUCTION').toUpperCase()}
-              </span>
-            </div>
-          </div>
-          <div className="flex items-center gap-2">
-            <span className="text-[10px] text-forest-800 font-semibold px-2 py-0.5 rounded bg-forest-50 border border-forest-200">
-              Uptime: {project.uptime}%
-            </span>
-            <BrandLogo size="sm" />
-          </div>
-        </div>
-
-        {/* 3 Metric Badges */}
-        <div className="grid grid-cols-3 gap-3">
-          <div className="p-3.5 bg-white rounded-xl border border-border shadow-2xs">
-            <span className="text-[10px] text-ink-500 uppercase font-semibold">p95 Latency</span>
-            <div className="font-display text-xl font-bold text-ink-900 mt-0.5 tabular-nums">
-              {project.p95Latency || 32}ms
-            </div>
-            <span className="text-[10px] text-forest-700">Optimal response</span>
-          </div>
-
-          <div className="p-3.5 bg-white rounded-xl border border-border shadow-2xs">
-            <span className="text-[10px] text-ink-500 uppercase font-semibold">Throughput</span>
-            <div className="font-display text-xl font-bold text-ink-900 mt-0.5 tabular-nums">
-              {project.requestRate || 14} req/s
-            </div>
-            <span className="text-[10px] text-forest-700">Nominal stream</span>
-          </div>
-
-          <div className="p-3.5 bg-white rounded-xl border border-border shadow-2xs">
-            <span className="text-[10px] text-ink-500 uppercase font-semibold">Error Rate</span>
-            <div className="font-display text-xl font-bold text-ink-900 mt-0.5 tabular-nums">
-              {project.errorRate || 0.0}%
-            </div>
-            <span className="text-[10px] text-forest-700">Within SLO limits</span>
-          </div>
-        </div>
-
-        {/* Footer */}
-        <div className="flex items-center justify-between text-[10px] text-ink-400 px-1 pt-1">
-          <span>Powered by Sentinel Observability Embed Engine</span>
-          <span className="font-mono">SQLite WAL Multi-Tenant Sync</span>
-        </div>
-      </div>
-    </div>
+    <main className="mx-auto max-w-4xl space-y-5 p-4 text-ink-900">
+      <BrandLogo size="sm" />
+      {typeof id === 'string' && id ? (
+        <ProjectSnapshot key={id} projectId={id} />
+      ) : (
+        <p role="status">{messages.missing}</p>
+      )}
+    </main>
   );
 }

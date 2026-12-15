@@ -7,7 +7,7 @@ import { transformUserIntent } from '../src/lib/typesafeIntent';
 import { getCorsHeaders, handleCorsPreflight } from '../src/lib/cors';
 import { dispatchWebhookAlert } from '../src/lib/webhookDispatcher';
 import { validateOutboundHttpUrl } from '../src/lib/outboundUrlPolicy';
-import { NextRequest } from 'next/server';
+import { NextRequest } from './operator-request';
 import robots from '../src/app/robots';
 import sitemap from '../src/app/sitemap';
 
@@ -815,52 +815,34 @@ describe('Sentinel Core Architecture & Unit Test Suite', () => {
   });
 
   test('42. TypeSafe Intent Transformation Remote System One & Error Fallback', async () => {
-    const { TypeSafeClient } = await import('@typesafe-ai/sdk');
-    const origKey = process.env.TYPESAFE_API_KEY;
-    const origSystemOne = TypeSafeClient.prototype.systemOne;
-
-    try {
-      process.env.TYPESAFE_API_KEY = 'mock_typesafe_key_test';
-      // Mock successful System One evaluation
-      (TypeSafeClient.prototype as any).systemOne = async function () {
-        return {
-          answers: {
-            domain: { choice: 'full_spectrum_overhaul' },
-            coverageTarget: { score: 1.0 },
-            sonarCleanCodeEnforced: { noul: 1.0 },
-            zeroAssumptionVerification: { noul: 1.0 },
-          },
-        };
+    const fixture = async () => {
+      return {
+        answers: {
+          domain: { choice: 'full_spectrum_overhaul' },
+          coverageTarget: { score: 1.0 },
+          sonarCleanCodeEnforced: { noul: 1.0 },
+          zeroAssumptionVerification: { noul: 1.0 },
+        },
       };
-
-      const res = await transformUserIntent(
-        'Verify SonarQube Clean Code and 100% test coverage with Serene Green UI'
-      );
-      assert.equal(res.domain, 'full_spectrum_overhaul');
-      assert.equal(res.coverageTarget, 1.0);
-      assert.equal(res.sonarCleanCodeEnforced, true);
-      assert.equal(res.zeroAssumptionVerification, true);
-      assert.ok(res.selectedSkills.includes('sonarqube-code-quality'));
-
-      // Test error fallback branch when System One throws
-      (TypeSafeClient.prototype as any).systemOne = async function () {
-        throw new Error('Simulated upstream network timeout in TypeSafe cluster');
-      };
-
-      const fallbackRes = await transformUserIntent(
-        'Please check sonar clean code rules and 100% coverage'
-      );
-      assert.ok(fallbackRes !== null);
-      assert.equal(fallbackRes.domain, 'code_quality_and_sonar');
-      assert.equal(fallbackRes.sonarCleanCodeEnforced, true);
-    } finally {
-      TypeSafeClient.prototype.systemOne = origSystemOne;
-      if (origKey !== undefined) {
-        process.env.TYPESAFE_API_KEY = origKey;
-      } else {
-        delete process.env.TYPESAFE_API_KEY;
+    };
+    const result = await transformUserIntent('Check documentation', {
+      systemOne: fixture,
+    } as unknown as NonNullable<Parameters<typeof transformUserIntent>[1]>);
+    assert.equal(result.domain, 'full_spectrum_overhaul');
+    assert.equal(result.coverageTarget, 1);
+    assert.equal(result.sonarCleanCodeEnforced, true);
+    assert.equal(result.zeroAssumptionVerification, true);
+    assert.ok(result.selectedSkills.includes('sonarqube-code-quality'));
+    const fallback = await transformUserIntent(
+      'Please check sonar clean code rules and 100% coverage',
+      {
+        systemOne: () => {
+          throw new Error('Simulated timeout');
+        },
       }
-    }
+    );
+    assert.equal(fallback.domain, 'code_quality_and_sonar');
+    assert.equal(fallback.sonarCleanCodeEnforced, true);
   });
 
   test('43. Dynamic CORS Origin Handling for Wildcard & Missing Origin', () => {
@@ -1060,7 +1042,8 @@ describe('Sentinel Core Architecture & Unit Test Suite', () => {
     for (const r of results) {
       assert.ok(r.ruleId !== undefined);
       assert.ok(typeof r.triggered === 'boolean');
-      assert.ok(typeof r.actualValue === 'number');
+      if (r.actualValue === null) assert.equal(r.triggered, false);
+      else assert.ok(Number.isFinite(r.actualValue));
       assert.ok(typeof r.threshold === 'number');
     }
   });
@@ -1276,6 +1259,13 @@ describe('Sentinel Core Architecture & Unit Test Suite', () => {
     process.env.GENERIC_WEBHOOK_URL = 'http://localhost:3000/api/v1/mock-webhook';
 
     try {
+      await serverStore.recordSpan({
+        projectId: 'proj-1',
+        service: 'api',
+        name: 'request',
+        durationMs: 35,
+        status: 'ok',
+      });
       // Create a low threshold rule that is guaranteed to fire
       const rule = await serverStore.createAlertRule({
         projectId: 'proj-1',
@@ -2294,27 +2284,23 @@ describe('Sentinel Core Architecture & Unit Test Suite', () => {
   });
 
   test('70. Search Engine Optimization (SEO): robots.txt & sitemap.xml Compliance', () => {
-    // 1. Verify robots() metadata rules
-    const robotsConfig = robots();
-    assert.ok(robotsConfig.rules);
-    const rules = Array.isArray(robotsConfig.rules) ? robotsConfig.rules[0] : robotsConfig.rules;
-    assert.ok(rules);
-    assert.ok(Array.isArray(rules.allow));
-    assert.ok(rules.allow.includes('/'));
-    assert.ok(rules.allow.includes('/api/v1/schema'));
-    assert.ok(Array.isArray(rules.disallow));
-    assert.ok(rules.disallow.includes('/api/v1/admin/'));
-    assert.ok(robotsConfig.sitemap?.includes('sitemap.xml'));
-
-    // 2. Verify sitemap() URL registry
-    const sitemapEntries = sitemap();
-    assert.ok(Array.isArray(sitemapEntries));
-    assert.ok(sitemapEntries.length >= 3);
-    const homeEntry = sitemapEntries.find((e) => e.priority === 1.0);
-    assert.ok(homeEntry !== undefined);
-    assert.equal(homeEntry.changeFrequency, 'hourly');
-    const schemaEntry = sitemapEntries.find((e) => e.url.includes('/api/v1/schema'));
-    assert.ok(schemaEntry !== undefined);
+    const previous = process.env.NEXT_PUBLIC_APP_URL;
+    try {
+      process.env.NEXT_PUBLIC_APP_URL = 'https://monitor.example.org/';
+      const config = robots();
+      assert.equal(config.sitemap, 'https://monitor.example.org/sitemap.xml');
+      assert.deepEqual(config.rules, {
+        userAgent: '*',
+        allow: '/',
+        disallow: ['/api/', '/v1/'],
+      });
+      assert.deepEqual(sitemap(), [{ url: 'https://monitor.example.org/' }]);
+      process.env.NEXT_PUBLIC_APP_URL = 'invalid';
+      assert.deepEqual(sitemap(), [{ url: 'https://sentinel-supernova.onrender.com/' }]);
+    } finally {
+      if (previous === undefined) delete process.env.NEXT_PUBLIC_APP_URL;
+      else process.env.NEXT_PUBLIC_APP_URL = previous;
+    }
   });
 
   test('71. AlertEngine Anti-Flap Memory Bounding & High-Cardinality Pruning', () => {
@@ -2669,35 +2655,24 @@ describe('Sentinel Core Architecture & Unit Test Suite', () => {
     await serverStore.deleteProject(throttleProj.id);
   });
 
-  test('75. TypeSafe AI Remote Triage Fallback & Malformed Payload Handling', async () => {
+  test('75. TypeSafe AI Offline Triage Fallback & Malformed Payload Handling', async () => {
     const { POST: postTriage } = await import('../src/app/api/v1/ai/triage/route');
 
-    // 1. Remote TypeSafe API key branch & fallback when offline
-    process.env.TYPESAFE_API_KEY = 'test_mock_api_key_system_one';
-    try {
-      const resRemoteFallback = await postTriage(
-        new NextRequest('http://localhost:3000/api/v1/ai/triage', {
-          method: 'POST',
-          body: JSON.stringify({
-            p95: 120,
-            errors: 0,
-            query: 'Evaluate latency surge for checkout pipeline',
-          }),
-        })
-      );
-      assert.equal(resRemoteFallback.status, 200);
-      const jsonRes = await resRemoteFallback.json();
-      assert.equal(jsonRes.success, true);
-      assert.ok(jsonRes.provider);
-    } finally {
-      delete process.env.TYPESAFE_API_KEY;
-    }
-
-    // 2. Defensive 400 error branch on unparseable / malformed request
-    const malformedReq = {
-      json: () => Promise.reject(new Error('Simulated payload deserialization corruption')),
-      headers: new Headers(),
-    } as any;
+    // Keep triage offline. Exercise the same local provider that handles upstream failures.
+    const response = await postTriage(
+      new NextRequest('http://localhost:3000/api/v1/ai/triage', {
+        method: 'POST',
+        body: JSON.stringify({ p95: 120, errors: 0 }),
+      })
+    );
+    assert.equal(response.status, 200);
+    const result = await response.json();
+    assert.equal(result.success, true);
+    assert.notEqual(result.provider, 'typesafe-ai');
+    const malformedReq = new NextRequest('http://localhost:3000/api/v1/ai/triage', {
+      method: 'POST',
+      body: '{',
+    });
     const resErr = await postTriage(malformedReq);
     assert.equal(resErr.status, 400);
     const jsonErr = await resErr.json();
@@ -3716,7 +3691,7 @@ describe('Sentinel Core Architecture & Unit Test Suite', () => {
     assert.equal(probeData.name, 'Probe Default Fields Test');
     assert.equal(probeData.city, 'Edge Synthetic Node');
     assert.equal(probeData.region, 'Global Egress');
-    assert.equal(probeData.status, 'up');
+    assert.equal(probeData.status, 'pending');
 
     const resProbeDelBody = await deleteProbe(
       new NextRequest('http://localhost:3000/api/v1/probes', {
@@ -5024,7 +4999,6 @@ describe('Sentinel Core Architecture & Unit Test Suite', () => {
 
   test('97. Sandbox Defensive Error Handling, Custom Vital Fallback & WAL Diagnostics Integrity', async () => {
     const { POST: postSandbox } = await import('../src/app/api/v1/sandbox/route');
-    const { NextRequest } = await import('next/server');
 
     // 1. Sandbox unknown action validation (HTTP 400)
     const reqInvalidAction = new NextRequest('http://localhost:3000/api/v1/sandbox', {

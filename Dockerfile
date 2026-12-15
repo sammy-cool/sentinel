@@ -1,50 +1,24 @@
-# Multi-stage production Dockerfile for Sentinel Observability Platform
-FROM node:22-alpine AS base
-
-# Step 1: Dependencies
-FROM base AS deps
-RUN apk add --no-cache libc6-compat python3 make g++
+FROM node:24-bookworm-slim AS builder
 WORKDIR /app
-
+ENV NEXT_TELEMETRY_DISABLED=1
 COPY package.json package-lock.json ./
-RUN npm ci
-
-# Step 2: Builder
-FROM base AS builder
-WORKDIR /app
-COPY --from=deps /app/node_modules ./node_modules
+RUN npm ci --include=dev
 COPY . .
+ARG NEXT_PUBLIC_APP_URL
+RUN npm run build && npm prune --omit=dev
 
-ENV NEXT_TELEMETRY_DISABLED=1
-RUN npm run build
-
-# Step 3: Production Runner
-FROM base AS runner
+FROM node:24-bookworm-slim AS runner
 WORKDIR /app
-
-ENV NODE_ENV=production
-ENV NEXT_TELEMETRY_DISABLED=1
-ENV PORT=3000
-ENV HOSTNAME="0.0.0.0"
-
-RUN addgroup --system --gid 1001 nodejs
-RUN adduser --system --uid 1001 nextjs
-
-# Ensure persistent data directory has correct permissions
-RUN mkdir -p /app/data && chown -R nextjs:nodejs /app/data
-
+ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 PORT=3000 DATA_DIR=/app/data
+RUN mkdir -p /app/data && chown node:node /app/data
 COPY --from=builder /app/public ./public
-COPY --from=builder --chown=nextjs:nodejs /app/.next ./.next
+COPY --from=builder --chown=node:node /app/.next ./.next
 COPY --from=builder /app/node_modules ./node_modules
-COPY --from=builder /app/package.json ./package.json
+COPY --from=builder /app/package.json /app/next.config.mjs ./
 
-USER nextjs
-
+USER node
 VOLUME ["/app/data"]
 EXPOSE 3000
-
-# Container liveness health check
-HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
-  CMD wget --no-verbose --tries=1 --spider http://localhost:3000/api/v1/health || exit 1
-
-CMD ["./node_modules/.bin/next", "start"]
+HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \
+  CMD ["node", "-e", "fetch('http://127.0.0.1:' + process.env.PORT + '/api/v1/health', { signal: AbortSignal.timeout(4000) }).then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+CMD ["./node_modules/.bin/next", "start", "--hostname", "0.0.0.0"]

@@ -33,22 +33,25 @@ export function IntegrationsView() {
   const projKey = activeProject?.ingestionKey || 'key-sample';
 
   // Ingestion Simulator form state
-  const [testService, setTestService] = useState(
-    activeProject ? `${activeProject.slug}-service` : 'app-service'
-  );
+  const [choice, setChoice] = useState<{ project: string; service: string } | null>(null);
+  const testService =
+    choice?.project === projId ? choice.service : `${activeProject?.slug || 'api'}-service`;
   const [testLevel, setTestLevel] = useState<'INFO' | 'WARN' | 'ERROR'>('INFO');
   const [testMessage, setTestMessage] = useState(
     'Telemetry heartbeat signal dispatched successfully'
   );
 
-  React.useEffect(() => {
-    if (activeProject) {
-      setTestService(`${activeProject.slug}-service`);
+  const handleCopy = async (text: string, id: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch {
+      addToast({
+        type: 'warning',
+        title: 'Clipboard unavailable',
+        message: 'Select and copy the snippet manually.',
+      });
+      return;
     }
-  }, [activeProject]);
-
-  const handleCopy = (text: string, id: string) => {
-    navigator.clipboard.writeText(text);
     setCopied(id);
     addToast({
       type: 'info',
@@ -128,7 +131,7 @@ exporters:
   otlphttp/sentinel:
     endpoint: "${origin}"
     headers:
-      x-sentinel-project-id: "${projId}"
+      x-sentinel-project-id: ${projId}"
       authorization: "Bearer ${projKey}"
 
 service:
@@ -145,7 +148,7 @@ service:
   const restCode = `# Submit custom telemetry via REST API
 curl -X POST ${origin}/api/v1/ingest/events \\
   -H "Authorization: Bearer ${projKey}" \\
-  -H "x-sentinel-project-id: "${projId}" \\
+  -H "x-sentinel-project-id: ${projId}" \\
   -H "Content-Type: application/json" \\
   -d '{
     "projectId": "${projId}",
@@ -186,18 +189,17 @@ curl -X POST ${origin}/api/v1/ingest/events \\
       </div>
 
       {/* Code Snippets Box */}
-      <div className="p-6 bg-white rounded-xl border border-border shadow-soft space-y-4">
+      <div className="min-w-0 p-3 sm:p-6 bg-white rounded-xl border border-border shadow-soft space-y-4">
         {/* Project Target Selector & SDK Tabs */}
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 border-b border-border pb-3">
-          <div className="flex items-center gap-2">
-            <span className="text-xs text-ink-500 font-medium whitespace-nowrap">
-              Target Application:
-            </span>
+        <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3 border-b border-border pb-3">
+          <div className="flex flex-wrap min-w-0 items-center gap-2">
+            <span className="text-xs text-ink-500 font-medium">Target Application:</span>
             {projects.length > 0 ? (
               <select
+                aria-label="Target application"
                 value={activeProject?.id || ''}
                 onChange={(e) => setSelectedProjectId(e.target.value)}
-                className="px-2.5 py-1.5 rounded-lg border border-border bg-paper-50 text-xs font-semibold text-ink-800 focus:outline-none focus:ring-1 focus:ring-forest-600"
+                className="min-w-0 w-full sm:w-auto max-w-full px-2.5 py-1.5 rounded-lg border border-border bg-paper-50 text-xs font-semibold text-ink-800 focus:outline-none focus:ring-1 focus:ring-forest-600"
               >
                 {projects.map((p) => (
                   <option key={p.id} value={p.id}>
@@ -211,10 +213,11 @@ curl -X POST ${origin}/api/v1/ingest/events \\
           </div>
 
           <div className="flex items-center justify-between gap-2 flex-wrap">
-            <div className="flex items-center gap-1 bg-paper-100 p-1 rounded-lg border border-border-subtle text-xs">
+            <div className="grid grid-cols-2 sm:grid-cols-4 w-full min-w-0 gap-1 bg-paper-100 p-1 rounded-lg border border-border-subtle text-xs">
               <button
+                aria-pressed={activeTabSdk === 'browser'}
                 onClick={() => setActiveTabSdk('browser')}
-                className={`px-3 py-1.5 rounded-md font-medium transition-colors ${
+                className={`min-w-0 min-h-11 px-1 sm:px-2 py-1.5 [overflow-wrap:anywhere] rounded-md font-medium transition-colors ${
                   activeTabSdk === 'browser'
                     ? 'bg-forest-800 text-white font-semibold'
                     : 'text-ink-600 hover:text-ink-900'
@@ -223,8 +226,9 @@ curl -X POST ${origin}/api/v1/ingest/events \\
                 Browser & React SDK
               </button>
               <button
+                aria-pressed={activeTabSdk === 'node'}
                 onClick={() => setActiveTabSdk('node')}
-                className={`px-3 py-1.5 rounded-md font-medium transition-colors ${
+                className={`min-w-0 min-h-11 px-1 sm:px-2 py-1.5 [overflow-wrap:anywhere] rounded-md font-medium transition-colors ${
                   activeTabSdk === 'node'
                     ? 'bg-forest-800 text-white font-semibold'
                     : 'text-ink-600 hover:text-ink-900'
@@ -233,8 +237,9 @@ curl -X POST ${origin}/api/v1/ingest/events \\
                 Node.js & Express
               </button>
               <button
+                aria-pressed={activeTabSdk === 'otel'}
                 onClick={() => setActiveTabSdk('otel')}
-                className={`px-3 py-1.5 rounded-md font-medium transition-colors ${
+                className={`min-w-0 min-h-11 px-1 sm:px-2 py-1.5 [overflow-wrap:anywhere] rounded-md font-medium transition-colors ${
                   activeTabSdk === 'otel'
                     ? 'bg-forest-800 text-white font-semibold'
                     : 'text-ink-600 hover:text-ink-900'
@@ -243,8 +248,9 @@ curl -X POST ${origin}/api/v1/ingest/events \\
                 OpenTelemetry OTLP
               </button>
               <button
+                aria-pressed={activeTabSdk === 'rest'}
                 onClick={() => setActiveTabSdk('rest')}
-                className={`px-3 py-1.5 rounded-md font-medium transition-colors ${
+                className={`min-w-0 min-h-11 px-1 sm:px-2 py-1.5 [overflow-wrap:anywhere] rounded-md font-medium transition-colors ${
                   activeTabSdk === 'rest'
                     ? 'bg-forest-800 text-white font-semibold'
                     : 'text-ink-600 hover:text-ink-900'
@@ -290,7 +296,7 @@ curl -X POST ${origin}/api/v1/ingest/events \\
       </div>
 
       {/* Interactive Telemetry Ingestion Simulator Console */}
-      <div className="p-6 bg-white rounded-xl border border-border shadow-soft space-y-4">
+      <div className="min-w-0 p-3 sm:p-6 bg-white rounded-xl border border-border shadow-soft space-y-4">
         <div>
           <div className="flex items-center gap-2">
             <span className="w-2 h-2 rounded-full bg-forest-600 animate-pulse" />
@@ -306,12 +312,16 @@ curl -X POST ${origin}/api/v1/ingest/events \\
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
           <div>
-            <label className="block text-[11px] font-semibold text-ink-700 mb-1">
+            <label
+              htmlFor="testService"
+              className="block text-[11px] font-semibold text-ink-700 mb-1"
+            >
               Service Component
             </label>
             <select
+              id="testService"
               value={testService}
-              onChange={(e) => setTestService(e.target.value)}
+              onChange={(e) => setChoice({ project: projId, service: e.target.value })}
               className="w-full px-3 py-2 rounded-lg border border-border bg-paper-50 text-xs font-mono text-ink-800"
             >
               <option value={`${activeProject?.slug || 'web'}-app`}>
@@ -328,10 +338,14 @@ curl -X POST ${origin}/api/v1/ingest/events \\
           </div>
 
           <div>
-            <label className="block text-[11px] font-semibold text-ink-700 mb-1">
+            <label
+              htmlFor="testLevel"
+              className="block text-[11px] font-semibold text-ink-700 mb-1"
+            >
               Severity Level
             </label>
             <select
+              id="testLevel"
               value={testLevel}
               onChange={(e) => setTestLevel(e.target.value as any)}
               className="w-full px-3 py-2 rounded-lg border border-border bg-paper-50 text-xs font-mono text-ink-800"
@@ -343,11 +357,15 @@ curl -X POST ${origin}/api/v1/ingest/events \\
           </div>
 
           <div>
-            <label className="block text-[11px] font-semibold text-ink-700 mb-1">
+            <label
+              htmlFor="testMessage"
+              className="block text-[11px] font-semibold text-ink-700 mb-1"
+            >
               Message Payload
             </label>
             <input
               type="text"
+              id="testMessage"
               value={testMessage}
               onChange={(e) => setTestMessage(e.target.value)}
               className="w-full px-3 py-2 rounded-lg border border-border text-xs text-ink-900"

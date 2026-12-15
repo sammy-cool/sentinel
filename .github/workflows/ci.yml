@@ -1,43 +1,31 @@
-name: Sentinel Enterprise CI/CD Quality Gate
-
+name: Sentinel verification
 on:
   push:
     branches: [main]
   pull_request:
     branches: [main]
-
+permissions:
+  contents: read
 jobs:
   verify:
-    name: 5-Pillars Protocol & 12-Testing-Type Matrix Gate
     runs-on: ubuntu-latest
-
+    timeout-minutes: 20
+    env:
+      NEXT_TELEMETRY_DISABLED: '1'
     steps:
-      - name: Checkout Repository
-        uses: actions/checkout@v4
-
-      - name: Set up Node.js 22 LTS
-        uses: actions/setup-node@v4
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
         with:
-          node-version: 22
-          cache: 'npm'
-
-      - name: Install Dependencies
-        run: npm ci
-
-      - name: 'Pillar 1: Prettier Code Style Verification'
-        run: npm run format:check
-
-      - name: 'Pillar 2: TypeScript Strict Diagnostics'
-        run: npm run typecheck
-
-      - name: 'Pillar 3: SonarQube Clean Code Linter'
-        run: npm run lint
-
-      - name: 'Pillar 4: Production Build Compilation Gate'
-        run: npm run build
-
-      - name: 'Pillar 5: Comprehensive 12-Testing-Type Suite Matrix'
-        run: |
-          npm run start -- -p 3000 &
-          until curl -s http://localhost:3000/api/v1/health > /dev/null; do sleep 1; done
-          npm test
+          node-version-file: .node-version
+          cache: npm
+      - run: npm ci
+      - run: npm run format:check
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm run build
+      - run: npm run test:coverage
+      - uses: actions/upload-artifact@v4
+        with:
+          name: coverage
+          path: coverage/lcov.info
+          if-no-files-found: error

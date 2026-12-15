@@ -29,7 +29,7 @@ export async function POST(req: NextRequest) {
       service = 'browser-client',
     } = body;
 
-    if (!projectId || !message) {
+    if (typeof projectId !== 'string' || !projectId || typeof message !== 'string' || !message) {
       return NextResponse.json(
         { success: false, error: 'Missing required fields: projectId, message' },
         { status: 400, headers: corsHeaders }
@@ -97,9 +97,9 @@ export async function POST(req: NextRequest) {
       },
       { headers: rateHeaders }
     );
-  } catch (error: any) {
+  } catch {
     return NextResponse.json(
-      { success: false, error: error.message || 'Internal Error Processing' },
+      { success: false, error: 'Internal Error Processing' },
       { status: 500, headers: corsHeaders }
     );
   }

@@ -17,7 +17,7 @@ async function resolveAuthentication(authHeader: string | null, bodyProjectId?: 
   }
 
   const resolved = await serverStore.resolveProjectByKey(authHeader);
-  if (!resolved) {
+  if (!resolved || resolved.status === 'paused') {
     return { authorized: false, error: 'Unauthorized: Missing or invalid ingestion authorization' };
   }
   return { authorized: true, projectId: resolved.id };
@@ -58,7 +58,7 @@ async function processObjectBatch(body: any, projectId: string): Promise<number>
     for (const v of body.vitals) {
       await serverStore.ingestVital(v, projectId);
       await serverStore.addLog({
-        projectId: v.projectId || projectId,
+        projectId,
         level: 'INFO',
         service: v.service || 'browser-client',
         message: `Web Vital measured: ${v.name} = ${v.value} (${v.rating || 'recorded'}) on ${v.route || '/'}`,
@@ -74,6 +74,27 @@ async function processObjectBatch(body: any, projectId: string): Promise<number>
     }
   }
   return count;
+}
+
+// Validate every entry before the first write, including grouped SDK payloads.
+function matchesProject(body: Record<string, unknown> | unknown[], projectId: string) {
+  const groups = Array.isArray(body)
+    ? [body]
+    : [body.logs, body.errors, body.spans, body.vitals].filter((group) => group !== undefined);
+  return (
+    groups.length > 0 &&
+    groups.every(
+      (group) =>
+        Array.isArray(group) &&
+        group.every(
+          (item) =>
+            item !== null &&
+            typeof item === 'object' &&
+            !Array.isArray(item) &&
+            (item.projectId === undefined || item.projectId === projectId)
+        )
+    )
+  );
 }
 
 export async function POST(request: NextRequest) {
@@ -128,6 +149,12 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    if (!matchesProject(body, projectId)) {
+      return NextResponse.json(
+        { success: false, error: 'Expected a batch of records for a single project' },
+        { status: 400, headers: rateHeaders }
+      );
+    }
     const ingestedCount = Array.isArray(body)
       ? await processArrayBatch(body, projectId)
       : await processObjectBatch(body, projectId);
@@ -141,10 +168,10 @@ export async function POST(request: NextRequest) {
       },
       { headers: rateHeaders }
     );
-  } catch (error: any) {
+  } catch {
     return NextResponse.json(
-      { error: 'Batch ingestion failed', details: error.message },
-      { status: 400, headers: cors }
+      { success: false, error: 'Batch ingestion failed' },
+      { status: 500, headers: cors }
     );
   }
 }

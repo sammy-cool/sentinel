@@ -20,7 +20,14 @@ export async function POST(req: NextRequest) {
 
     const { projectId, name, value, service = 'browser-client' } = body;
 
-    if (!projectId || !name || value === undefined) {
+    if (
+      typeof projectId !== 'string' ||
+      !projectId ||
+      typeof name !== 'string' ||
+      !name ||
+      typeof value !== 'number' ||
+      !Number.isFinite(value)
+    ) {
       return NextResponse.json(
         { success: false, error: 'Missing required fields: projectId, name, value' },
         { status: 400, headers: corsHeaders }
@@ -71,9 +78,9 @@ export async function POST(req: NextRequest) {
       { success: true, data: { name, value, recorded: true } },
       { headers: rateHeaders }
     );
-  } catch (error: any) {
+  } catch {
     return NextResponse.json(
-      { success: false, error: error.message || 'Internal Vitals Error' },
+      { success: false, error: 'Internal Vitals Error' },
       { status: 500, headers: corsHeaders }
     );
   }

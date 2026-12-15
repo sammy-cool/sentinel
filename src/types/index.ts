@@ -50,7 +50,7 @@ export type LogEntry = {
   message: string;
   traceId?: string;
   spanId?: string;
-  attributes: Record<string, string | number | boolean>;
+  attributes: Record<string, unknown>;
 };
 
 export type TraceSpan = {
@@ -98,6 +98,7 @@ export type Incident = {
 };
 
 export type AlertRule = {
+  projectId?: string;
   id: string;
   name: string;
   signal: string;
@@ -116,8 +117,9 @@ export type SyntheticProbe = {
   region: string;
   city: string;
   latencyMs: number;
-  status: 'up' | 'slow' | 'down';
-  sslDaysRemaining: number;
+  status: 'up' | 'slow' | 'down' | 'pending';
+  enabled?: boolean;
+  sslDaysRemaining?: number;
   lastChecked: string;
 };
 

@@ -8,32 +8,41 @@ const assert = require('node:assert/strict');
 const { test, describe, before, after } = require('node:test');
 const { spawn } = require('node:child_process');
 
-const BASE_URL = process.env.SENTINEL_URL || 'http://localhost:3000';
+const BASE_URL = 'http://127.0.0.1:32941';
 const TEST_KEY = 'snt_live_ecom_7f8a9b2c3d4e';
 const PROJECT_ID = 'proj-1';
+
+function fetch(url, options = {}) {
+  const headers = new Headers(options.headers);
+  const target = new URL(url);
+  assert.equal(target.origin, BASE_URL);
+  if (!target.pathname.startsWith('/api/v1/ingest/') && !target.pathname.startsWith('/v1/')) {
+    headers.set(
+      'Authorization',
+      'Basic ' +
+        Buffer.from('operator:' + process.env.SENTINEL_OPERATOR_PASSWORD).toString('base64')
+    );
+  }
+  return globalThis.fetch(url, { ...options, headers, redirect: 'manual' });
+}
 
 let spawnedServer = null;
 
 describe('Sentinel Enterprise Platform Verification Suite', () => {
   before(async () => {
-    // Check if target server is already healthy
-    try {
-      const check = await fetch(`${BASE_URL}/api/v1/health`, {
-        signal: AbortSignal.timeout(1500),
-      });
-      if (check.ok) return;
-    } catch (_) {}
-
-    // Spawn server in production mode
-    spawnedServer = spawn('npm run start -- -p 3000', {
-      shell: true,
-      stdio: 'ignore',
-      detached: true,
-    });
-    if (spawnedServer.unref) spawnedServer.unref();
-
+    if (!process.env.DATA_DIR || !process.env.SENTINEL_OPERATOR_PASSWORD)
+      throw new Error('Run npm run test:e2e');
+    spawnedServer = spawn(
+      process.execPath,
+      [require.resolve('next/dist/bin/next'), 'start', '-H', '127.0.0.1', '-p', '32941'],
+      {
+        env: { ...process.env, NODE_ENV: 'production' },
+        stdio: 'inherit',
+      }
+    );
     const startTime = Date.now();
     while (Date.now() - startTime < 30000) {
+      if (spawnedServer.exitCode !== null) throw new Error('Test server exited');
       try {
         const res = await fetch(`${BASE_URL}/api/v1/health`, {
           signal: AbortSignal.timeout(1000),
@@ -45,16 +54,25 @@ describe('Sentinel Enterprise Platform Verification Suite', () => {
     throw new Error('Timed out waiting for Sentinel server on ' + BASE_URL);
   });
 
-  after(() => {
-    if (spawnedServer && spawnedServer.pid) {
-      try {
-        process.kill(-spawnedServer.pid, 'SIGKILL');
-      } catch (_) {
-        try {
-          spawnedServer.kill('SIGKILL');
-        } catch (_) {}
-      }
+  after(async () => {
+    if (spawnedServer && spawnedServer.exitCode === null) {
+      const exited = new Promise((resolve) => spawnedServer.once('exit', resolve));
+      spawnedServer.kill();
+      await exited;
     }
+  });
+  test('Private surfaces challenge anonymous users and readiness stays public', async () => {
+    for (const path of [
+      '/dashboard',
+      '/embed/proj-1',
+      '/api/v1/projects',
+      '/api/v1/telemetry/stream',
+    ]) {
+      const response = await globalThis.fetch(BASE_URL + path);
+      assert.equal(response.status, 401, path);
+    }
+    const publicHealth = await globalThis.fetch(BASE_URL + '/api/v1/health');
+    assert.deepEqual(Object.keys(await publicHealth.json()).sort(), ['status', 'timestamp']);
   });
   test('1. System Health & Stream Endpoint', async () => {
     const res = await fetch(`${BASE_URL}/api/v1/telemetry/stream?limit=50`);
@@ -237,7 +255,7 @@ describe('Sentinel Enterprise Platform Verification Suite', () => {
     const res = await fetch(`${BASE_URL}/api/v1/probes/check`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ url: 'http://localhost:3000/' }),
+      body: JSON.stringify({ url: 'http://127.0.0.1:32941/' }),
     });
     assert.equal(res.status, 200);
     const json = await res.json();
@@ -418,7 +436,7 @@ describe('Sentinel Enterprise Platform Verification Suite', () => {
     assert.ok(json.data.prunedLogs !== undefined);
   });
 
-  test('15. Webhook Alert Dispatcher Validation', async () => {
+  test('15. Webhook Alert Dispatcher Validation', async (t) => {
     // Test validation when webhookUrl is missing
     const errRes = await fetch(`${BASE_URL}/api/v1/alerts/test-webhook`, {
       method: 'POST',
@@ -427,12 +445,22 @@ describe('Sentinel Enterprise Platform Verification Suite', () => {
     });
     assert.equal(errRes.status, 400);
 
-    // Test with local loopback endpoint
+    // A real local receiver keeps notifications inside this test process.
+    let delivered = '';
+    const receiver = require('node:http').createServer((req, res) => {
+      req.setEncoding('utf8');
+      req.on('data', (chunk) => {
+        delivered += chunk;
+      });
+      req.on('end', () => res.writeHead(204).end());
+    });
+    await new Promise((resolve) => receiver.listen(0, '127.0.0.1', resolve));
+    t.after(() => receiver.close());
     const mockRes = await fetch(`${BASE_URL}/api/v1/alerts/test-webhook`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        webhookUrl: 'http://localhost:3000/api/v1/alerts/evaluate',
+        webhookUrl: `http://127.0.0.1:${receiver.address().port}/`,
         severity: 'warning',
         title: 'E2E Webhook Test Alert',
         message: 'Synthetic test webhook verification',
@@ -441,6 +469,7 @@ describe('Sentinel Enterprise Platform Verification Suite', () => {
     assert.equal(mockRes.status, 200);
     const mockJson = await mockRes.json();
     assert.equal(mockJson.success, true);
+    assert.match(delivered, /E2E Webhook Test Alert/);
   });
 
   test('16. TypeSafe AI System One Telemetry Triage Endpoint', async () => {
@@ -477,7 +506,17 @@ describe('Sentinel Enterprise Platform Verification Suite', () => {
     assert.equal(surgeJson.success, true);
     assert.equal(surgeJson.severity, 'P1');
     assert.equal(surgeJson.isActionable, true);
-    assert.ok(surgeJson.categoryConfidence > 0.8);
+    assert.equal(surgeJson.provider, 'local-rules');
+    assert.equal(surgeJson.categoryConfidence, null);
+    assert.equal(surgeJson.actionabilityProbability, null);
+    assert.match(surgeJson.reason, /open errors/);
+    for (const payload of [{}, { p95Latency: -1 }, { openErrorsCount: 1.5 }]) {
+      const invalid = await fetch(`${BASE_URL}/api/v1/ai/triage`, {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      });
+      assert.equal(invalid.status, 400);
+    }
   });
 
   test('17. Batch Ingestion Key Authorization Security Gate', async () => {
@@ -718,7 +757,7 @@ describe('Sentinel Enterprise Platform Verification Suite', () => {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         name: 'E2E Health Gateway Probe',
-        url: 'http://localhost:3000/api/v1/health',
+        url: 'http://127.0.0.1:32941/api/v1/health',
         city: 'Singapore (ap-southeast-1)',
         region: 'AWS Egress',
       }),
@@ -763,7 +802,7 @@ describe('Sentinel Enterprise Platform Verification Suite', () => {
     assert.ok(html.includes('Return to Sentinel Dashboard'));
   });
 
-  test('28. Public Embed Telemetry Widget Route Verification', async () => {
+  test('28. Operator Embed Telemetry Widget Route Verification', async () => {
     const res = await fetch(`${BASE_URL}/embed/proj-1`);
     assert.equal(res.status, 200);
     const html = await res.text();

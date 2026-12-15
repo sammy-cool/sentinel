@@ -19,12 +19,14 @@ export async function POST(req: NextRequest) {
     const body = parsed.data || {};
 
     const items = Array.isArray(body) ? body : [body];
+    const projectId = items[0]?.projectId;
     if (
-      items.length === 0 ||
-      !items[0] ||
-      typeof items[0] !== 'object' ||
-      !items[0].projectId ||
-      !items[0].traceId
+      typeof projectId !== 'string' ||
+      !projectId.trim() ||
+      !items.every(
+        (item) =>
+          item?.projectId === projectId && typeof item.traceId === 'string' && item.traceId.trim()
+      )
     ) {
       return NextResponse.json(
         { success: false, error: 'Missing required span fields: projectId, traceId' },
@@ -32,7 +34,6 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const projectId = items[0].projectId;
     if (!(await serverStore.validateKey(projectId, authHeader))) {
       return NextResponse.json(
         { success: false, error: 'Unauthorized: Invalid ingestion key' },
@@ -64,7 +65,7 @@ export async function POST(req: NextRequest) {
     for (const item of items) {
       const id = await serverStore.recordSpan({
         id: item.id,
-        projectId: item.projectId,
+        projectId,
         traceId: item.traceId,
         parentId: item.parentId,
         name: item.name || 'unnamed_span',
@@ -87,9 +88,9 @@ export async function POST(req: NextRequest) {
       },
       { headers: rateHeaders }
     );
-  } catch (error: any) {
+  } catch {
     return NextResponse.json(
-      { success: false, error: error.message || 'Internal Spans Ingestion Error' },
+      { success: false, error: 'Internal Spans Ingestion Error' },
       { status: 500, headers: corsHeaders }
     );
   }

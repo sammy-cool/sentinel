@@ -1,311 +1,75 @@
-# 🛡️ Sentinel — Enterprise Application Observability & Telemetry Platform
+# Sentinel
 
-> **"A clearer view. A calmer workday."**  
-> Full-stack visibility across web apps, edge workers, microservices, databases, and synthetic probes. Built with Serene Green aesthetics and calibrated TypeSafe System One AI intelligence.
+Find a failed request, inspect its spans and logs, and track the incident in one dashboard. Sentinel collects application telemetry through HTTP and stores it in local SQLite or a remote Turso database.
 
-> **Launch status:** Sentinel is pre-release software. Do not represent it as SOC 2, HIPAA, GDPR, or enterprise-production certified unless those claims are independently verified and documented.
+[Project site](https://sentinel-supernova.onrender.com/) · [Architecture and limits](docs/ARCHITECTURE.md) · [Contributing](CONTRIBUTING.md) · [MIT license](LICENSE)
 
----
+**Pre-release · single operator.** Use a private test workspace with non-sensitive data. The dashboard, embeds and management API share an operator credential. Anyone with it can manage the workspace and read project keys. Team roles in the UI do not provide separate authenticated accounts or tenant isolation.
 
-[![SonarQube Quality Gate](https://img.shields.io/badge/SonarQube-Clean%20Code%20A-00A499?style=flat&logo=sonarqube)](https://www.sonarsource.com/)
-[![Tests Coverage](https://img.shields.io/badge/Coverage-100%25%20Verified-28A745?style=flat&logo=vitest)](https://github.com/sentinel/sentinel)
-[![Node.js LTS](https://img.shields.io/badge/Node.js-22%20LTS-339933?style=flat&logo=nodedotjs)](https://nodejs.org/)
-[![TypeSafe-AI](https://img.shields.io/badge/TypeSafe--AI-System%20One%20Inside-103623?style=flat)](https://typesafe.ai)
-[![Next.js](https://img.shields.io/badge/Next.js-14.2%20App%20Router-black?style=flat&logo=nextdotjs)](https://nextjs.org/)
-[![TypeScript](https://img.shields.io/badge/TypeScript-Strict%20Zero--Any-3178C6?style=flat&logo=typescript)](https://www.typescriptlang.org/)
-[![OpenTelemetry](https://img.shields.io/badge/OpenTelemetry-OTLP%20Native-F54740?style=flat&logo=opentelemetry)](https://opentelemetry.io/)
-[![Database](https://img.shields.io/badge/Database-Turso%20%7C%20libSQL-4FF8D2?style=flat&logo=sqlite)](https://turso.tech/)
-[![License](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+## Run locally
 
----
-
-## ✦ Table of Contents
-
-1. [Why Sentinel?](#-why-sentinel)
-2. [Enterprise Architecture & Wireframe](#-enterprise-architecture--wireframe)
-3. [TypeSafe-AI First Intelligence](#-typesafe-ai-first-intelligence)
-4. [SonarQube Clean Code Quality Gate](#-sonarqube-clean-code-quality-gate)
-5. [Core Observability Modules](#-core-observability-modules)
-6. [Live API Reference & Telemetry Protocols](#-live-api-reference--telemetry-protocols)
-7. [Role-Based Access Control (RBAC)](#-role-based-access-control-rbac)
-8. [Multi-Layer Verification (5-Pillars Protocol)](#-multi-layer-verification-5-pillars-protocol)
-9. [Quickstart & Deployment](#-quickstart--deployment)
-
----
-
-## ✦ Why Sentinel?
-
-Modern engineering teams suffer from two major observability pathologies:
-
-1. **Visual Fatigue & Dark-Mode Glare**: Traditional APMs force engineers to stare at neon-saturated black dashboards for 10 hours a day. Sentinel introduces **Serene Green (`#103623`)** on **Warm Paper Linen (`#FAF9F5`)**, designed for human visual comfort and high cognitive throughput.
-2. **Alert Flap Fatigue**: Traditional tools trigger dozens of duplicate notifications during transient network spikes. Sentinel incorporates **Sliding-Window Rate Limiting** and **15-Minute Flap Cooldown Suppression** to protect on-call SREs from cognitive overload.
-
----
-
-## ✦ Enterprise Architecture & Wireframe
-
-Sentinel follows a deterministic three-tier hierarchy:
-
-```
-+----------------------------------------------------------------------------------------------------+
-|  SENTINEL ENTERPRISE CONTROL PLANE                                                [Cmd+K] [Priya]  |
-+---------------------+------------------------------------------------------------------------------+
-| [NAV SIDEBAR]       | [CONTEXT BAR] Project: Storefront API  Status: Operational (99.98%)          |
-|                     +------------------------------------------------------------------------------+
-| • Overview          | [METRIC CANVAS]                                                              |
-| • Projects          |  +--------------------+  +--------------------+  +--------------------+      |
-| • Real User (RUM)   |  | P95 Latency: 204ms |  | Active Incidents: 0|  | Error Rate: 0.04%  |      |
-| • Errors Tracking   |  +--------------------+  +--------------------+  +--------------------+      |
-| • Traces Waterfall  |                                                                              |
-| • Structured Logs   | [RECURSIVE TRACE WATERFALL]                                                  |
-| • Synthetic Probes  |  root-span: POST /api/v1/checkout ....................... 120ms              |
-| • Custom Alerts     |    └─ auth-service: verifyToken ................... 18ms                     |
-| • AI SRE Assistant  |    └─ db-service: SELECT * FROM carts ............ 42ms                      |
-| • Audit & Reports   |    └─ payment-gateway: chargeCard ................ 55ms                      |
-| • Settings & RBAC   |                                                                              |
-+---------------------+------------------------------------------------------------------------------+
-```
-
-### Mobile-First WCAG AAA Responsiveness
-
-- Guaranteed **zero horizontal scrolling (`overflow-x-hidden`)** down to 320px viewport width.
-- Enforces **WCAG minimum 44×44px interactive bounds** on all mobile navigation buttons, switches, and action triggers.
-
----
-
-## ✦ TypeSafe-AI First Intelligence
-
-Sentinel is powered by TypeSafe System One thinking (`choice`, `score`, `noul`):
-
-- **Structured Incident Triage**: Converts complex multimodal telemetry payloads (P95 latency, error spikes, saturations) into typed judgments without brittle regex or hallucinated prose (`src/app/api/v1/ai/triage/route.ts`).
-
-```typescript
-// TypeSafe System One Telemetry Triage Primitive
-const judgment = await client.systemOne({
-  state: { telemetry: currentClusterMetrics },
-  questions: {
-    category: choice('What is the primary operational degradation category?', {
-      latency_surge: null,
-      unhandled_runtime_exception: null,
-      database_saturation: null,
-      nominal: null,
-    }),
-    severity: score('Rate incident severity', [
-      'p5_info',
-      'p4_low',
-      'p3_medium',
-      'p2_high',
-      'p1_critical',
-    ]),
-    isActionable: noul('Does this condition mandate immediate on-call paging?'),
-  },
-});
-```
-
----
-
-## ✦ SonarQube Clean Code Quality Gate
-
-Sentinel is verified against official SonarQube Clean Code standards via `eslint-plugin-sonarjs`:
-
-- **Reliability**: 0 Bugs, defensive null safety on all arrays and dynamic objects.
-- **Security Hotspots**: 0 Vulnerabilities, zero ReDoS regex (`sonarjs/super-linear-regex`), strict OWASP security headers.
-- **Maintainability**: Cognitive complexity $\le 15$ per function, zero duplicate code branches.
-- **100% Code Coverage**: Verified via Node.js native `--experimental-test-coverage`.
-
----
-
-## ✦ Core Observability Modules
-
-| Module                          | Signal / Capability                                            | Enterprise Standard            |
-| :------------------------------ | :------------------------------------------------------------- | :----------------------------- |
-| **Recursive Traces**            | Microservice waterfall with visual tree notches (`└─`)         | OpenTelemetry W3C TraceContext |
-| **Real User Monitoring**        | LCP, INP, CLS, FCP, TTFB with real-time distributions          | Google Core Web Vitals         |
-| **Errors Tracking**             | Exception fingerprinting, stack symbolication, and triage      | Sentry / Rollbar Parity        |
-| **Synthetic Uptime**            | Global multi-region edge probes with SSL certificate countdown | Pingdom / Datadog Synthetics   |
-| **Sliding-Window Rate Limiter** | 1,000 req/min per key with standard `X-RateLimit-*` headers    | RFC 6585 Throttling            |
-| **Audit Trail**                 | Immutable actor event logs with RFC 4180 CSV export            | OWASP ASVS 4.0 alignment       |
-
----
-
-## ✦ Live API Reference & Telemetry Protocols
-
-### 1. Ingestion Endpoint (Batch Events)
+Use [Node.js 24.24.0](.node-version), npm and a POSIX shell. The [lockfile](package-lock.json) pins Next.js 16.5.1 and React 19.3.1. Start from a fresh checkout.
 
 ```bash
-curl -X POST http://localhost:3000/api/v1/ingest/batch \
-  -H "Authorization: Bearer snt_live_ecom_7f8a9b2c3d4e" \
-  -H "Content-Type: application/json" \
-  -d '[
-    {
-      "type": "error",
-      "message": "PaymentGatewayTimeoutException: upstream connection lost",
-      "service": "payment-service",
-      "stack": "Error: upstream connection lost\n  at checkout.ts:42"
-    }
-  ]'
-```
-
-### 2. Platform Health & SQLite Diagnostics
-
-```bash
-curl -s http://localhost:3000/api/v1/health | jq
-```
-
-### 3. TypeSafe AI Telemetry Triage
-
-```bash
-curl -X POST http://localhost:3000/api/v1/ai/triage \
-  -H "Content-Type: application/json" \
-  -d '{ "p95Latency": 820, "openErrorsCount": 14, "unhealthyNodesCount": 2 }'
-```
-
-### 4. Zero-Dependency Node.js APM SDK (`packages/node-sdk`)
-
-```javascript
-const express = require('express');
-const { initMonitoring, middleware, captureException } = require('./packages/node-sdk');
-
-const app = express();
-
-// 1. Initialize Sentinel Collector
-initMonitoring({
-  projectId: 'proj-1',
-  ingestionKey: process.env.SENTINEL_INGESTION_KEY,
-  endpoint: 'http://localhost:3000',
-  serviceName: 'order-api',
-});
-
-// 2. Attach W3C Trace & APM Middleware
-app.use(middleware());
-
-app.get('/api/orders', (req, res) => {
-  res.json({ status: 'ok', traceId: req.traceId });
-});
-
-// 3. Capture Handled / Unhandled Exceptions
-app.use((err, req, res, next) => {
-  captureException(err, { route: req.path });
-  res.status(500).json({ error: 'Internal Error' });
-});
-```
-
----
-
-## ✦ Role-Based Access Control (RBAC)
-
-Sentinel enforces zero-trust role-based access control across all mutations:
-
-| Action             | Owner | Admin | Developer | Responder | Viewer |
-| :----------------- | :---: | :---: | :-------: | :-------: | :----: |
-| `project:create`   |  ✅   |  ✅   |    ✅     |    ❌     |   ❌   |
-| `project:delete`   |  ✅   |  ✅   |    ❌     |    ❌     |   ❌   |
-| `project:pause`    |  ✅   |  ✅   |    ✅     |    ❌     |   ❌   |
-| `incident:resolve` |  ✅   |  ✅   |    ❌     |    ✅     |   ❌   |
-| `alert:manage`     |  ✅   |  ✅   |    ❌     |    ✅     |   ❌   |
-| `settings:prune`   |  ✅   |  ✅   |    ❌     |    ❌     |   ❌   |
-
----
-
-## ✦ Multi-Layer Verification (5-Pillars Protocol)
-
-Sentinel is guarded by a 5-pillar automated quality pipeline enforcing zero-defect delivery across UI, UX, API, and production builds:
-
-```bash
-# Execute Complete 5-Pillars Master Quality Gate
-npm run check:all
-
-# Or execute individual pillars:
-# 1. Prettier Code Formatting Standard
-npm run format:check
-
-# 2. Strict Type Safety Diagnostics (0 TypeScript Diagnostics)
-npm run typecheck
-
-# 3. SonarQube Clean Code Linter (0 SonarJS Violations, 0 Warnings)
-npm run lint
-
-# 4. Comprehensive 12-Testing-Type Suites (203 Tests Passing — 100% Pass Rate)
-npm run test:unit    # 101 Core Architecture, Centralized Config & Barrel Exports, Security, RBAC, Defensive Parsing, Key Rotation, SQLite WAL Hot Backups & Autonomous Keepalive
-npm run test:ui      # 42 React UI, UX, Design Tokens, WCAG 2.1 AAA, Sub-Barrel Exports, All 20 Views, Key Rotation & Backup Modals
-npm run test:e2e     # 32 Enterprise End-to-End API, Dual-Key Ingestion Grace Period & Hot Backup Tests
-npm run test:stress  # 5 High-Concurrency Burst (2,500 logs/s, 1,000 spans) & Heap Stability Tests
-npm run test:a11y    # 18 Automated Axe-Core Runtime Accessibility & WCAG 2.1 AAA Compliance Tests
-npm run test:chaos   # 5 Resilience Tests (Dead Webhooks, Port Refusal, Truncated Streams, Zero-Deadlock Pruning)
-npm test             # Runs all 203 tests across all 6 test suites
-
-# 5. Production Build Gate (Exit Code 0 Across All Static & Dynamic Routes)
-npm run build
-```
-
----
-
-## ✦ Production Deployment & Infra Strategies
-
-### 1. 100% Free Live Deployment on Render (Zero CC / Zero Bill)
-
-Sentinel comes pre-configured with a Render Blueprint [`render.yaml`](render.yaml) and dual-mode database support:
-
-- **Serverless Cloud Mode**: Connects seamlessly to [Turso](https://turso.tech/) via `@libsql/client` (WebSocket/HTTP) with zero native C++ binaries, zero compilation overhead, and zero data loss across container restarts.
-- **Embedded Local Fallback**: Automatically creates a local SQLite WAL file (`data/sentinel.db`) for offline development and local clusters when environment variables are unset.
-
-1. Push your repository to your GitHub account.
-2. Sign in to [Render.com](https://render.com) using your GitHub account (No CC required).
-3. Click **New +** -> **Blueprint** -> Select your `sentinel` repository.
-4. Set `TURSO_DATABASE_URL` (`libsql://...`) and `TURSO_AUTH_TOKEN` in the Render service environment settings. Sentinel automatically provisions, compiles pure TypeScript, and starts immediately.
-
-#### 24/7 Self-Sovereign Live Uptime (Zero Spin-Down / Anti-Cooldown Engine)
-
-Render free tier services spin down after 15 minutes of inactivity. Sentinel includes built-in, 100% private mechanisms to stay awake 24/7 without exposing your endpoints to third-party services:
-
-- **Tier 1: Built-in In-Process Autonomous Heartbeat (Automatic)**:
-  The Node.js server lifecycle daemon ([src/lib/autonomousHeartbeat.ts](src/lib/autonomousHeartbeat.ts)) detects `RENDER_EXTERNAL_URL` and automatically pings its own public URL (`RENDER_EXTERNAL_URL/api/v1/health`) every 8 minutes. This traverses Render's ingress load balancer, resetting the 15-minute inactivity counter directly from within the container.
-- **Tier 2: Local Workstation CLI Heartbeat**:
-  Run directly from your terminal or crontab:
-  ```bash
-  # Single execution (ideal for user crontab: */10 * * * *)
-  npm run keepalive:local
-
-  # Continuous local background daemon (every 8 mins)
-  npm run keepalive:local:daemon
-  ```
-- **Tier 3: GitHub Actions Heartbeat Workflow**:
-  The included workflow [`.github/workflows/keepalive.yml`](.github/workflows/keepalive.yml) runs on a schedule inside your private repository to maintain continuous health.
-
----
-
-### 2. On-Premise / VPS Multi-Container Stack (Nginx Edge Gateway)
-
-For enterprise self-hosted VPS (Hetzner, DigitalOcean) and bare-metal environments, Sentinel includes a production-hardened multi-container stack in [`deploy/`](deploy/):
-
-- **Nginx Edge Gateway**: Terminates TLS/SSL, enforces L7 rate-limiting (`limit_req_zone`), offloads static assets, and bypasses SSE streaming buffers (`proxy_buffering off;` on `/api/v1/telemetry/stream`).
-- **Start Multi-Container Stack**:
-  ```bash
-  cd deploy
-  docker compose up -d
-  ```
-
----
-
-## ✦ Quickstart & Deployment
-
-### Local Development
-
-```bash
-git clone https://github.com/sentinel/sentinel.git
+git clone https://github.com/sammy-cool/sentinel.git
 cd sentinel
-npm install
-npm run dev
-# Dashboard ready at http://localhost:3000
+npm ci
+cp .env.example .env.local
+openssl rand -hex 32
 ```
 
-### Production Daemon
+Save the generated value as `SENTINEL_OPERATOR_PASSWORD` in `.env.local`. Keep that file private. Use a unique random password of at least 32 characters for each instance.
 
 ```bash
-npm run build
-npm run start -- -p 3000
+npm run dev -- --hostname 127.0.0.1
 ```
 
----
+Open [the dashboard](http://127.0.0.1:3000/dashboard). Sign in as `operator` at the browser’s HTTP Basic prompt. If you see HTTP 503 on the dashboard, check the password length and restart Next.js after updating the environment. Create a project in **Projects** and copy its ingestion key. Only use HTTP on loopback. Require HTTPS before allowing remote access.
 
-© 2026 Sentinel Observability Inc. Licensed under the [MIT License](LICENSE).
+## Send your first log
+
+In another terminal, run the following in Bash and paste the **project ingestion key** when prompted. The operator password is only for management.
+
+```bash
+read -rs -p 'Project ingestion key: ' SENTINEL_INGESTION_KEY
+echo
+curl --fail-with-body -sS http://127.0.0.1:3000/api/v1/ingest/batch \
+  -H "Authorization: Bearer ${SENTINEL_INGESTION_KEY}" \
+  -H 'Content-Type: application/json' \
+  --data '{"logs":[{"level":"INFO","service":"local-check","message":"First log from the quickstart"}]}'
+unset SENTINEL_INGESTION_KEY
+```
+
+Check for `ingested: 1` and the expected project ID in the response. In **Logs**, look for the service `local-check`. For application integration see the [Node SDK](packages/node-sdk/index.js) and [browser scripts](public/sdk). Any key shipped in browser code is visible to visitors. Prefer a server-side collector for untrusted clients.
+
+## Deployment
+
+### Render
+
+1. Create a dedicated Turso database and a token for this environment. Keep credentials out of the repository.
+2. Use the [Blueprint](render.yaml). Set `SENTINEL_OPERATOR_PASSWORD`, `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN`. **Existing service owners must add these in the Render dashboard before deploying.** Render skips [`sync: false` values on updates](https://render.com/docs/blueprint-spec#setting-environment-variables).
+3. Set both `NEXT_PUBLIC_APP_URL` and `SENTINEL_DASHBOARD_URL` to your HTTPS origin before building. Configure `CORS_ALLOWED_ORIGINS` for browser clients using exact origins separated by commas. Leave private probes and demo seeding disabled.
+4. Check [the Node runtime](https://render.com/docs/node-version) and build logs. Confirm `GET /api/v1/health` succeeds, a private window requires authentication for `/dashboard`, and a test project and its log survive a restart.
+
+[Render Free](https://render.com/docs/free) can spin down and lose local files. Use persistent remote storage. In-process checks pause while the instance sleeps. Choose an always-on host and independent uptime checks if you rely on alert delivery.
+
+### Docker Compose
+
+Use Docker Compose v2 and a local `.env.local` from the quickstart. The image builds Next.js with webpack under Node 24 and runs as the unprivileged `node` user. Compose passes the public app URL at build time and the operator credential at runtime. Rebuild after changing the public URL. Run either stack from the repo root.
+
+```bash
+# App on http://127.0.0.1:3000
+docker compose --env-file .env.local up --build -d
+
+# Alternative gateway on http://localhost:8080
+# Set both URL variables to http://localhost:8080 in .env.local first.
+docker compose --env-file .env.local -f deploy/docker-compose.yml up --build -d
+```
+
+Both stacks publish only on loopback and use **separate named volumes**. The gateway serves HTTP and local SQLite. The root stack can also use Turso. Terminate TLS at a trusted proxy before exposing either stack. Preserve the external Host header, including a nonstandard port, so same-origin console requests pass validation. Check the [operating notes](docs/ARCHITECTURE.md) before migrating existing data.
+
+**Upgrading the root Compose stack** — the previous bind mount was `./data`. Stop writes and back up the entire directory before changing versions. To reuse a reviewed, private database, set `SENTINEL_DATA_VOLUME=./data` and ensure the container user (UID 1000) can write it. Otherwise the new named volume starts empty. Never reuse the database bundled in older source archives for production. Rotate credentials ever committed to Git and verify any secondary ingestion keys are revoked.
+
+## Verification
+
+Run `npm run check:all` in an isolated checkout. It checks formatting, TypeScript, lint, a production build and the test suites. The HTTP suite starts its own local server. Run `npm run test:coverage` separately to run the suites under c8 and generate `coverage/lcov.info`. See [the review checklist](CONTRIBUTING.md) for release checks and reporting limits.

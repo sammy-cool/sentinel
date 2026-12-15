@@ -1,16 +1,13 @@
-import { MetadataRoute } from 'next';
+import type { MetadataRoute } from 'next';
+import { publicOrigin } from '@/config/publicSite';
 
 export default function robots(): MetadataRoute.Robots {
-  const baseUrl = process.env.NEXT_PUBLIC_APP_URL || 'https://sentinel.dev';
-
   return {
-    rules: [
-      {
-        userAgent: '*',
-        allow: ['/', '/api/v1/schema', '/api/v1/health'],
-        disallow: ['/api/v1/admin/'],
-      },
-    ],
-    sitemap: `${baseUrl}/sitemap.xml`,
+    rules: {
+      userAgent: '*',
+      allow: '/',
+      disallow: ['/api/', '/v1/'],
+    },
+    sitemap: `${publicOrigin()}/sitemap.xml`,
   };
 }

@@ -21,8 +21,15 @@ import {
 } from 'lucide-react';
 
 export function AlertsView() {
-  const { alertRules, currentUser, toggleAlertRule, createAlertRule, deleteAlertRule, addToast } =
-    useTelemetry();
+  const {
+    selectedProjectId,
+    alertRules,
+    currentUser,
+    toggleAlertRule,
+    createAlertRule,
+    deleteAlertRule,
+    addToast,
+  } = useTelemetry();
   const canManageAlerts = hasPermission(currentUser.role, 'alert:manage');
   const [webhookModalOpen, setWebhookModalOpen] = useState(false);
   const [createRuleOpen, setCreateRuleOpen] = useState(false);
@@ -49,15 +56,27 @@ export function AlertsView() {
   );
   const [newRuleDuration, setNewRuleDuration] = useState('5m');
 
+  const [saving, setSaving] = useState(false);
   const handleSaveNewRule = async () => {
-    if (!newRuleName.trim()) return;
-    await createAlertRule?.({
+    if (saving || !canManageAlerts || !newRuleName.trim()) return;
+    if (selectedProjectId === 'all') {
+      addToast({ type: 'warning', title: 'Select a project in the workspace header first.' });
+      return;
+    }
+    if (!newRuleThreshold.trim() || !Number.isFinite(Number(newRuleThreshold))) {
+      addToast({ type: 'error', title: 'Enter a numeric threshold' });
+      return;
+    }
+    setSaving(true);
+    const saved = await createAlertRule({
       name: newRuleName.trim(),
       signal: newRuleSignal,
       threshold: newRuleThreshold,
       severity: newRuleSeverity,
       duration: newRuleDuration,
     });
+    setSaving(false);
+    if (!saved) return;
     setCreateRuleOpen(false);
     setNewRuleName('');
   };
@@ -140,8 +159,8 @@ export function AlertsView() {
             Alerts & On-Call Rotation
           </h1>
           <p className="text-xs sm:text-sm text-ink-600 mt-1 max-w-2xl leading-relaxed">
-            Configure threshold and anomaly-based alert rules with deduplication, quiet hours, and
-            multi-channel delivery.
+            Choose a project to create a threshold rule. Latency and failure rates use root spans in
+            the selected window.
           </p>
         </div>
 
@@ -370,8 +389,8 @@ export function AlertsView() {
                   >
                     <option value="api.latency.p95">api.latency.p95</option>
                     <option value="api.latency.p99">api.latency.p99</option>
-                    <option value="http.5xx.rate">http.5xx.rate</option>
-                    <option value="node.memory.heap">node.memory.heap</option>
+                    <option value="http.error_rate">Failed root spans (%)</option>
+                    <option value="error_count">Open error groups seen in the window</option>
                   </select>
                 </div>
 
@@ -429,7 +448,7 @@ export function AlertsView() {
               </button>
               <button
                 onClick={handleSaveNewRule}
-                disabled={!newRuleName.trim()}
+                disabled={saving || !newRuleName.trim()}
                 className="px-4 py-1.5 bg-forest-800 hover:bg-forest-900 text-white text-xs font-semibold rounded-lg transition-colors disabled:opacity-50"
               >
                 Create Rule

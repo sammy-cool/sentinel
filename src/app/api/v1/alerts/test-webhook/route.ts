@@ -1,3 +1,5 @@
+import { publicOrigin } from '@/config/publicSite';
+import { requireOperator } from '@/lib/operator';
 import crypto from 'node:crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import { dispatchWebhookAlert, WebhookAlertPayload } from '@/lib/webhookDispatcher';
@@ -10,6 +12,8 @@ export async function OPTIONS(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
+  const denied = requireOperator(req);
+  if (denied) return denied;
   const corsHeaders = getCorsHeaders(req);
   try {
     const parsed = await parseJsonRequest<Record<string, any>>(req);
@@ -46,7 +50,7 @@ export async function POST(req: NextRequest) {
       summary:
         message ||
         'This is a live test notification dispatched from Sentinel Observability Platform.',
-      dashboardUrl: 'http://localhost:3000',
+      dashboardUrl: publicOrigin() + '/dashboard',
     };
 
     const result = await dispatchWebhookAlert(webhookUrl, payload);
@@ -62,9 +66,9 @@ export async function POST(req: NextRequest) {
       },
       { status: result.success ? 200 : 400, headers: corsHeaders }
     );
-  } catch (err: any) {
+  } catch {
     return NextResponse.json(
-      { success: false, error: err.message || 'Internal Alert Dispatch Error' },
+      { success: false, error: 'Internal Alert Dispatch Error' },
       { status: 500, headers: corsHeaders }
     );
   }

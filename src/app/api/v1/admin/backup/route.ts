@@ -1,3 +1,5 @@
+import { requireOperator } from '@/lib/operator';
+import { isTursoActive } from '@/lib/db';
 import { NextRequest, NextResponse } from 'next/server';
 import { serverStore } from '@/lib/serverStore';
 import { getCorsHeaders, handleCorsPreflight, parseJsonRequest } from '@/lib/cors';
@@ -9,6 +11,8 @@ export async function OPTIONS(req: NextRequest) {
 }
 
 export async function GET(req: NextRequest) {
+  const denied = requireOperator(req);
+  if (denied) return denied;
   const corsHeaders = getCorsHeaders(req);
   try {
     const backups = await serverStore.listHotBackups();
@@ -20,62 +24,76 @@ export async function GET(req: NextRequest) {
         data: {
           backups,
           count: backups.length,
-          storageEngine: 'SQLite 3 Write-Ahead Logging (WAL)',
-          atomicMethod: 'VACUUM INTO',
-          lockContention: 'Zero (Concurrent Writes Active)',
+          storageEngine: dbDiagnostics.engine,
+          atomicMethod: isTursoActive() ? 'Provider managed' : 'VACUUM INTO',
           database: dbDiagnostics,
         },
       },
       { headers: corsHeaders }
     );
-  } catch (err: any) {
+  } catch {
     return NextResponse.json(
-      { success: false, error: err.message || 'Failed to list backups' },
+      { success: false, error: 'Failed to list backups' },
       { status: 500, headers: corsHeaders }
     );
   }
 }
 
 export async function POST(req: NextRequest) {
+  const denied = requireOperator(req);
+  if (denied) return denied;
   const corsHeaders = getCorsHeaders(req);
   try {
-    let destinationPath: string | undefined;
-
-    const parsed = await parseJsonRequest<{ destinationPath?: string; retentionCount?: number }>(
-      req
-    );
-    if (parsed.ok && parsed.data) {
-      if (parsed.data.destinationPath) {
-        destinationPath = String(parsed.data.destinationPath);
-      }
-      if (parsed.data.retentionCount && Number(parsed.data.retentionCount) > 0) {
-        await serverStore.pruneOldBackups(Number(parsed.data.retentionCount));
-      }
+    if (isTursoActive())
+      return NextResponse.json(
+        { success: false, error: 'Use your database provider to create remote backups.' },
+        { status: 409, headers: corsHeaders }
+      );
+    type BackupOptions = { destinationPath?: string; retentionCount?: number };
+    const parsed =
+      req.body === null || req.headers.get('content-length') === '0'
+        ? { ok: true, data: {} as BackupOptions }
+        : await parseJsonRequest<BackupOptions>(req);
+    if (
+      !parsed.ok ||
+      !parsed.data ||
+      typeof parsed.data !== 'object' ||
+      Array.isArray(parsed.data) ||
+      parsed.data.destinationPath !== undefined
+    ) {
+      return NextResponse.json(
+        { success: false, error: 'Provide a JSON object without a destination path.' },
+        { status: 400, headers: corsHeaders }
+      );
     }
-
-    const backup = await serverStore.createHotBackup(destinationPath, {
-      name: 'Sentinel Administrator',
-      email: 'admin@sentinel.dev',
-      role: 'Owner',
-    });
+    const count = parsed.data.retentionCount ?? 10;
+    if (!Number.isSafeInteger(count) || count < 1 || count > 10)
+      return NextResponse.json(
+        { success: false, error: 'Keep between 1 and 10 backups.' },
+        { status: 400, headers: corsHeaders }
+      );
+    const backup = await serverStore.createHotBackup(undefined);
+    if (count < 10) await serverStore.pruneOldBackups(count);
 
     return NextResponse.json(
       {
         success: true,
-        message: 'SQLite 3 WAL hot backup completed with zero write locks via VACUUM INTO',
+        message: 'SQLite snapshot created.',
         data: backup,
       },
       { status: 201, headers: corsHeaders }
     );
-  } catch (err: any) {
+  } catch {
     return NextResponse.json(
-      { success: false, error: err.message || 'Failed to create hot backup' },
+      { success: false, error: 'Failed to create hot backup' },
       { status: 500, headers: corsHeaders }
     );
   }
 }
 
 export async function DELETE(req: NextRequest) {
+  const denied = requireOperator(req);
+  if (denied) return denied;
   const corsHeaders = getCorsHeaders(req);
   try {
     const { searchParams } = new URL(req.url);
@@ -100,9 +118,9 @@ export async function DELETE(req: NextRequest) {
       { success: true, message: 'Backup file deleted successfully' },
       { headers: corsHeaders }
     );
-  } catch (err: any) {
+  } catch {
     return NextResponse.json(
-      { success: false, error: err.message || 'Failed to delete backup' },
+      { success: false, error: 'Failed to delete backup' },
       { status: 500, headers: corsHeaders }
     );
   }

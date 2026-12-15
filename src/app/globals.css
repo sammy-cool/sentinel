@@ -123,3 +123,34 @@ body {
   transform: translateY(-1px);
   box-shadow: 0 4px 16px rgba(16, 54, 35, 0.05);
 }
+
+html {
+  scroll-padding-block-start: 4.25rem;
+}
+
+body:has(.workspace-drawer[open]) {
+  overflow: hidden;
+}
+
+:where(a, button, input, select, textarea, [tabindex]):focus-visible {
+  outline: 2px solid var(--brand-forest);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 2px white;
+}
+
+@media (max-width: 1023px) {
+  html {
+    scroll-padding-block-end: calc(4rem + env(safe-area-inset-bottom));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

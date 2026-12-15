@@ -23,12 +23,12 @@ interface AuthModalProps {
   onSuccess: (mode: 'register' | 'login') => void;
 }
 
-export function AuthModal({
-  isOpen,
-  initialMode = 'register',
-  onClose,
-  onSuccess,
-}: AuthModalProps) {
+export function AuthModal(props: AuthModalProps) {
+  if (!props.isOpen) return null;
+  return <AuthForm key={props.initialMode} {...props} />;
+}
+
+function AuthForm({ initialMode = 'register', onClose, onSuccess }: AuthModalProps) {
   const { setCurrentUser, addToast } = useTelemetry();
   const [mode, setMode] = useState<'register' | 'login'>(initialMode);
   const [name, setName] = useState('');
@@ -37,17 +37,8 @@ export function AuthModal({
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
 
-  // Sync mode with initialMode prop when modal opens
-  useEffect(() => {
-    if (isOpen) {
-      setMode(initialMode);
-    }
-  }, [isOpen, initialMode]);
-
   // Lock body scroll and listen for Escape key
   useEffect(() => {
-    if (!isOpen) return;
-
     const originalOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
 
@@ -62,9 +53,7 @@ export function AuthModal({
       document.body.style.overflow = originalOverflow;
       window.removeEventListener('keydown', handleKeyDown);
     };
-  }, [isOpen, onClose]);
-
-  if (!isOpen) return null;
+  }, [onClose]);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();

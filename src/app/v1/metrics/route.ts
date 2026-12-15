@@ -53,17 +53,13 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const count = (body.resourceMetrics || []).length;
     return NextResponse.json(
-      {
-        partialSuccess: {},
-        ingestedMetrics: count,
-      },
-      { headers: rateHeaders }
+      { error: 'OTLP metric storage is not implemented' },
+      { status: 501, headers: rateHeaders }
     );
-  } catch (error: any) {
+  } catch {
     return NextResponse.json(
-      { error: 'Failed to process OTLP metrics', details: error.message },
+      { error: 'Failed to process OTLP metrics' },
       { status: 400, headers: cors }
     );
   }

@@ -208,7 +208,28 @@ const SCHEMA_DDL = `
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP
   );
 
-  -- High-Performance Composite Indices for Sub-Millisecond Telemetry Queries
+  INSERT INTO retention_policies (id, table_name, retention_days)
+    VALUES ('ret-1', 'telemetry_logs', 30), ('ret-2', 'telemetry_spans', 14),
+           ('ret-3', 'telemetry_errors', 60), ('ret-4', 'telemetry_vitals', 30)
+    ON CONFLICT(table_name) DO NOTHING;
+
+  -- Run inside the DELETE statement, including on existing databases without foreign keys.
+  -- Historical audit entries intentionally survive removal of their project.
+  CREATE TRIGGER IF NOT EXISTS delete_project_data AFTER DELETE ON projects BEGIN
+    DELETE FROM telemetry_logs WHERE project_id = OLD.id;
+    DELETE FROM telemetry_spans WHERE project_id = OLD.id;
+    DELETE FROM telemetry_vitals WHERE project_id = OLD.id;
+    DELETE FROM telemetry_errors WHERE project_id = OLD.id;
+    DELETE FROM telemetry_metrics WHERE project_id = OLD.id;
+    DELETE FROM incidents WHERE project_id = OLD.id;
+    DELETE FROM server_nodes WHERE project_id = OLD.id;
+    DELETE FROM alert_rules WHERE project_id = OLD.id;
+    DELETE FROM synthetic_probes WHERE project_id = OLD.id;
+  END;
+
+  CREATE INDEX IF NOT EXISTS idx_metrics_project ON telemetry_metrics (project_id);
+  CREATE INDEX IF NOT EXISTS idx_rules_project ON alert_rules (project_id);
+  CREATE INDEX IF NOT EXISTS idx_spans_proj_created ON telemetry_spans (project_id, created_at DESC);
   CREATE INDEX IF NOT EXISTS idx_logs_proj_created ON telemetry_logs (project_id, created_at DESC);
   CREATE INDEX IF NOT EXISTS idx_logs_trace ON telemetry_logs (trace_id);
   CREATE INDEX IF NOT EXISTS idx_spans_proj_trace ON telemetry_spans (project_id, trace_id);
@@ -223,7 +244,7 @@ const SCHEMA_DDL = `
 `;
 
 let _rawClient: Client | null = null;
-let _schemaInitialized = false;
+
 let _initPromise: Promise<void> | null = null;
 
 export function getRawDbClient(): Client {
@@ -257,21 +278,21 @@ export function getRawDbClient(): Client {
 }
 
 async function runMigrations(client: Client): Promise<void> {
-  try {
-    await client.execute("ALTER TABLE projects ADD COLUMN rotation_schedule TEXT DEFAULT 'none'");
-  } catch (_) {}
-  try {
-    await client.execute('ALTER TABLE projects ADD COLUMN last_rotated_at DATETIME');
-    await client.execute(
+  const { rows } = await client.execute('PRAGMA table_info(projects)');
+  const columns = new Set(rows.map((row) => row.name));
+  const migrations = [
+    ['rotation_schedule', "ALTER TABLE projects ADD COLUMN rotation_schedule TEXT DEFAULT 'none'"],
+    ['last_rotated_at', 'ALTER TABLE projects ADD COLUMN last_rotated_at DATETIME'],
+    ['secondary_key', 'ALTER TABLE projects ADD COLUMN secondary_key TEXT'],
+    ['auto_rotate', 'ALTER TABLE projects ADD COLUMN auto_rotate INTEGER DEFAULT 0'],
+  ];
+  const pending = migrations.filter(([column]) => !columns.has(column)).map(([, sql]) => sql);
+  if (pending.length) {
+    pending.push(
       'UPDATE projects SET last_rotated_at = CURRENT_TIMESTAMP WHERE last_rotated_at IS NULL'
     );
-  } catch (_) {}
-  try {
-    await client.execute('ALTER TABLE projects ADD COLUMN secondary_key TEXT');
-  } catch (_) {}
-  try {
-    await client.execute('ALTER TABLE projects ADD COLUMN auto_rotate INTEGER DEFAULT 0');
-  } catch (_) {}
+    await client.batch(pending, 'write');
+  }
 }
 
 export async function seedInitialData(client: Client = getRawDbClient()): Promise<void> {
@@ -533,31 +554,6 @@ export async function seedInitialData(client: Client = getRawDbClient()): Promis
     );
   }
 
-  const checkRetention = await client.execute('SELECT COUNT(*) as count FROM retention_policies');
-  if (Number(checkRetention.rows[0]?.count || 0) === 0) {
-    await client.batch(
-      [
-        {
-          sql: 'INSERT INTO retention_policies (id, table_name, retention_days) VALUES (?, ?, ?)',
-          args: ['ret-1', 'telemetry_logs', 30],
-        },
-        {
-          sql: 'INSERT INTO retention_policies (id, table_name, retention_days) VALUES (?, ?, ?)',
-          args: ['ret-2', 'telemetry_spans', 14],
-        },
-        {
-          sql: 'INSERT INTO retention_policies (id, table_name, retention_days) VALUES (?, ?, ?)',
-          args: ['ret-3', 'telemetry_errors', 60],
-        },
-        {
-          sql: 'INSERT INTO retention_policies (id, table_name, retention_days) VALUES (?, ?, ?)',
-          args: ['ret-4', 'telemetry_vitals', 30],
-        },
-      ],
-      'write'
-    );
-  }
-
   const checkAudit = await client.execute('SELECT COUNT(*) as count FROM audit_logs');
   if (Number(checkAudit.rows[0]?.count || 0) === 0) {
     await client.batch(
@@ -611,13 +607,9 @@ export async function initSchema(client: Client = getRawDbClient()): Promise<voi
   } catch (_) {}
   await client.executeMultiple(SCHEMA_DDL);
   await runMigrations(client);
-  if (client === getRawDbClient()) {
-    _schemaInitialized = true;
-  }
 }
 
 export async function ensureDbInitialized(): Promise<void> {
-  if (_schemaInitialized) return;
   if (!_initPromise) {
     _initPromise = (async () => {
       const client = getRawDbClient();
@@ -625,8 +617,11 @@ export async function ensureDbInitialized(): Promise<void> {
       if (process.env.NODE_ENV !== 'production' && process.env.SENTINEL_SEED_DEMO_DATA === 'true') {
         await seedInitialData(client);
       }
-      _schemaInitialized = true;
-    })();
+    })().catch((error: unknown) => {
+      // All concurrent callers observe the same failure. A later request may retry.
+      _initPromise = null;
+      throw error;
+    });
   }
   return _initPromise;
 }

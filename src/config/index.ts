@@ -3,3 +3,4 @@
  */
 
 export * from './sentinel.config';
+export * from './publicSite';

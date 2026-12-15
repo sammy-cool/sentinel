@@ -40,6 +40,7 @@ describe('Sentinel High-Concurrency, WAL & Load Verification Suite', () => {
     const durationMs = performance.now() - startTime;
 
     assert.equal(results.length, burstSize, 'All 500 log events must be successfully processed');
+    assert.equal(new Set(results.map((row) => row.id)).size, burstSize);
     const finalLogCount = (
       (await db.prepare('SELECT COUNT(*) as c FROM telemetry_logs').get()) as { c: number }
     ).c;

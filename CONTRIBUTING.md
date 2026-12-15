@@ -1,62 +1,31 @@
 # Contributing to Sentinel
 
-Thank you for your interest in contributing to Sentinel! We welcome community contributions that uphold enterprise-grade reliability, visual elegance, and strict code quality.
+Follow the [local setup](README.md#run-locally) and [project conventions](AGENTS.md). Describe the user-visible problem, include a reproducible case and keep the change focused. Use Conventional Commits such as `fix: preserve the selected project after refresh`.
 
----
+## Before opening a pull request
 
-## 1. Development Guidelines & Philosophy
-
-1. **Serene Green Visual Identity**:
-   - Palette: Forest Dark (`#103623`), Warm Paper Background (`#FAF9F5`), Muted Slate (`#526056`), and Border accents (`#E5E2D9`).
-   - Strictly **NO dark mode**: Do not introduce neon toggles or dark variants.
-2. **TypeSafe-AI First Intent Transformation**:
-   - System One primitives (`choice`, `score`, `noul`) are used for structured triage and intent classification.
-3. **Zero Assumption Data Integrity**:
-   - Bind all state to dynamic SQLite records via `serverStore.ts`. No static placeholder mocks.
-
----
-
-## 2. Setting Up Your Local Environment
+Use the [pinned Node 24 runtime](.node-version). Run these checks in a disposable checkout without provider secrets or local environment files. The integration suites write records, rotate keys and exercise cleanup. Never point them at a shared workspace.
 
 ```bash
-# Clone repository
-git clone https://github.com/sentinel/sentinel.git
-cd sentinel
-
-# Install dependencies
-npm install
-
-# Start development daemon
-npm run dev
-# Dashboard available on http://localhost:3000
-```
-
----
-
-## 3. The 4-Pillars Quality Gate
-
-Before submitting any Pull Request, ensure all four verification layers pass:
-
-```bash
-# Run complete verification gate
+npm ci
 npm run check:all
-
-# Or execute individual checks:
-npm run format:check  # Prettier code formatting
-npm run typecheck     # TypeScript compiler diagnostics (0 errors)
-npm run lint          # ESLint with SonarQube rules (0 warnings)
-npm test              # Full unit & E2E suite (100% pass rate)
-npm run build         # Production build gate (Exit code 0)
+npm run test:coverage
 ```
 
----
+`check:all` runs formatting, TypeScript, ESLint, the Next.js production build and the test suites in order. Run `npm run build` after source changes before repeating the HTTP suite. The [test runner](scripts/test.mjs) creates a temporary data directory and a random operator password for each test file. Keep `127.0.0.1:32941` available for the HTTP suite, which starts and stops its own local server.
 
-## 4. Git Commit Conventions
+| Check                                      | Command                                                          |
+| ------------------------------------------ | ---------------------------------------------------------------- |
+| Formatting, types and lint                 | `npm run format:check`, `npm run typecheck`, `npm run lint`      |
+| Production build                           | `npm run build`                                                  |
+| All suites                                 | `npm test`                                                       |
+| Unit, UI and HTTP integration              | `npm run test:unit`, `npm run test:ui`, `npm run test:e2e`       |
+| Stress, accessibility and failure handling | `npm run test:stress`, `npm run test:a11y`, `npm run test:chaos` |
 
-We follow Conventional Commits:
+## Reporting results
 
-- `feat:` New features or capabilities.
-- `fix:` Bug fixes or security patches.
-- `refactor:` Code reorganization without behavioral shifts.
-- `test:` Test suite additions and coverage enhancements.
-- `docs:` Documentation and wireframe updates.
+`npm run test:coverage` reruns the suites with c8. The report includes TypeScript and TSX under `src`, including files that never ran. Review statements, branches, functions and lines in the summary and `coverage/lcov.info`. Confirm source mapping for compiled Next.js routes. Browser SDKs, deployment manifests and scripts are outside this measurement.
+
+- Add a regression test for each fix. Report suite totals, skipped checks and coverage scope separately. Target 100% coverage. A passing suite measures test outcomes. SonarJS lint runs locally. Only report a SonarQube quality gate from an actual analysis of the revision.
+- Keep the light forest and paper palette, use live project data and provide empty, loading and recovery states. Check keyboard access, focus restoration, labels, zoom, 44 px touch targets and overflow at 320 px and desktop widths. Include screenshots without credentials or customer records.
+- For API and storage changes, document client impact, access requirements, migrations and rollback. Test a fresh database and an upgrade from a private fixture. Review [security reporting](SECURITY.md) before sharing sensitive findings.

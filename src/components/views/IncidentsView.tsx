@@ -28,18 +28,8 @@ export function IncidentsView() {
     isSandboxMode,
     loadDemoSandbox,
   } = useTelemetry();
-  const [selectedIncident, setSelectedIncident] = useState<Incident | null>(
-    incidents && incidents.length > 0 ? incidents[0] : null
-  );
-
-  React.useEffect(() => {
-    if (!selectedIncident && incidents.length > 0) {
-      setSelectedIncident(incidents[0]);
-    } else if (selectedIncident && !incidents.find((i) => i.id === selectedIncident.id)) {
-      setSelectedIncident(incidents[0] || null);
-    }
-  }, [incidents, selectedIncident]);
-
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const selectedIncident = incidents.find((item) => item.id === selectedId) ?? incidents[0];
   const canAcknowledge = hasPermission(currentUser.role, 'incident:acknowledge');
   const canResolve = hasPermission(currentUser.role, 'incident:resolve');
 
@@ -47,25 +37,19 @@ export function IncidentsView() {
     if (!selectedIncident) return [];
     return [
       {
-        time: selectedIncident.startedAt || '10m ago',
+        time: selectedIncident.startedAt || 'Start time unavailable',
         type: 'anomaly',
         title: `${selectedIncident.title}`,
-        desc: `Automated detection trigger fired on ${selectedIncident.service}. Threshold breached.`,
+        desc: `Service: ${selectedIncident.service}`,
       },
       {
-        time: '5m ago',
-        type: 'metric',
-        title: 'Telemetry Correlation Analysis',
-        desc: `Correlated logs and traces in ${selectedIncident.project || 'workspace'}. Multi-signal confidence verified.`,
-      },
-      {
-        time: 'Just now',
+        time: 'Current status',
         type: 'action',
         title:
           selectedIncident.status === 'resolved'
             ? 'Incident Resolved'
             : 'Incident Under Investigation',
-        desc: `Assignee: ${selectedIncident.assignee || 'On-Call SRE'}. Current state: ${selectedIncident.status}.`,
+        desc: `Assignee: ${selectedIncident.assignee || 'Unassigned'}. Current state: ${selectedIncident.status}.`,
       },
     ];
   }, [selectedIncident]);
@@ -83,8 +67,7 @@ export function IncidentsView() {
             Incident Investigation
           </h1>
           <p className="text-xs sm:text-sm text-ink-600 mt-1 max-w-2xl leading-relaxed">
-            Multi-signal incident correlation connecting deployment events, telemetry anomalies,
-            affected user sessions, and verified root causes.
+            Review incident status, acknowledge an alert, or mark an investigation resolved.
           </p>
         </div>
 
@@ -124,7 +107,7 @@ export function IncidentsView() {
             return (
               <button
                 key={inc.id}
-                onClick={() => setSelectedIncident(inc)}
+                onClick={() => setSelectedId(inc.id)}
                 className={`p-3.5 rounded-xl border text-left w-full sm:min-w-[280px] transition-all ${
                   isSelected
                     ? 'border-coral-700 bg-coral-50/60 shadow-soft ring-1 ring-coral-700'
@@ -203,14 +186,14 @@ export function IncidentsView() {
           <div className="p-4 bg-sand-50 rounded-xl border border-sand-200">
             <div className="flex items-center gap-2 text-xs font-semibold text-sand-500 uppercase tracking-wider">
               <Sparkles className="w-4 h-4 text-sand-500" />
-              <span>Correlated Root Cause Analysis</span>
+              <span>Root cause</span>
             </div>
             <p className="text-xs text-ink-900 font-medium mt-1.5 leading-relaxed">
-              {selectedIncident.rootCause}
+              {selectedIncident.rootCause || 'No root cause recorded.'}
             </p>
             <div className="mt-3 pt-2 border-t border-sand-200/80 flex items-center justify-between text-[11px] text-ink-600 font-mono">
               <span>Assignee: {selectedIncident.assignee}</span>
-              <span>Evidence points: {selectedIncident.evidenceCount} verified signals</span>
+              <span>Evidence points: {selectedIncident.evidenceCount} signals</span>
             </div>
           </div>
 

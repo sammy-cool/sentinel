@@ -1,3 +1,4 @@
+import { requireOperator } from '@/lib/operator';
 import { NextRequest, NextResponse } from 'next/server';
 import { getCorsHeaders, handleCorsPreflight } from '@/lib/cors';
 import fs from 'fs';
@@ -10,6 +11,8 @@ export async function OPTIONS(req: NextRequest) {
 }
 
 export async function GET(req: NextRequest) {
+  const denied = requireOperator(req);
+  if (denied) return denied;
   const cors = getCorsHeaders(req);
   try {
     const specPath = path.join(process.cwd(), 'public', 'openapi.json');
@@ -21,9 +24,9 @@ export async function GET(req: NextRequest) {
         'Content-Type': 'application/json',
       },
     });
-  } catch (err: any) {
+  } catch {
     return NextResponse.json(
-      { error: 'Failed to load OpenAPI schema', details: err?.message },
+      { error: 'Failed to load OpenAPI schema' },
       { status: 500, headers: cors }
     );
   }

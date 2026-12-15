@@ -92,8 +92,17 @@ export function ProjectsView() {
     return p.environment === envFilter;
   });
 
-  const handleCopyKey = (key: string, id: string) => {
-    navigator.clipboard.writeText(key);
+  const handleCopyKey = async (key: string, id: string) => {
+    try {
+      await navigator.clipboard.writeText(key);
+    } catch {
+      addToast({
+        type: 'warning',
+        title: 'Clipboard unavailable',
+        message: 'Select and copy the key manually.',
+      });
+      return;
+    }
     setCopiedKeyId(id);
     addToast({
       type: 'info',
@@ -153,12 +162,13 @@ export function ProjectsView() {
 
       {/* Filter Tabs */}
       <div className="flex items-center justify-between gap-3 flex-wrap">
-        <div className="flex items-center gap-1 bg-white border border-border rounded-lg p-1 shadow-2xs">
+        <div className="grid grid-cols-2 w-full sm:w-auto sm:flex items-center gap-1 bg-white border border-border rounded-lg p-1 shadow-2xs">
           {['all', 'production', 'staging', 'development'].map((env) => (
             <button
               key={env}
+              aria-pressed={envFilter === env}
               onClick={() => setEnvFilter(env)}
-              className={`px-3 py-1 text-xs rounded-md capitalize font-medium transition-colors ${
+              className={`min-h-11 px-2 sm:px-3 py-1 text-xs rounded-md capitalize font-medium transition-colors ${
                 envFilter === env
                   ? 'bg-forest-800 text-white font-semibold'
                   : 'text-ink-600 hover:bg-paper-100'
@@ -175,7 +185,7 @@ export function ProjectsView() {
       </div>
 
       {/* Projects Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,18rem),1fr))] gap-5">
         {filteredProjects.length === 0 ? (
           <div className="col-span-full py-16 px-6 text-center border-2 border-dashed border-border rounded-2xl bg-paper-50 flex flex-col items-center justify-center">
             <div className="w-12 h-12 rounded-full bg-forest-50 border border-forest-200 flex items-center justify-center text-forest-800 mb-3">
@@ -203,13 +213,13 @@ export function ProjectsView() {
             return (
               <div
                 key={proj.id}
-                className={`p-5 rounded-xl bg-white border shadow-soft card-hover flex flex-col justify-between transition-all ${
+                className={`min-w-0 [overflow-wrap:anywhere] p-4 sm:p-5 rounded-xl bg-white border shadow-soft card-hover flex flex-col justify-between transition-all ${
                   isPaused ? 'border-sand-300 opacity-80' : 'border-border'
                 }`}
               >
                 <div>
                   {/* Header row */}
-                  <div className="flex items-start justify-between gap-2">
+                  <div className="flex flex-wrap items-start justify-between gap-2">
                     <div className="flex items-center gap-2">
                       <span
                         className={`w-2.5 h-2.5 rounded-full ${
@@ -242,7 +252,7 @@ export function ProjectsView() {
                   </div>
 
                   {/* Subtitle & Domain */}
-                  <div className="mt-2 flex items-center justify-between text-xs text-ink-500">
+                  <div className="mt-2 flex flex-wrap items-center gap-1 justify-between text-xs text-ink-500">
                     <span className="font-mono text-[11px] text-ink-600">
                       {platformIcons[proj.platform]}
                     </span>
@@ -254,9 +264,11 @@ export function ProjectsView() {
                   {/* Metric Tiles */}
                   <div className="mt-4 grid grid-cols-3 gap-2 p-2.5 rounded-lg bg-paper-50 border border-border-subtle text-center">
                     <div>
-                      <div className="text-[10px] text-ink-500 font-semibold uppercase">Uptime</div>
+                      <div className="text-[10px] text-ink-500 font-semibold uppercase">
+                        Req/s · 1m
+                      </div>
                       <div className="font-display text-sm font-bold text-ink-900 mt-0.5 tabular-nums">
-                        {proj.uptime}%
+                        {proj.requestRate}
                       </div>
                     </div>
                     <div>
@@ -264,7 +276,7 @@ export function ProjectsView() {
                         p95 Latency
                       </div>
                       <div className="font-display text-sm font-bold text-ink-900 mt-0.5 tabular-nums">
-                        {proj.p95Latency}ms
+                        {proj.requestRate ? proj.p95Latency + 'ms' : '—'}
                       </div>
                     </div>
                     <div>
@@ -272,7 +284,7 @@ export function ProjectsView() {
                         Error Rate
                       </div>
                       <div className="font-display text-sm font-bold text-ink-900 mt-0.5 tabular-nums">
-                        {proj.errorRate}%
+                        {proj.requestRate ? proj.errorRate + '%' : '—'}
                       </div>
                     </div>
                   </div>
@@ -326,11 +338,12 @@ export function ProjectsView() {
                     )}
 
                     {/* Key Rotation Policy Controls */}
-                    <div className="flex items-center justify-between pt-1.5 text-[11px]">
+                    <div className="flex flex-wrap gap-1.5 items-center justify-between pt-1.5 text-[11px]">
                       <div className="flex items-center gap-1 text-ink-600">
                         <Calendar className="w-3 h-3 text-ink-400" />
                         <span className="text-[10px] font-medium">Rotation:</span>
                         <select
+                          aria-label={`Key rotation for ${proj.name}`}
                           value={proj.rotationSchedule || 'none'}
                           disabled={!canRotate}
                           onChange={(e) =>
@@ -342,6 +355,7 @@ export function ProjectsView() {
                           className="text-[10px] font-mono bg-paper-50 border border-border rounded px-1.5 py-0.5 text-ink-800 focus:outline-none focus:border-forest-600"
                         >
                           <option value="none">Manual</option>
+                          <option value="daily">Daily</option>
                           <option value="weekly">Weekly (7d)</option>
                           <option value="monthly">Monthly (30d)</option>
                           <option value="90days">Quarterly (90d)</option>
@@ -366,7 +380,7 @@ export function ProjectsView() {
                 </div>
 
                 {/* Bottom Actions */}
-                <div className="mt-5 pt-3 border-t border-border-subtle flex items-center justify-between gap-2">
+                <div className="mt-5 pt-3 border-t border-border-subtle flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-1.5">
                     {canPause && (
                       <button

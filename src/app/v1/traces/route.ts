@@ -11,7 +11,7 @@ export async function OPTIONS(request: NextRequest) {
 
 // Convert OTLP attribute array [{ key: 'k', value: { stringValue: 'v' } }] to plain record
 function parseOtlpAttributes(attrs: any[] = []): Record<string, string> {
-  const result: Record<string, string> = {};
+  const result: Record<string, string> = Object.create(null);
   for (const attr of attrs) {
     if (!attr || !attr.key) continue;
     const v = attr.value;
@@ -56,7 +56,7 @@ async function processResourceSpans(
 
         await serverStore.ingestSpan(
           {
-            projectId: spanAttrs['sentinel.project_id'] || fallbackProjectId,
+            projectId: fallbackProjectId,
             traceId: span.traceId || `tr_${crypto.randomBytes(6).toString('hex')}`,
             parentId: span.parentSpanId || null,
             id: span.spanId || `sp_${crypto.randomBytes(4).toString('hex')}`,
@@ -135,9 +135,9 @@ export async function POST(request: NextRequest) {
       },
       { headers: rateHeaders }
     );
-  } catch (error: any) {
+  } catch {
     return NextResponse.json(
-      { error: 'Failed to process OTLP traces', details: error.message },
+      { error: 'Failed to process OTLP traces' },
       { status: 400, headers: cors }
     );
   }

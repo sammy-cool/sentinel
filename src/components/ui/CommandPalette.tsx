@@ -26,11 +26,17 @@ import {
   X,
   ArrowRight,
 } from 'lucide-react';
+import { hasPermission } from '@/lib/rbac';
 import { ActiveTab } from '@/types';
 
 export function CommandPalette() {
+  const { commandPaletteOpen } = useTelemetry();
+  return commandPaletteOpen ? <CommandDialog /> : null;
+}
+
+function CommandDialog() {
   const {
-    commandPaletteOpen,
+    isSandboxMode,
     setCommandPaletteOpen,
     setActiveTab,
     projects,
@@ -44,13 +50,17 @@ export function CommandPalette() {
 
   const [query, setQuery] = useState('');
 
+  const dialog = React.useRef<HTMLDialogElement>(null);
   useEffect(() => {
-    if (commandPaletteOpen) {
-      setQuery('');
-    }
-  }, [commandPaletteOpen]);
-
-  if (!commandPaletteOpen) return null;
+    const panel = dialog.current;
+    if (!panel) return;
+    if (typeof panel.showModal === 'function') panel.showModal();
+    else panel.open = true;
+    panel.querySelector('input')?.focus();
+    return () => panel.close?.();
+  }, []);
+  const canCreate = hasPermission(currentUser.role, 'project:create');
+  const canSimulate = isSandboxMode && hasPermission(currentUser.role, 'settings:prune');
 
   const activeIncidentsCount = incidents.filter((i) => i.status !== 'resolved').length;
 
@@ -221,23 +231,28 @@ export function CommandPalette() {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center pt-20 px-4 bg-ink-900/30 backdrop-blur-sm animate-fadeIn">
+    <dialog
+      ref={dialog}
+      aria-label="Search workspace"
+      onCancel={() => setCommandPaletteOpen(false)}
+      className="m-auto w-[calc(100%-2rem)] max-w-xl p-0 rounded-xl backdrop:bg-ink-900/30 backdrop:backdrop-blur-sm"
+    >
       <div className="fixed inset-0" onClick={() => setCommandPaletteOpen(false)} />
       <div className="relative w-full max-w-xl bg-white rounded-xl shadow-2xl border border-border overflow-hidden z-10 flex flex-col max-h-[75vh]">
         {/* Search Input */}
         <div className="flex items-center px-4 py-3.5 border-b border-border bg-paper-50">
-          <Search className="w-4 h-4 text-ink-400 mr-3 flex-shrink-0" />
+          <Search className="w-4 h-4 text-ink-600 mr-3 flex-shrink-0" />
           <input
             type="text"
             placeholder="Type a command, view, or project... (e.g. 'API', 'Logs', 'AI')"
             className="w-full bg-transparent text-sm text-ink-900 placeholder-ink-400 focus:outline-none"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            autoFocus
+            aria-label="Search views, projects, incidents and errors"
           />
           <button
             onClick={() => setCommandPaletteOpen(false)}
-            className="text-xs text-ink-400 hover:text-ink-700 bg-paper-200 px-1.5 py-0.5 rounded font-mono"
+            className="min-h-11 min-w-11 text-xs text-ink-600 hover:text-ink-700 bg-paper-200 px-1.5 py-0.5 rounded font-mono"
           >
             ESC
           </button>
@@ -246,48 +261,52 @@ export function CommandPalette() {
         {/* Results List */}
         <div className="overflow-y-auto p-2 divide-y divide-border-subtle">
           {/* Quick Actions */}
-          <div className="py-2">
-            <div className="text-[10px] font-semibold tracking-wider uppercase text-ink-400 px-3 py-1">
-              Actions
+          {canCreate && (
+            <div className="py-2">
+              <div className="text-[10px] font-semibold tracking-wider uppercase text-ink-600 px-3 py-1">
+                Actions
+              </div>
+              <button
+                onClick={() => {
+                  setOnboardingOpen(true);
+                  setCommandPaletteOpen(false);
+                }}
+                className="w-full min-h-11 flex items-center justify-between px-3 py-2 rounded-lg text-xs text-ink-800 hover:bg-forest-50 hover:text-forest-800 transition-colors group"
+              >
+                <span className="flex items-center gap-2.5 font-medium">
+                  <span className="p-1 rounded bg-forest-100 text-forest-700">+</span>
+                  Create New Project
+                </span>
+                <ArrowRight className="w-3.5 h-3.5 opacity-0 group-hover:opacity-100 transition-opacity" />
+              </button>
+              {canSimulate && (
+                <button
+                  onClick={() => {
+                    triggerSimulatedAnomaly();
+                    setCommandPaletteOpen(false);
+                  }}
+                  className="w-full min-h-11 flex items-center justify-between px-3 py-2 rounded-lg text-xs text-ink-800 hover:bg-coral-50 hover:text-coral-700 transition-colors group"
+                >
+                  <span className="flex items-center gap-2.5 font-medium">
+                    <span className="p-1 rounded bg-coral-100 text-coral-700">⚡</span>
+                    Inject Simulated Anomaly Spike
+                  </span>
+                  <ArrowRight className="w-3.5 h-3.5 opacity-0 group-hover:opacity-100 transition-opacity" />
+                </button>
+              )}
             </div>
-            <button
-              onClick={() => {
-                setOnboardingOpen(true);
-                setCommandPaletteOpen(false);
-              }}
-              className="w-full flex items-center justify-between px-3 py-2 rounded-lg text-xs text-ink-800 hover:bg-forest-50 hover:text-forest-800 transition-colors group"
-            >
-              <span className="flex items-center gap-2.5 font-medium">
-                <span className="p-1 rounded bg-forest-100 text-forest-700">+</span>
-                Create New Project
-              </span>
-              <ArrowRight className="w-3.5 h-3.5 opacity-0 group-hover:opacity-100 transition-opacity" />
-            </button>
-            <button
-              onClick={() => {
-                triggerSimulatedAnomaly();
-                setCommandPaletteOpen(false);
-              }}
-              className="w-full flex items-center justify-between px-3 py-2 rounded-lg text-xs text-ink-800 hover:bg-coral-50 hover:text-coral-700 transition-colors group"
-            >
-              <span className="flex items-center gap-2.5 font-medium">
-                <span className="p-1 rounded bg-coral-100 text-coral-700">⚡</span>
-                Inject Simulated Anomaly Spike
-              </span>
-              <ArrowRight className="w-3.5 h-3.5 opacity-0 group-hover:opacity-100 transition-opacity" />
-            </button>
-          </div>
+          )}
 
           {/* Navigation Items */}
           <div className="py-2">
-            <div className="text-[10px] font-semibold tracking-wider uppercase text-ink-400 px-3 py-1">
+            <div className="text-[10px] font-semibold tracking-wider uppercase text-ink-600 px-3 py-1">
               Modules & Dashboards
             </div>
             {filteredNav.map((item) => (
               <button
                 key={item.id}
                 onClick={() => handleSelectTab(item.id)}
-                className="w-full flex items-center justify-between px-3 py-2 rounded-lg text-xs text-ink-800 hover:bg-paper-100 hover:text-ink-900 transition-colors group"
+                className="w-full min-h-11 flex items-center justify-between px-3 py-2 rounded-lg text-xs text-ink-800 hover:bg-paper-100 hover:text-ink-900 transition-colors group"
               >
                 <div className="flex items-center gap-2.5">
                   <span className="text-ink-500 group-hover:text-forest-700 transition-colors">
@@ -295,7 +314,7 @@ export function CommandPalette() {
                   </span>
                   <span className="font-medium">{item.label}</span>
                 </div>
-                <span className="text-[11px] text-ink-400 font-normal">{item.category}</span>
+                <span className="text-[11px] text-ink-600 font-normal">{item.category}</span>
               </button>
             ))}
           </div>
@@ -303,14 +322,14 @@ export function CommandPalette() {
           {/* Projects filter */}
           {filteredProjects.length > 0 && (
             <div className="py-2">
-              <div className="text-[10px] font-semibold tracking-wider uppercase text-ink-400 px-3 py-1">
+              <div className="text-[10px] font-semibold tracking-wider uppercase text-ink-600 px-3 py-1">
                 Connected Projects
               </div>
               {filteredProjects.map((p) => (
                 <button
                   key={p.id}
                   onClick={() => handleSelectProject(p.id)}
-                  className="w-full flex items-center justify-between px-3 py-2 rounded-lg text-xs text-ink-800 hover:bg-paper-100 transition-colors"
+                  className="w-full min-h-11 flex items-center justify-between px-3 py-2 rounded-lg text-xs text-ink-800 hover:bg-paper-100 transition-colors"
                 >
                   <div className="flex items-center gap-2">
                     <span
@@ -319,7 +338,7 @@ export function CommandPalette() {
                       }`}
                     />
                     <span className="font-medium">{p.name}</span>
-                    <span className="text-[10px] text-ink-400 uppercase font-mono">
+                    <span className="text-[10px] text-ink-600 uppercase font-mono">
                       {p.platform}
                     </span>
                   </div>
@@ -342,12 +361,12 @@ export function CommandPalette() {
                     setActiveTab('incidents');
                     setCommandPaletteOpen(false);
                   }}
-                  className="w-full flex items-center justify-between px-3 py-2 rounded-lg text-xs text-ink-800 hover:bg-coral-50 transition-colors"
+                  className="w-full min-h-11 flex items-center justify-between px-3 py-2 rounded-lg text-xs text-ink-800 hover:bg-coral-50 transition-colors"
                 >
                   <div className="flex items-center gap-2 truncate">
                     <AlertTriangle className="w-3.5 h-3.5 text-coral-600 flex-shrink-0" />
                     <span className="font-medium truncate">{inc.title}</span>
-                    <span className="text-[10px] text-ink-400 font-mono flex-shrink-0">
+                    <span className="text-[10px] text-ink-600 font-mono flex-shrink-0">
                       {inc.service}
                     </span>
                   </div>
@@ -372,7 +391,7 @@ export function CommandPalette() {
                     setActiveTab('errors');
                     setCommandPaletteOpen(false);
                   }}
-                  className="w-full flex items-center justify-between px-3 py-2 rounded-lg text-xs text-ink-800 hover:bg-amber-50 transition-colors"
+                  className="w-full min-h-11 flex items-center justify-between px-3 py-2 rounded-lg text-xs text-ink-800 hover:bg-amber-50 transition-colors"
                 >
                   <div className="flex items-center gap-2 truncate">
                     <AlertOctagon className="w-3.5 h-3.5 text-amber-600 flex-shrink-0" />
@@ -391,12 +410,12 @@ export function CommandPalette() {
         {/* Footer */}
         <div className="px-4 py-2.5 border-t border-border bg-paper-50 flex items-center justify-between text-[11px] text-ink-500">
           <div className="flex items-center gap-3">
-            <span>Use ↑ ↓ to navigate</span>
+            <span>Tab to navigate</span>
             <span>↵ to select</span>
           </div>
-          <span>{currentUser?.name || 'Workspace'} • Sentinel 2.4</span>
+          <span>{currentUser?.name || 'Workspace'}</span>
         </div>
       </div>
-    </div>
+    </dialog>
   );
 }

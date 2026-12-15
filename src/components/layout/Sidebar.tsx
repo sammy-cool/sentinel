@@ -23,8 +23,6 @@ import {
   Settings,
   CreditCard,
   Palette,
-  ExternalLink,
-  ChevronRight,
 } from 'lucide-react';
 
 interface SidebarItem {
@@ -32,7 +30,7 @@ interface SidebarItem {
   label: string;
   icon: React.ReactNode;
   badge?: string | number;
-  badgeVariant?: 'default' | 'coral' | 'forest';
+  badgeVariant?: 'coral';
 }
 
 interface SidebarSection {
@@ -40,15 +38,26 @@ interface SidebarSection {
   items: SidebarItem[];
 }
 
-export function Sidebar({ className = '' }: { className?: string }) {
+export function Sidebar({
+  className = '',
+  onNavigate,
+}: {
+  className?: string;
+  onNavigate?: () => void;
+}) {
   const { activeTab, setActiveTab, incidents, errors, projects, probes, team, servers } =
     useTelemetry();
 
   const activeIncidentsCount = incidents.filter((i) => i.status !== 'resolved').length;
-  const activeErrorsCount = errors.filter((e) => e.status !== 'resolved').length;
-  const probeUpRate = probes.length
-    ? Math.round((probes.filter((p) => p.status !== 'down').length / probes.length) * 100)
-    : 100;
+  const activeErrorsCount = errors.filter(
+    (e) => e.status !== 'resolved' && e.status !== 'ignored'
+  ).length;
+  const checked = probes.filter(
+    (probe) => probe.lastChecked !== 'Never' && probe.status !== 'pending'
+  );
+  const probeUpRate = checked.length
+    ? Math.round((checked.filter((probe) => probe.status === 'up').length / checked.length) * 100)
+    : null;
 
   const sections: SidebarSection[] = [
     {
@@ -79,21 +88,20 @@ export function Sidebar({ className = '' }: { className?: string }) {
           id: 'logs',
           label: 'Logs Explorer',
           icon: <FileText className="w-4 h-4" />,
-          badge: 'Live',
         },
         { id: 'traces', label: 'Distributed Tracing', icon: <GitBranch className="w-4 h-4" /> },
         {
           id: 'errors',
           label: 'Errors & Exceptions',
           icon: <AlertOctagon className="w-4 h-4" />,
-          badge: activeErrorsCount,
+          badge: activeErrorsCount || undefined,
           badgeVariant: 'coral',
         },
         {
           id: 'uptime',
           label: 'Uptime & Synthetics',
           icon: <Radio className="w-4 h-4" />,
-          badge: `${probeUpRate}%`,
+          badge: probeUpRate === null ? undefined : `${probeUpRate}%`,
         },
       ],
     },
@@ -103,9 +111,7 @@ export function Sidebar({ className = '' }: { className?: string }) {
         {
           id: 'ai',
           label: 'Sentinel AI & RCA',
-          icon: <Sparkles className="w-4 h-4 text-forest-700" />,
-          badge: 'Insight',
-          badgeVariant: 'forest',
+          icon: <Sparkles className="w-4 h-4" />,
         },
       ],
     },
@@ -153,12 +159,12 @@ export function Sidebar({ className = '' }: { className?: string }) {
   return (
     <aside
       aria-label="Sidebar Navigation"
-      className={`w-64 bg-paper-100 border-r border-border h-[calc(100vh-60px)] sticky top-[60px] overflow-y-auto flex flex-col justify-between p-3 select-none ${className}`}
+      className={`bg-paper-100 overflow-y-auto overscroll-contain flex-col p-3 select-none ${className}`}
     >
       <div className="space-y-5">
-        {sections.map((section, idx) => (
-          <div key={idx}>
-            <div className="px-2.5 mb-1.5 text-[10px] font-semibold uppercase tracking-wider text-ink-400">
+        {sections.map((section) => (
+          <div key={section.title}>
+            <div className="px-2.5 mb-1.5 text-[10px] font-semibold uppercase tracking-wider text-ink-600">
               {section.title}
             </div>
             <nav aria-label={`${section.title} Navigation`} className="space-y-0.5">
@@ -167,11 +173,15 @@ export function Sidebar({ className = '' }: { className?: string }) {
                 return (
                   <button
                     key={item.id}
-                    onClick={() => setActiveTab(item.id)}
-                    className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs font-medium transition-all group ${
+                    aria-current={isActive ? 'page' : undefined}
+                    onClick={() => {
+                      setActiveTab(item.id);
+                      onNavigate?.();
+                    }}
+                    className={`w-full min-h-11 flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs font-medium transition-all group ${
                       isActive
                         ? 'bg-forest-800 text-paper-100 shadow-2xs font-semibold'
-                        : 'text-ink-700 hover:text-ink-950 hover:bg-paper-200/80'
+                        : 'text-ink-700 hover:text-ink-900 hover:bg-paper-200/80'
                     }`}
                   >
                     <div className="flex items-center gap-2.5 min-w-0">
@@ -187,14 +197,12 @@ export function Sidebar({ className = '' }: { className?: string }) {
 
                     {item.badge && (
                       <span
-                        className={`text-[10px] px-1.5 py-0.2 rounded-full font-mono font-medium ml-1.5 flex-shrink-0 ${
+                        className={`text-[10px] px-1.5 py-0.5 rounded-full font-mono font-medium ml-1.5 flex-shrink-0 ${
                           isActive
                             ? 'bg-forest-700 text-forest-100'
                             : item.badgeVariant === 'coral'
-                              ? 'bg-coral-100 text-coral-800 font-semibold'
-                              : item.badgeVariant === 'forest'
-                                ? 'bg-forest-100 text-forest-800 font-semibold'
-                                : 'bg-paper-200 text-ink-600'
+                              ? 'bg-coral-100 text-coral-700 font-semibold'
+                              : 'bg-paper-200 text-ink-600'
                         }`}
                       >
                         {item.badge}
@@ -206,23 +214,6 @@ export function Sidebar({ className = '' }: { className?: string }) {
             </nav>
           </div>
         ))}
-      </div>
-
-      {/* System Status Footer Card */}
-      <div className="pt-4 mt-6 border-t border-border-subtle">
-        <div className="p-3 bg-white rounded-lg border border-border shadow-2xs">
-          <div className="flex items-center justify-between text-xs">
-            <span className="text-ink-600 font-medium">Telemetry Fleet</span>
-            <span className="flex items-center gap-1.5 text-forest-700 font-semibold text-[11px]">
-              <span className="w-1.5 h-1.5 rounded-full bg-forest-600 animate-pulse" />
-              99.98%
-            </span>
-          </div>
-          <p className="text-[11px] text-ink-400 mt-1">2.1k events/sec • 6 regions</p>
-          <div className="mt-2.5 w-full bg-paper-200 h-1.5 rounded-full overflow-hidden">
-            <div className="bg-forest-600 h-full rounded-full w-[99.9%]" />
-          </div>
-        </div>
       </div>
     </aside>
   );

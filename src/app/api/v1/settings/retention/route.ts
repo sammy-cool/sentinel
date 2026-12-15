@@ -1,3 +1,5 @@
+import { requireOperator } from '@/lib/operator';
+import { db } from '@/lib/db';
 import { NextRequest, NextResponse } from 'next/server';
 import { serverStore } from '@/lib/serverStore';
 import { getCorsHeaders, handleCorsPreflight, parseJsonRequest } from '@/lib/cors';
@@ -9,6 +11,8 @@ export async function OPTIONS(req: NextRequest) {
 }
 
 export async function GET(req: NextRequest) {
+  const denied = requireOperator(req);
+  if (denied) return denied;
   const cors = getCorsHeaders(req);
   try {
     const policies = await serverStore.getRetentionPolicies();
@@ -19,15 +23,17 @@ export async function GET(req: NextRequest) {
       },
       { headers: cors }
     );
-  } catch (err: any) {
+  } catch {
     return NextResponse.json(
-      { success: false, error: err.message },
+      { success: false, error: 'Retention settings unavailable' },
       { status: 500, headers: cors }
     );
   }
 }
 
 export async function POST(req: NextRequest) {
+  const denied = requireOperator(req);
+  if (denied) return denied;
   const cors = getCorsHeaders(req);
   try {
     const parsed = await parseJsonRequest<Record<string, any>>(req);
@@ -37,18 +43,37 @@ export async function POST(req: NextRequest) {
         { status: 400, headers: cors }
       );
     }
-    const body = parsed.data;
-    const { retentionMetrics, retentionLogs, retentionTraces } = body;
-
-    if (retentionLogs !== undefined) {
-      await serverStore.updateRetentionPolicy('telemetry_logs', parseInt(retentionLogs, 10));
+    const tables = {
+      retentionLogs: 'telemetry_logs',
+      retentionTraces: 'telemetry_spans',
+      retentionMetrics: 'telemetry_vitals',
+    };
+    const changes = Object.entries(tables)
+      .filter(([field]) => parsed.data?.[field] !== undefined)
+      .map(([field, table]) => ({
+        days: parsed.data[field],
+        table,
+      }));
+    if (
+      !changes.length ||
+      changes.some(
+        ({ days }) =>
+          !['number', 'string'].includes(typeof days) ||
+          !/^[1-9]\d*$/.test(String(days)) ||
+          !Number.isSafeInteger(Number(days))
+      )
+    ) {
+      return NextResponse.json(
+        { success: false, error: 'Provide positive whole numbers of days.' },
+        { status: 400, headers: cors }
+      );
     }
-    if (retentionTraces !== undefined) {
-      await serverStore.updateRetentionPolicy('telemetry_spans', parseInt(retentionTraces, 10));
-    }
-    if (retentionMetrics !== undefined) {
-      await serverStore.updateRetentionPolicy('telemetry_vitals', parseInt(retentionMetrics, 10));
-    }
+    await db.batch(
+      changes.map(({ days, table }) => ({
+        sql: 'UPDATE retention_policies SET retention_days = ? WHERE table_name = ?',
+        args: [Number(days), table],
+      }))
+    );
 
     const updated = await serverStore.getRetentionPolicies();
 
@@ -59,9 +84,9 @@ export async function POST(req: NextRequest) {
       },
       { headers: cors }
     );
-  } catch (err: any) {
+  } catch {
     return NextResponse.json(
-      { success: false, error: err.message },
+      { success: false, error: 'Retention settings unavailable' },
       { status: 500, headers: cors }
     );
   }

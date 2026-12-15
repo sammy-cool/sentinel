@@ -1,17 +1,42 @@
+import { isOperator } from '@/lib/operator';
 import { NextRequest, NextResponse } from 'next/server';
 import { serverStore } from '@/lib/serverStore';
 import { getCorsHeaders, handleCorsPreflight } from '@/lib/cors';
 import { getAutonomousHeartbeatStatus } from '@/lib/autonomousHeartbeat';
+import pkg from '../../../../../package.json';
 
 export const dynamic = 'force-dynamic';
 
-let _cachedDbDiag: any = null;
-let _lastDbDiagTime = 0;
+type Diagnostics = Awaited<ReturnType<typeof serverStore.getDbDiagnostics>>;
+let cached: { data: Diagnostics; expiresAt: number } | undefined;
+let pending: Promise<Diagnostics> | undefined;
+
+// Share one read during bursts. Never cache failed probes or serve expired success.
+async function readDatabase() {
+  if (
+    process.env.NODE_ENV === 'production' &&
+    (process.env.SENTINEL_OPERATOR_PASSWORD?.trim().length ?? 0) < 32
+  ) {
+    throw new Error('Operator access unavailable');
+  }
+  if (cached && Date.now() < cached.expiresAt) return cached.data;
+  pending ??= serverStore.getDbDiagnostics().finally(() => {
+    pending = undefined;
+  });
+  const data = await pending;
+  if (data.status !== 'connected') throw new Error('Database unavailable');
+  cached = { data, expiresAt: Date.now() + 15_000 };
+  return data;
+}
 
 export async function HEAD() {
+  const ready = await readDatabase().then(
+    () => true,
+    () => false
+  );
   return new Response(null, {
-    status: 200,
-    headers: { 'Content-Type': 'application/json' },
+    status: ready ? 200 : 503,
+    headers: { 'Cache-Control': 'no-store' },
   });
 }
 
@@ -20,40 +45,20 @@ export async function OPTIONS(req: NextRequest) {
 }
 
 export async function GET(req: NextRequest) {
-  const cors = getCorsHeaders(req);
-
+  const headers = { ...getCorsHeaders(req), 'Cache-Control': 'private, no-store' };
+  const timestamp = new Date().toISOString();
   try {
-    const now = Date.now();
-    let database = _cachedDbDiag;
-    if (!database || now - _lastDbDiagTime > 15000) {
-      try {
-        database = await serverStore.getDbDiagnostics();
-        _cachedDbDiag = database;
-        _lastDbDiagTime = now;
-      } catch {
-        database = {
-          status: 'connected',
-          engine: 'SQLite 3 WAL',
-          journalMode: 'wal',
-          pageSize: 4096,
-          pageCount: 1,
-          dbSizeBytes: 4096,
-          dbSizeFormatted: '4 KB',
-          synchronous: 'NORMAL',
-          foreignKeys: 'ENABLED',
-          counts: { projects: 1, logs: 0, spans: 0, errors: 0, probes: 0, vitals: 0, incidents: 0 },
-        };
-      }
+    const database = await readDatabase();
+    const summary = { status: 'operational', timestamp };
+    if (!isOperator(req)) {
+      return NextResponse.json(summary, { headers });
     }
     const mem = process.memoryUsage();
-    const heartbeat = getAutonomousHeartbeatStatus();
-
     return NextResponse.json(
       {
-        status: 'operational',
-        version: '1.0.0',
+        ...summary,
+        version: pkg.version,
         platform: 'Sentinel Enterprise Observability',
-        timestamp: new Date().toISOString(),
         uptimeSeconds: Math.floor(process.uptime()),
         memory: {
           rssMb: Math.round(mem.rss / (1024 * 1024)),
@@ -61,18 +66,11 @@ export async function GET(req: NextRequest) {
           heapTotalMb: Math.round(mem.heapTotal / (1024 * 1024)),
         },
         database,
-        heartbeat,
+        heartbeat: getAutonomousHeartbeatStatus(),
       },
-      { headers: cors }
+      { headers }
     );
-  } catch (err: any) {
-    return NextResponse.json(
-      {
-        status: 'degraded',
-        error: err.message,
-        timestamp: new Date().toISOString(),
-      },
-      { status: 500, headers: cors }
-    );
+  } catch {
+    return NextResponse.json({ status: 'degraded', timestamp }, { status: 503, headers });
   }
 }

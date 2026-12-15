@@ -1,68 +1,21 @@
-version: '3.8'
-
 services:
   sentinel:
     build:
       context: .
-      dockerfile: Dockerfile
-    container_name: sentinel-platform
+      args:
+        NEXT_PUBLIC_APP_URL: ${NEXT_PUBLIC_APP_URL:-http://127.0.0.1:3000}
     restart: unless-stopped
     ports:
-      - '3000:3000'
+      - '127.0.0.1:3000:3000'
     environment:
-      - NODE_ENV=production
-      - PORT=3000
-      - HOSTNAME=0.0.0.0
-      # Optional: External Database & Webhook Integrations
-      # - DATABASE_URL=postgres://sentinel:sentinel_secret@postgres:5432/sentinel_db
-      # - CLICKHOUSE_URL=http://clickhouse:8123
-      # - SLACK_WEBHOOK_URL=https://hooks.slack.com/services/...
-      # - DISCORD_WEBHOOK_URL=https://discord.com/api/webhooks/...
+      SENTINEL_OPERATOR_PASSWORD: ${SENTINEL_OPERATOR_PASSWORD:?Set the operator password}
+      NEXT_PUBLIC_APP_URL: ${NEXT_PUBLIC_APP_URL:-http://127.0.0.1:3000}
+      SENTINEL_DASHBOARD_URL: ${SENTINEL_DASHBOARD_URL:-http://127.0.0.1:3000}
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-}
+      TURSO_DATABASE_URL: ${TURSO_DATABASE_URL:-}
+      TURSO_AUTH_TOKEN: ${TURSO_AUTH_TOKEN:-}
     volumes:
-      - ./data:/app/data
-    healthcheck:
-      test: ['CMD', 'wget', '--spider', '-q', 'http://localhost:3000/api/v1/health']
-      interval: 15s
-      timeout: 5s
-      retries: 3
-      start_period: 10s
-
-  # Optional PostgreSQL Storage Profile (Run with: docker compose --profile postgres up)
-  postgres:
-    image: postgres:16-alpine
-    container_name: sentinel-postgres
-    profiles: ['postgres']
-    restart: unless-stopped
-    environment:
-      POSTGRES_USER: sentinel
-      POSTGRES_PASSWORD: sentinel_secret
-      POSTGRES_DB: sentinel_db
-    ports:
-      - '5432:5432'
-    volumes:
-      - postgres_data:/var/lib/postgresql/data
-    healthcheck:
-      test: ['CMD-SHELL', 'pg_isready -U sentinel -d sentinel_db']
-      interval: 10s
-      timeout: 5s
-      retries: 5
-
-  # Optional ClickHouse Storage Profile (Run with: docker compose --profile clickhouse up)
-  clickhouse:
-    image: clickhouse/clickhouse-server:latest
-    container_name: sentinel-clickhouse
-    profiles: ['clickhouse']
-    restart: unless-stopped
-    ports:
-      - '8123:8123'
-      - '9000:9000'
-    volumes:
-      - clickhouse_data:/var/lib/clickhouse
-    ulimits:
-      nofile:
-        soft: 262144
-        hard: 262144
+      - ${SENTINEL_DATA_VOLUME:-sentinel_data}:/app/data
 
 volumes:
-  postgres_data:
-  clickhouse_data:
+  sentinel_data:

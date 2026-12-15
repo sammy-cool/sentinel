@@ -1,3 +1,4 @@
+import { requireOperator } from '@/lib/operator';
 import { NextRequest, NextResponse } from 'next/server';
 import { getCorsHeaders, handleCorsPreflight, parseJsonRequest } from '@/lib/cors';
 import { validateOutboundHttpUrl } from '@/lib/outboundUrlPolicy';
@@ -9,6 +10,8 @@ export async function OPTIONS(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
+  const denied = requireOperator(req);
+  if (denied) return denied;
   const corsHeaders = getCorsHeaders(req);
   try {
     const parsed = await parseJsonRequest<{ url?: string }>(req);
@@ -81,7 +84,7 @@ export async function POST(req: NextRequest) {
             status: 'down',
             httpStatus: 0,
             latencyMs: durationMs,
-            error: e.message || 'Connection refused or timed out',
+            error: 'Connection refused or timed out',
             checkedAt: new Date().toISOString(),
           },
         },
@@ -105,9 +108,9 @@ export async function POST(req: NextRequest) {
       },
       { headers: corsHeaders }
     );
-  } catch (err: any) {
+  } catch {
     return NextResponse.json(
-      { success: false, error: err.message || 'Probe execution failure' },
+      { success: false, error: 'Probe execution failure' },
       { status: 500, headers: corsHeaders }
     );
   }

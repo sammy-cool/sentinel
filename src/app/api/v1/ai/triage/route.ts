@@ -1,3 +1,4 @@
+import { requireOperator } from '@/lib/operator';
 import { NextRequest, NextResponse } from 'next/server';
 import { choice, score, noul, TypeSafeClient } from '@typesafe-ai/sdk';
 import { getCorsHeaders, handleCorsPreflight, parseJsonRequest } from '@/lib/cors';
@@ -11,6 +12,8 @@ export async function OPTIONS(req: NextRequest) {
 export interface TelemetryTriagePayload {
   query?: string;
   p95Latency?: number;
+  p95?: number;
+  errors?: number;
   openErrorsCount?: number;
   unhealthyNodesCount?: number;
   activeIncidentsCount?: number;
@@ -18,7 +21,125 @@ export interface TelemetryTriagePayload {
   affectedUsers?: number;
 }
 
+function measurements(data: TelemetryTriagePayload) {
+  return {
+    p95LatencyMs: data.p95Latency ?? data.p95,
+    openErrorsCount: data.openErrorsCount ?? data.errors,
+    unhealthyNodesCount: data.unhealthyNodesCount,
+    activeIncidentsCount: data.activeIncidentsCount,
+    slowQueriesCount: data.slowQueriesCount,
+    affectedUsersCount: data.affectedUsers,
+  };
+}
+type Measurements = ReturnType<typeof measurements>;
+function valid(data: TelemetryTriagePayload) {
+  if (!data || typeof data !== 'object' || Array.isArray(data)) return false;
+  if (data.query !== undefined && typeof data.query !== 'string') return false;
+  const entries = Object.entries(measurements(data)).filter(([, value]) => value !== undefined);
+  return (
+    entries.length > 0 &&
+    entries.every(
+      ([key, value]) =>
+        typeof value === 'number' &&
+        Number.isFinite(value) &&
+        value >= 0 &&
+        (key === 'p95LatencyMs' || Number.isSafeInteger(value))
+    )
+  );
+}
+
+// Preserve category identifiers for clients. These labels are hypotheses, not diagnoses.
+function classify({
+  p95LatencyMs = 0,
+  openErrorsCount = 0,
+  unhealthyNodesCount = 0,
+  activeIncidentsCount = 0,
+  slowQueriesCount = 0,
+  affectedUsersCount = 0,
+}: Measurements) {
+  if (openErrorsCount > 5 || affectedUsersCount > 50)
+    return {
+      category: 'unhandled_runtime_exception',
+      severityScore: 4,
+      reason: 'More than five open errors or fifty affected users.',
+    };
+  if (slowQueriesCount > 3)
+    return {
+      category: 'database_saturation',
+      severityScore: 3,
+      reason: 'More than three slow queries.',
+    };
+  if (p95LatencyMs > 200)
+    return { category: 'latency_surge', severityScore: 3, reason: 'p95 latency exceeds 200 ms.' };
+  if (unhealthyNodesCount > 0)
+    return {
+      category: 'node_memory_leak',
+      severityScore: 2,
+      reason: 'Unhealthy nodes reported. Check memory and other possible causes.',
+    };
+  if (openErrorsCount > 0 || activeIncidentsCount > 0)
+    return {
+      category: 'unhandled_runtime_exception',
+      severityScore: 1,
+      reason: 'Open errors or active incidents reported.',
+    };
+  return {
+    category: 'nominal',
+    severityScore: 0,
+    reason: 'No threshold crossed in the submitted measurements.',
+  };
+}
+const severityLabels = ['P5', 'P4', 'P3', 'P2', 'P1'];
+
+async function remote(apiKey: string, telemetry: Measurements, userQuery?: string) {
+  const client = new TypeSafeClient({ apiKey });
+  const result = await client.systemOne({
+    state: {
+      telemetry: Object.fromEntries(
+        Object.entries({ ...telemetry, userQuery }).filter(
+          (pair): pair is [string, string | number] => pair[1] !== undefined
+        )
+      ),
+    },
+    questions: {
+      category: choice('What is the primary category of operational telemetry degradation?', {
+        latency_surge: null,
+        unhandled_runtime_exception: null,
+        database_saturation: null,
+        node_memory_leak: null,
+        nominal: null,
+      }),
+      severity: score('Rate the operational incident severity on standard enterprise scale', [
+        'p5_info',
+        'p4_low',
+        'p3_medium',
+        'p2_high',
+        'p1_critical',
+      ]),
+      isActionable: noul(
+        'Does this condition require immediate SRE paging or on-call intervention?'
+      ),
+    },
+  });
+
+  const { category, severity, isActionable } = result.answers;
+  const level = Math.round(severity.score);
+  if (!category.choice || !severityLabels[level] || !Number.isFinite(isActionable.noul))
+    throw new Error('Incomplete triage response');
+  return {
+    provider: 'typesafe-ai',
+    category: category.choice,
+    categoryConfidence: category.confidence ?? null,
+    severity: severityLabels[level],
+    severityScore: severity.score,
+    isActionable: isActionable.noul > 0.5,
+    actionabilityProbability: isActionable.noul,
+  };
+}
+
 export async function POST(req: NextRequest) {
+  const denied = requireOperator(req);
+  if (denied) return denied;
   const corsHeaders = getCorsHeaders(req);
   try {
     const parsed = await parseJsonRequest<TelemetryTriagePayload>(req);
@@ -30,136 +151,44 @@ export async function POST(req: NextRequest) {
     }
     const payload = parsed.data;
 
-    const p95 = payload.p95Latency ?? (payload as any).p95 ?? 42;
-    const errors = payload.openErrorsCount ?? (payload as any).errors ?? 0;
-    const degradedNodes = payload.unhealthyNodesCount ?? 0;
-    const incidents = payload.activeIncidentsCount ?? 0;
-    const slowQueries = payload.slowQueriesCount ?? 0;
-    const affectedUsers = payload.affectedUsers ?? 0;
-
-    // Check if TypeSafe API Key is present for remote System One inference
+    if (!valid(payload))
+      return NextResponse.json(
+        {
+          success: false,
+          error: 'Provide at least one nonnegative measurement. Counts must be whole numbers.',
+        },
+        { status: 400, headers: corsHeaders }
+      );
+    const telemetrySnapshot = measurements(payload);
     if (process.env.TYPESAFE_API_KEY) {
       try {
-        const client = new TypeSafeClient({
-          apiKey: process.env.TYPESAFE_API_KEY,
-        });
-
-        const result = await client.systemOne({
-          state: {
-            telemetry: {
-              p95LatencyMs: p95,
-              openErrorsCount: errors,
-              unhealthyNodesCount: degradedNodes,
-              activeIncidentsCount: incidents,
-              slowQueriesCount: slowQueries,
-              affectedUsersCount: affectedUsers,
-              userQuery: payload.query || 'Evaluate current system health and triage incidents',
-            },
-          },
-          questions: {
-            category: choice('What is the primary category of operational telemetry degradation?', {
-              latency_surge: null,
-              unhandled_runtime_exception: null,
-              database_saturation: null,
-              node_memory_leak: null,
-              nominal: null,
-            }),
-            severity: score('Rate the operational incident severity on standard enterprise scale', [
-              'p5_info',
-              'p4_low',
-              'p3_medium',
-              'p2_high',
-              'p1_critical',
-            ]),
-            isActionable: noul(
-              'Does this condition require immediate SRE paging or on-call intervention?'
-            ),
-          },
-        });
-
-        const categoryVal = result.answers.category.choice || 'nominal';
-        const severityIdx =
-          typeof result.answers.severity.score === 'number'
-            ? Math.round(result.answers.severity.score)
-            : 1;
-        const severityLabels = ['P5', 'P4', 'P3', 'P2', 'P1'];
-        const severityLabel = severityLabels[Math.min(Math.max(severityIdx, 0), 4)];
-        const isActionableVal = result.answers.isActionable.noul > 0.5;
-
-        return NextResponse.json({
-          success: true,
-          provider: 'typesafe-ai',
-          category: categoryVal,
-          categoryConfidence: result.answers.category.confidence ?? 0.95,
-          severity: severityLabel,
-          severityScore: result.answers.severity.score,
-          isActionable: isActionableVal,
-          actionabilityProbability: result.answers.isActionable.noul,
-          timestamp: new Date().toISOString(),
-        });
-      } catch (err: any) {
-        console.warn(
-          'TypeSafe remote call failed, falling back to calibrated deterministic engine:',
-          err?.message
+        const result = await remote(process.env.TYPESAFE_API_KEY, telemetrySnapshot, payload.query);
+        return NextResponse.json(
+          { success: true, ...result, timestamp: new Date().toISOString() },
+          { headers: corsHeaders }
         );
+      } catch {
+        console.warn('Remote triage unavailable. Using local thresholds.');
       }
     }
-
-    // Calibrated Local System One Judgment Engine (Deterministic Zero-Hallucination Fallback)
-    let category = 'nominal';
-    let categoryConfidence = 0.98;
-    let severityScore = 0; // 0 to 4 (P5 to P1)
-    let actionabilityProbability = 0.05;
-
-    if (errors > 5 || affectedUsers > 50) {
-      category = 'unhandled_runtime_exception';
-      categoryConfidence = 0.94;
-      severityScore = 4; // P1
-      actionabilityProbability = 0.96;
-    } else if (p95 > 200 || slowQueries > 3) {
-      category = slowQueries > 3 ? 'database_saturation' : 'latency_surge';
-      categoryConfidence = 0.91;
-      severityScore = 3; // P2
-      actionabilityProbability = 0.88;
-    } else if (degradedNodes > 0) {
-      category = 'node_memory_leak';
-      categoryConfidence = 0.86;
-      severityScore = 2; // P3
-      actionabilityProbability = 0.72;
-    } else if (errors > 0 || incidents > 0) {
-      category = 'unhandled_runtime_exception';
-      categoryConfidence = 0.85;
-      severityScore = 1; // P4
-      actionabilityProbability = 0.45;
-    }
-
-    const severityLabels = ['P5', 'P4', 'P3', 'P2', 'P1'];
-    const severity = severityLabels[severityScore];
-    const isActionable = actionabilityProbability >= 0.5;
-
+    const rule = classify(telemetrySnapshot);
     return NextResponse.json(
       {
         success: true,
-        provider: 'calibrated-local',
-        category,
-        categoryConfidence,
-        severity,
-        severityScore,
-        isActionable,
-        actionabilityProbability,
-        telemetrySnapshot: {
-          p95LatencyMs: p95,
-          openErrorsCount: errors,
-          unhealthyNodesCount: degradedNodes,
-          activeIncidentsCount: incidents,
-        },
+        provider: 'local-rules',
+        ...rule,
+        categoryConfidence: null,
+        actionabilityProbability: null,
+        severity: severityLabels[rule.severityScore],
+        isActionable: rule.severityScore >= 2,
+        telemetrySnapshot,
         timestamp: new Date().toISOString(),
       },
       { headers: corsHeaders }
     );
-  } catch (error: any) {
+  } catch {
     return NextResponse.json(
-      { success: false, error: error.message || 'Triage execution failed' },
+      { success: false, error: 'Triage execution failed' },
       { status: 500, headers: corsHeaders }
     );
   }
