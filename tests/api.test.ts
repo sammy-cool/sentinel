@@ -1,3 +1,5 @@
+import { db } from '../src/lib/db';
+import { configurationIssue } from '../src/lib/readiness';
 import { sep } from 'node:path';
 import { readdirSync } from 'node:fs';
 import { test } from 'node:test';
@@ -20,13 +22,33 @@ function telemetry(data: unknown) {
   });
 }
 
+test('Slow database checks share one pending read and return 503 within the probe budget', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  let release!: (value: null) => void;
+  const slow = new Promise<null>((resolve) => {
+    release = resolve;
+  });
+  const read = t.mock.method(db, 'queryOne', () => slow);
+  const requests = Promise.all([GET(new NextRequest(url)), HEAD()]);
+  t.mock.timers.tick(4000);
+  const [get, head] = await requests;
+  assert.equal(get.status, 503);
+  assert.equal(head.status, 503);
+  assert.equal(read.mock.callCount(), 1);
+  release(null);
+  await new Promise((resolve) => setImmediate(resolve));
+});
+
 test('Readiness fails closed on returned errors and exceptions, then recovers without exposing diagnostics', async (t) => {
   let reads = 0;
-  const read = t.mock.method(serverStore, 'getDbDiagnostics', async () => {
+  const diagnostics = t.mock.method(serverStore, 'getDbDiagnostics', async () => {
+    throw new Error('Operator only');
+  });
+  const read = t.mock.method(db, 'queryOne', async () => {
     reads++;
-    if (reads === 1) return { status: 'error', error: 'private' };
+    if (reads === 1) return null;
     if (reads === 2) throw new Error('private');
-    return { status: 'connected' };
+    return { has_projects: 0 };
   });
   const failed = await GET(new NextRequest(url));
   assert.equal(failed.status, 503);
@@ -36,7 +58,9 @@ test('Readiness fails closed on returned errors and exceptions, then recovers wi
   assert.equal(head.status, 200);
   assert.equal(recovered.status, 200);
   assert.deepEqual(Object.keys(await recovered.json()).sort(), ['status', 'timestamp']);
+  assert.equal((await HEAD()).status, 200);
   assert.equal(read.mock.callCount(), 3);
+  assert.equal(diagnostics.mock.callCount(), 0);
 });
 
 test('Grouped and array batches validate every project before writing', async (t) => {
@@ -109,4 +133,15 @@ test('Every console route requires authentication before processing a request', 
     if (previous === undefined) delete process.env.SENTINEL_OPERATOR_PASSWORD;
     else process.env.SENTINEL_OPERATOR_PASSWORD = previous;
   }
+});
+
+test('Production readiness identifies missing configuration without disclosing secrets', () => {
+  const env = { NODE_ENV: 'production', RENDER: 'true', SENTINEL_OPERATOR_PASSWORD: 'short' };
+  assert.match(configurationIssue(env) ?? '', /SENTINEL_OPERATOR_PASSWORD/);
+  env.SENTINEL_OPERATOR_PASSWORD = 'a'.repeat(32);
+  assert.match(configurationIssue(env) ?? '', /TURSO_DATABASE_URL/);
+  assert.equal(configurationIssue({ ...env, DATA_DIR: '/persistent' }), undefined);
+  const remote = { ...env, TURSO_DATABASE_URL: 'libsql://example.turso.io' };
+  assert.match(configurationIssue(remote) ?? '', /TURSO_AUTH_TOKEN/);
+  assert.equal(configurationIssue({ ...remote, TURSO_AUTH_TOKEN: 'test' }), undefined);
 });

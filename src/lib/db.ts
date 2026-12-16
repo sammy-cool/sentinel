@@ -599,12 +599,14 @@ export async function seedInitialData(client: Client = getRawDbClient()): Promis
 }
 
 export async function initSchema(client: Client = getRawDbClient()): Promise<void> {
-  try {
-    await client.execute('PRAGMA journal_mode = WAL;');
-    await client.execute('PRAGMA synchronous = NORMAL;');
-    await client.execute('PRAGMA busy_timeout = 10000;');
-    await client.execute('PRAGMA cache_size = -4000;');
-  } catch (_) {}
+  if (!isTursoActive()) {
+    try {
+      await client.execute('PRAGMA journal_mode = WAL;');
+      await client.execute('PRAGMA synchronous = NORMAL;');
+      await client.execute('PRAGMA busy_timeout = 10000;');
+      await client.execute('PRAGMA cache_size = -4000;');
+    } catch (_) {}
+  }
   await client.executeMultiple(SCHEMA_DDL);
   await runMigrations(client);
 }

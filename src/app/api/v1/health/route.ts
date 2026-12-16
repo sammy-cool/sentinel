@@ -1,3 +1,4 @@
+import { isReady } from '@/lib/readiness';
 import { isOperator } from '@/lib/operator';
 import { NextRequest, NextResponse } from 'next/server';
 import { serverStore } from '@/lib/serverStore';
@@ -12,13 +13,7 @@ let cached: { data: Diagnostics; expiresAt: number } | undefined;
 let pending: Promise<Diagnostics> | undefined;
 
 // Share one read during bursts. Never cache failed probes or serve expired success.
-async function readDatabase() {
-  if (
-    process.env.NODE_ENV === 'production' &&
-    (process.env.SENTINEL_OPERATOR_PASSWORD?.trim().length ?? 0) < 32
-  ) {
-    throw new Error('Operator access unavailable');
-  }
+async function readDiagnostics() {
   if (cached && Date.now() < cached.expiresAt) return cached.data;
   pending ??= serverStore.getDbDiagnostics().finally(() => {
     pending = undefined;
@@ -30,10 +25,7 @@ async function readDatabase() {
 }
 
 export async function HEAD() {
-  const ready = await readDatabase().then(
-    () => true,
-    () => false
-  );
+  const ready = await isReady();
   return new Response(null, {
     status: ready ? 200 : 503,
     headers: { 'Cache-Control': 'no-store' },
@@ -48,11 +40,14 @@ export async function GET(req: NextRequest) {
   const headers = { ...getCorsHeaders(req), 'Cache-Control': 'private, no-store' };
   const timestamp = new Date().toISOString();
   try {
-    const database = await readDatabase();
+    if (!(await isReady())) {
+      return NextResponse.json({ status: 'degraded', timestamp }, { status: 503, headers });
+    }
     const summary = { status: 'operational', timestamp };
     if (!isOperator(req)) {
       return NextResponse.json(summary, { headers });
     }
+    const database = await readDiagnostics();
     const mem = process.memoryUsage();
     return NextResponse.json(
       {

@@ -39,3 +39,11 @@ Use a separate database per trust boundary. The shared operator credential grant
 2. After deploying, verify readiness, authentication and ingestion with a dedicated test project. Check the event appears in the intended project after a restart. Verify outbound integrations only against destinations you control.
 3. Monitor response errors, latency, memory, database size, retention and alert delivery independently. If checks fail, stop new writes, preserve the affected data and compare schema changes before rolling back application code.
 4. The optional [Nginx gateway](../deploy/nginx/nginx.conf) limits ingestion per connecting address. A reverse proxy can group clients under one address. Configure trusted proxy handling and rate limits at the outer edge for your network. [Docker port publishing](https://docs.docker.com/engine/network/port-publishing/) describes the host binding model.
+
+## Render health checks
+
+Keep the health check at `/api/v1/health`. In production, set `SENTINEL_OPERATOR_PASSWORD` to a random value with at least 32 characters after trimming. For Turso, set `TURSO_DATABASE_URL` and a write-capable `TURSO_AUTH_TOKEN` for that database. For SQLite, mount persistent storage at `DATA_DIR`.
+
+Public GET and HEAD share one database read after schema initialization. A check that waits four seconds returns 503 while the underlying initialization continues. Look for `[readiness]` in the new instance's logs. A single timeout during startup may clear on the next check. If failures continue, verify the environment, database access and migration permissions. Keep credentials out of logs and support tickets.
+
+Confirm the new commit is live in Render before testing. Expect 200 from the public health endpoint and 401 from an unauthenticated request to `/dashboard`.
