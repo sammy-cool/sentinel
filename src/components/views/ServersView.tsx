@@ -16,20 +16,24 @@ import {
 } from 'lucide-react';
 
 export function ServersView() {
-  const { servers, setActiveTab } = useTelemetry();
+  const { servers, projects, setActiveTab } = useTelemetry();
 
   // Deduplicate nodes by name, retaining the latest reported node
   const uniqueServers = React.useMemo(() => {
     const map = new Map<string, (typeof servers)[0]>();
     for (const s of servers) {
-      map.set(s.name, s);
+      map.set(JSON.stringify([s.projectId, s.name]), s);
     }
     return Array.from(map.values());
   }, [servers]);
 
-  const [selectedNodeId, setSelectedNodeId] = useState<string>(uniqueServers[0]?.id || '');
+  const [selectedNodeId, setSelectedNodeId] = useState<string>(
+    uniqueServers[0] ? JSON.stringify([uniqueServers[0].projectId, uniqueServers[0].id]) : ''
+  );
   const activeNode =
-    uniqueServers.find((s) => s.id === selectedNodeId) || uniqueServers[0] || servers[0];
+    uniqueServers.find((s) => JSON.stringify([s.projectId, s.id]) === selectedNodeId) ||
+    uniqueServers[0] ||
+    servers[0];
 
   const healthyCount = uniqueServers.filter((s) => s.status === 'healthy').length;
   const degradedCount = uniqueServers.length - healthyCount;
@@ -74,19 +78,22 @@ export function ServersView() {
           </div>
         ) : (
           uniqueServers.map((node) => {
-            const isSelected = node.id === activeNode?.id;
+            const isSelected =
+              node.id === activeNode?.id && node.projectId === activeNode?.projectId;
             const isDegraded = node.status === 'degraded';
             return (
-              <div
-                key={node.id}
-                onClick={() => setSelectedNodeId(node.id)}
-                className={`p-4 rounded-xl border transition-all cursor-pointer ${
+              <button
+                type="button"
+                aria-pressed={isSelected}
+                key={JSON.stringify([node.projectId, node.id])}
+                onClick={() => setSelectedNodeId(JSON.stringify([node.projectId, node.id]))}
+                className={`min-h-[44px] min-w-[44px] text-left p-4 rounded-xl border transition-all cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-forest-700 ${
                   isSelected
                     ? 'border-forest-700 bg-forest-50/50 shadow-soft ring-1 ring-forest-700'
                     : 'border-border bg-white hover:border-ink-300'
                 }`}
               >
-                <div className="flex items-center justify-between">
+                <span className="flex items-center justify-between">
                   <span className="font-mono text-xs font-bold text-ink-900 truncate">
                     {node.name}
                   </span>
@@ -95,20 +102,31 @@ export function ServersView() {
                       isDegraded ? 'bg-coral-500 animate-pulse' : 'bg-forest-600'
                     }`}
                   />
-                </div>
-                <div className="text-[11px] text-ink-500 mt-0.5">{node.role}</div>
+                </span>
+                <span className="block text-[11px] text-ink-500 mt-0.5">{node.role}</span>
+                {node.projectId && (
+                  <span className="block text-[11px] text-ink-600 break-all">
+                    Project:{' '}
+                    {projects.find((project) => project.id === node.projectId)?.name ??
+                      node.projectId}
+                  </span>
+                )}
 
-                <div className="mt-4 grid grid-cols-2 gap-2 text-xs pt-3 border-t border-border-subtle">
-                  <div>
+                <span className="mt-4 grid grid-cols-2 gap-2 text-xs pt-3 border-t border-border-subtle">
+                  <span className="block">
                     <span className="text-[10px] text-ink-400">CPU Usage</span>
-                    <div className="font-mono font-bold text-ink-900">{node.cpuPercent}%</div>
-                  </div>
-                  <div>
+                    <span className="block font-mono font-bold text-ink-900">
+                      {node.cpuPercent}%
+                    </span>
+                  </span>
+                  <span className="block">
                     <span className="text-[10px] text-ink-400">Event Loop</span>
-                    <div className="font-mono font-bold text-ink-900">{node.eventLoopLagMs}ms</div>
-                  </div>
-                </div>
-              </div>
+                    <span className="block font-mono font-bold text-ink-900">
+                      {node.eventLoopLagMs}ms
+                    </span>
+                  </span>
+                </span>
+              </button>
             );
           })
         )}

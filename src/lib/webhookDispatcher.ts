@@ -1,4 +1,5 @@
-import { validateOutboundHttpUrl } from './outboundUrlPolicy';
+import { parseOutboundHttpUrl } from './outboundUrlPolicy';
+import { OutboundDestinationError, requestOutboundHttpStatus } from './outboundHttp';
 
 export interface WebhookAlertPayload {
   incidentId: string;
@@ -84,7 +85,7 @@ export async function dispatchWebhookAlert(
   try {
     let targetUrl: URL;
     try {
-      targetUrl = await validateOutboundHttpUrl(webhookUrl);
+      targetUrl = parseOutboundHttpUrl(webhookUrl);
     } catch {
       return {
         success: false,
@@ -104,21 +105,24 @@ export async function dispatchWebhookAlert(
       body = buildGenericPayload(alert);
     }
 
-    const res = await fetch(targetUrl, {
+    const res = await requestOutboundHttpStatus(targetUrl, {
       method: 'POST',
-      redirect: 'error',
       signal: AbortSignal.timeout(10_000),
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
     });
 
-    // Only the status is needed; do not buffer or surface untrusted response content.
-    await res.body?.cancel().catch(() => {});
     if (res.ok) {
       return { success: true, status: res.status };
     }
     return { success: false, status: res.status, error: 'Failed to dispatch webhook' };
   } catch (error: any) {
-    return { success: false, error: error.message || 'Webhook network dispatch exception' };
+    return {
+      success: false,
+      error:
+        error instanceof OutboundDestinationError
+          ? 'Invalid webhook URL'
+          : error.message || 'Webhook network dispatch exception',
+    };
   }
 }

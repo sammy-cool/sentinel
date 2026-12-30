@@ -13,6 +13,7 @@ const suites = {
     'operator.test.ts',
     'request-body.test.ts',
     'heartbeat.test.ts',
+    'outbound-http.test.ts',
   ],
   ui: ['sentinel-ui.test.tsx'],
   e2e: ['sentinel-e2e.test.js'],

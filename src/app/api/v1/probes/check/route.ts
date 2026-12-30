@@ -1,7 +1,8 @@
 import { requireOperator } from '@/lib/operator';
 import { NextRequest, NextResponse } from 'next/server';
 import { getCorsHeaders, handleCorsPreflight, parseJsonRequest } from '@/lib/cors';
-import { validateOutboundHttpUrl } from '@/lib/outboundUrlPolicy';
+import { parseOutboundHttpUrl } from '@/lib/outboundUrlPolicy';
+import { OutboundDestinationError, requestOutboundHttpStatus } from '@/lib/outboundHttp';
 
 export const dynamic = 'force-dynamic';
 
@@ -32,7 +33,7 @@ export async function POST(req: NextRequest) {
 
     let targetUrl: URL;
     try {
-      targetUrl = await validateOutboundHttpUrl(url);
+      targetUrl = parseOutboundHttpUrl(url);
     } catch (error) {
       return NextResponse.json(
         {
@@ -51,11 +52,10 @@ export async function POST(req: NextRequest) {
     try {
       const controller = new AbortController();
       const timeoutId = setTimeout(() => controller.abort(), 10000);
-      let res: Response;
+      let res: Pick<Response, 'status' | 'headers' | 'ok'>;
       try {
-        res = await fetch(targetUrl, {
+        res = await requestOutboundHttpStatus(targetUrl, {
           method: 'GET',
-          redirect: 'error',
           signal: controller.signal,
           headers: {
             'User-Agent': 'Sentinel-Synthetic-Probe/2.4 (+https://sentinel-observability.com)',
@@ -75,6 +75,11 @@ export async function POST(req: NextRequest) {
         }
       });
     } catch (e: any) {
+      if (e instanceof OutboundDestinationError)
+        return NextResponse.json(
+          { success: false, error: e.message },
+          { status: 400, headers: corsHeaders }
+        );
       const durationMs = Math.round(performance.now() - startTime);
       return NextResponse.json(
         {

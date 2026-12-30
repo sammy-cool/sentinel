@@ -48,6 +48,17 @@ The [Node SDK](packages/node-sdk) is a pre-release CommonJS library distributed 
 
 In **Integrations**, select **OpenTelemetry OTLP** to generate a Collector configuration for traces and logs. Export the project ingestion key as `SENTINEL_INGESTION_KEY` in the Collector process environment. The example listens for local OTLP/HTTP traffic on `127.0.0.1:4318` and uses the [OTLP HTTP exporter](https://github.com/open-telemetry/opentelemetry-collector/tree/main/exporter/otlphttpexporter) with `encoding: json` and `compression: none` when sending to Sentinel. The handlers accept selected OTLP JSON fields and limit request bodies to 1 MB; keep batches small and test the exporter against a private project. Protobuf ingestion and OTLP metrics persistence are not supported. For a remote Collector deployment, configure the receiver's binding and network access for that environment.
 
+#### Optional first-run Collector smoke
+
+After a production build, run the opt-in smoke from a clean checkout without any `.env` files. Download and verify the platform-appropriate **OTLP-only Collector 0.167.0** executable from its [official release](https://github.com/open-telemetry/opentelemetry-collector-releases/releases/tag/v0.167.0) using the published SHA-256 for that asset. Install no new npm dependencies. Keep local port 4318 free for the receiver.
+
+```bash
+npm run build
+SENTINEL_COLLECTOR_BIN=/absolute/path/to/otelcol-otlp node --import tsx scripts/verify-collector.cjs
+```
+
+The smoke starts the built Sentinel on loopback, generates random test-only credentials in a disposable SQLite workspace, selects a test project and copies the actual rendered Integrations snippet through a test clipboard. It runs the Collector's configuration validator, submits a synthetic log and trace to the Collector, checks the outgoing HTTP payload type and Sentinel acceptance results, and confirms persisted project-scoped rows via the authenticated stream and SQLite. It stops test processes and removes the disposable data on completion. It neither contacts a production instance nor publishes data, and is intentionally separate from `npm test` because it requires a verified external binary.
+
 ## Deployment
 
 ### Render

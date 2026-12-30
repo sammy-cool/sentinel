@@ -1,13 +1,16 @@
 import { promises as dns } from 'node:dns';
+import { BlockList, isIP } from 'node:net';
 
 const privateIpv4Ranges = [
   /^0\./,
   /^10\./,
+  /^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./,
   /^127\./,
   /^169\.254\./,
   /^172\.(1[6-9]|2\d|3[0-1])\./,
   /^192\.0\.0\./,
   /^192\.0\.2\./,
+  /^192\.88\.99\./,
   /^192\.168\./,
   /^198\.1[89]\./,
   /^198\.51\.100\./,
@@ -22,23 +25,40 @@ function isPrivateIpv4(address: string): boolean {
   return privateIpv4Ranges.some((range) => range.test(address));
 }
 
-function isPrivateIpv6(address: string): boolean {
-  const normalized = address.toLowerCase();
-  return (
-    normalized === '::1' ||
-    normalized === '::' ||
-    normalized.startsWith('fc') ||
-    normalized.startsWith('fd') ||
-    normalized.startsWith('fe80:') ||
-    normalized.startsWith('::ffff:127.')
-  );
+// These are IANA network prefixes, not hardcoded service endpoints.
+function ipv6Networks(cidrs: string[]): BlockList {
+  const list = new BlockList();
+  for (const cidr of cidrs) {
+    const [network, prefix] = cidr.split('/');
+    list.addSubnet(network, Number(prefix), 'ipv6');
+  }
+  return list;
 }
+
+// Static IANA CIDRs are necessary security policy data, not configurable endpoints.
+// eslint-disable-next-line sonarjs/no-hardcoded-ip
+const publicIpv6 = ipv6Networks(['2000::/3']);
+// eslint-disable-next-line sonarjs/no-hardcoded-ip
+const specialIpv6 = ipv6Networks(['2001::/23', '2001:db8::/32', '2002::/16', '3fff::/20']);
 
 function isPrivateAddress(address: string, family: number): boolean {
-  return family === 4 ? isPrivateIpv4(address) : isPrivateIpv6(address);
+  if (isIP(address) !== family || ![4, 6].includes(family)) return true;
+  if (family === 4) return isPrivateIpv4(address);
+  // Exclude non-global IPv6, mapped IPv4, and special-use global prefixes.
+  return !publicIpv6.check(address, 'ipv6') || specialIpv6.check(address, 'ipv6');
 }
 
-function allowsPrivateNetworkTargets(env: Record<string, string | undefined>): boolean {
+export function checkedOutboundAddresses(addresses: { address: string; family: number }[]) {
+  if (
+    addresses.length === 0 ||
+    addresses.some(({ address, family }) => isPrivateAddress(address, family))
+  ) {
+    throw new Error('Private network destinations are not allowed');
+  }
+  return addresses;
+}
+
+export function allowsPrivateNetworkTargets(env: Record<string, string | undefined>): boolean {
   return env.SENTINEL_ALLOW_PRIVATE_PROBES === 'true';
 }
 
@@ -50,10 +70,22 @@ function allowsPrivateNetworkTargets(env: Record<string, string | undefined>): b
  * deployments probing their own local services) — it must never be enabled on a public
  * multi-tenant instance. `env` is injectable for tests; callers default to `process.env`.
  */
-export async function validateOutboundHttpUrl(
+export function parseOutboundHttpUrl(
   rawUrl: string,
   env: Record<string, string | undefined> = process.env
-): Promise<URL> {
+): URL {
+  const url = parseUrl(rawUrl);
+  if (!allowsPrivateNetworkTargets(env)) {
+    const hostname = url.hostname.toLowerCase().replace(/^\[|\]$/g, '');
+    if (hostname === 'localhost' || hostname.endsWith('.localhost'))
+      throw new Error('Private network destinations are not allowed');
+    const family = isIP(hostname);
+    if (family) checkedOutboundAddresses([{ address: hostname, family }]);
+  }
+  return url;
+}
+
+function parseUrl(rawUrl: string): URL {
   let url: URL;
   try {
     url = new URL(rawUrl);
@@ -68,15 +100,17 @@ export async function validateOutboundHttpUrl(
     throw new Error('Credential-bearing URLs are not supported');
   }
 
-  if (allowsPrivateNetworkTargets(env)) {
-    return url;
-  }
+  return url;
+}
 
-  const hostname = url.hostname.toLowerCase();
-  if (hostname === 'localhost' || hostname.endsWith('.localhost')) {
-    throw new Error('Private network destinations are not allowed');
-  }
-
+export async function validateOutboundHttpUrl(
+  rawUrl: string,
+  env: Record<string, string | undefined> = process.env
+): Promise<URL> {
+  const url = parseOutboundHttpUrl(rawUrl, env);
+  if (allowsPrivateNetworkTargets(env)) return url;
+  const hostname = url.hostname.replace(/^\[|\]$/g, '');
+  if (isIP(hostname)) return url;
   let addresses: { address: string; family: number }[];
   try {
     addresses = await dns.lookup(hostname, { all: true, verbatim: true });
@@ -84,12 +118,6 @@ export async function validateOutboundHttpUrl(
     throw new Error('Destination hostname could not be resolved');
   }
 
-  const resolvesToPrivateAddress = addresses.some(({ address, family }) =>
-    isPrivateAddress(address, family)
-  );
-  if (addresses.length === 0 || resolvesToPrivateAddress) {
-    throw new Error('Private network destinations are not allowed');
-  }
-
+  checkedOutboundAddresses(addresses);
   return url;
 }

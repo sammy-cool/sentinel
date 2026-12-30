@@ -4,7 +4,8 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { db, getRawDbClient, ensureDbInitialized } from '../src/lib/db';
+import { createClient } from '@libsql/client';
+import { db, getRawDbClient, ensureDbInitialized, initSchema } from '../src/lib/db';
 import { serverStore } from '../src/lib/serverStore';
 
 // Keep direct runs isolated too. The runner owns the parent and removes it after process exit.
@@ -49,14 +50,23 @@ test('Saved retention applies during scheduled pruning', async () => {
 });
 
 test('Trace IDs shared between projects stay separate and span updates are scoped', async () => {
+  for (const id of ['a', 'b'])
+    await serverStore.addProject({ id, name: id, platform: 'nextjs', environment: 'production' });
   const span = { name: 'query', service: 'api', durationMs: 15, traceId: 'shared' };
   await serverStore.recordSpan({ ...span, id: 'one', projectId: 'a' });
   await serverStore.recordSpan({ ...span, id: 'two', projectId: 'b', durationMs: 50 });
   await serverStore.recordSpan({ ...span, id: 'one', projectId: 'b', durationMs: 100 });
+  await serverStore.recordSpan({
+    ...span,
+    id: 'one',
+    projectId: 'a',
+    traceId: 'different',
+    durationMs: 20,
+  });
   const traces = await serverStore.getTraces(10, 'a');
-  assert.equal(traces[0].durationMs, 15);
-  assert.equal(traces[0].rootSpan.children?.length, 0);
-  assert.equal((await serverStore.getTraces(10, 'b'))[0].durationMs, 50);
+  assert.equal(traces.find((t) => t.traceId === 'shared')?.durationMs, 15);
+  assert.equal(traces.find((t) => t.traceId === 'different')?.durationMs, 20);
+  assert.equal((await serverStore.getTraces(10, 'b'))[0].durationMs, 100);
 });
 
 test('Deleting a project rolls back on failure and removes all its probes on success', async () => {
@@ -213,7 +223,7 @@ test('Fleet reads preserve project isolation and never delete stale nodes', asyn
   };
   await serverStore.recordServerNode({ ...heartbeat, id: 'fleet-old', projectId: 'fleet-a' });
   await serverStore.recordServerNode({ ...heartbeat, id: 'fleet-new', projectId: 'fleet-a' });
-  await serverStore.recordServerNode({ ...heartbeat, id: 'fleet-other', projectId: 'fleet-b' });
+  await serverStore.recordServerNode({ ...heartbeat, id: 'fleet-new', projectId: 'fleet-b' });
   await serverStore.recordServerNode({
     ...heartbeat,
     name: 'stale-node',
@@ -236,7 +246,7 @@ test('Fleet reads preserve project isolation and never delete stale nodes', asyn
   const nodes = await serverStore.getServerNodes();
   assert.deepEqual(
     nodes.filter((node) => node.name === heartbeat.name).map((node) => node.id),
-    ['fleet-new', 'fleet-other']
+    ['fleet-new', 'fleet-new']
   );
   assert.ok(nodes.some((node) => node.id === 'node-api-fleet-test'));
   assert.ok(!nodes.some((node) => node.id === 'fleet-stale'));
@@ -250,4 +260,110 @@ test('Fleet reads preserve project isolation and never delete stale nodes', asyn
   assert.ok(
     await db.prepare('SELECT id FROM server_nodes WHERE id = ?').get('node-api-fleet-test')
   );
+});
+
+test('Scoped legacy keys migrate atomically, preserve rowids and reopen without losing data', async () => {
+  const url = 'file:' + join(dir, 'legacy-keys.db');
+  let client = createClient({ url });
+  await initSchema(client);
+  await client.execute(
+    "INSERT INTO projects(id,name,slug,platform,environment,ingestion_key,domain) VALUES ('legacy','Legacy','legacy','nodejs','production','legacy-key','example.com')"
+  );
+  for (const table of ['telemetry_spans', 'server_nodes']) {
+    const row = (
+      await client.execute({ sql: 'SELECT sql FROM sqlite_schema WHERE name=?', args: [table] })
+    ).rows[0];
+    const oldDdl = String(row.sql)
+      .replace('id TEXT NOT NULL', 'id TEXT PRIMARY KEY')
+      .replace(/,\s*PRIMARY KEY \([^)]*\)/, '');
+    await client.batch(
+      [
+        'DROP TRIGGER delete_project_data',
+        `DROP TABLE ${table}`,
+        oldDdl,
+        'CREATE TRIGGER delete_project_data AFTER DELETE ON projects BEGIN DELETE FROM telemetry_spans WHERE project_id=OLD.id; DELETE FROM server_nodes WHERE project_id=OLD.id; END',
+      ],
+      'write'
+    );
+  }
+  await client.execute(
+    "INSERT INTO telemetry_spans(rowid,id,project_id,trace_id,name,service,duration_ms) VALUES(41,'span','legacy','trace','query','api',15)"
+  );
+  await client.execute(
+    "INSERT INTO server_nodes(rowid,id,project_id,name,role,cpu_percent,ram_percent,heap_used_mb,heap_total_mb,event_loop_lag_ms,disk_usage_percent,network_throughput_mb,uptime_hours) VALUES(42,NULL,'legacy','worker','worker',1,2,3,4,5,6,7,8)"
+  );
+  await client.execute('CREATE INDEX custom_span_name ON telemetry_spans(name)');
+  await client.execute('CREATE VIEW custom_span_view AS SELECT id FROM telemetry_spans');
+  await assert.rejects(initSchema(client), /custom views or external triggers/);
+  assert.equal((await client.execute('SELECT id FROM custom_span_view')).rows[0].id, 'span');
+  await client.execute('DROP VIEW custom_span_view');
+  await client.execute(
+    'CREATE TABLE custom_span_link (span_id TEXT REFERENCES TELEMETRY_SPANS(id) ON DELETE CASCADE)'
+  );
+  await client.execute("INSERT INTO custom_span_link VALUES ('span')");
+  await assert.rejects(initSchema(client), /custom foreign keys/);
+  assert.equal(
+    (await client.execute('SELECT span_id FROM custom_span_link')).rows[0].span_id,
+    'span'
+  );
+  await client.execute('DROP TABLE custom_span_link');
+  await assert.rejects(initSchema(client), /NOT NULL/);
+  assert.equal(
+    (await client.execute("SELECT rowid FROM telemetry_spans WHERE id='span'")).rows[0].rowid,
+    41
+  );
+  assert.equal(
+    (await client.execute('PRAGMA table_info(telemetry_spans)')).rows.filter(
+      (row) => Number(row.pk) > 0
+    ).length,
+    1
+  );
+  await client.execute("UPDATE server_nodes SET id='node' WHERE rowid=42");
+  await initSchema(client);
+  client.close();
+  client = createClient({ url });
+  try {
+    await initSchema(client);
+    assert.equal(
+      (await client.execute("SELECT rowid FROM telemetry_spans WHERE id='span'")).rows[0].rowid,
+      41
+    );
+    assert.equal(
+      (await client.execute("SELECT rowid FROM server_nodes WHERE id='node'")).rows[0].rowid,
+      42
+    );
+    assert.ok(
+      (await client.execute('PRAGMA index_list(telemetry_spans)')).rows.some(
+        (row) => row.name === 'idx_spans_proj_trace'
+      )
+    );
+    assert.ok(
+      (await client.execute('PRAGMA index_list(telemetry_spans)')).rows.some(
+        (row) => row.name === 'custom_span_name'
+      )
+    );
+    await client.execute("DELETE FROM projects WHERE id='legacy'");
+    assert.equal(
+      (await client.execute('SELECT count(*) AS count FROM telemetry_spans')).rows[0].count,
+      0
+    );
+    assert.equal(
+      (await client.execute('SELECT count(*) AS count FROM server_nodes')).rows[0].count,
+      0
+    );
+    await assert.rejects(
+      client.execute(
+        "INSERT INTO telemetry_spans(id,project_id,trace_id,name,service,duration_ms) VALUES('late','legacy','trace','query','api',15)"
+      ),
+      /Telemetry project does not exist/
+    );
+    await assert.rejects(
+      client.execute(
+        "INSERT INTO server_nodes(id,project_id,name,role,cpu_percent,ram_percent,heap_used_mb,heap_total_mb,event_loop_lag_ms,disk_usage_percent,network_throughput_mb,uptime_hours) VALUES('late','legacy','worker','worker',1,2,3,4,5,6,7,8)"
+      ),
+      /Telemetry project does not exist/
+    );
+  } finally {
+    client.close();
+  }
 });

@@ -162,6 +162,7 @@ export type DatabaseMetric = {
 
 export type ServerFleetNode = {
   id: string;
+  projectId?: string;
   name: string;
   role: string;
   cpuPercent: number;

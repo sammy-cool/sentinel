@@ -36,11 +36,13 @@ Use a separate database per trust boundary. The shared operator credential grant
 ## Operating checks
 
 1. Before an upgrade, capture the running revision and configuration names, take a restorable backup and test on a copy. Do not put production credentials in the test environment.
-2. After deploying, verify readiness, authentication and ingestion with a dedicated test project. Check the event appears in the intended project after a restart. Verify outbound integrations only against destinations you control. Alert webhooks reject redirects and time out after ten seconds of fetch processing; configure the final destination URL directly.
+2. After deploying, verify readiness, authentication and ingestion with a dedicated test project. Check the event appears in the intended project after a restart. Verify outbound integrations only against destinations you control. Alert webhooks and synthetic probes reject redirects and set request deadlines. In the default public-only mode the socket consumes the same checked DNS addresses, while preserving the original hostname for TLS and HTTP; the explicit private-network opt-in allows private services and must remain off on public deployments. Configure the final destination URL directly.
 3. Monitor response errors, latency, memory, database size, retention and alert delivery independently. If checks fail, stop new writes, preserve the affected data and compare schema changes before rolling back application code.
 4. The optional [Nginx gateway](../deploy/nginx/nginx.conf) limits ingestion per connecting address. A reverse proxy can group clients under one address. Configure trusted proxy handling and rate limits at the outer edge for your network. [Docker port publishing](https://docs.docker.com/engine/network/port-publishing/) describes the host binding model.
 
 ## Render health checks
+
+See the [Render availability and release runbook](RENDER-OPERATIONS.md) for provider suspension, workspace usage limits and incident recovery.
 
 Keep the health check at `/api/v1/health`. In production, set `SENTINEL_OPERATOR_PASSWORD` to a random value with at least 32 characters after trimming. For Turso, set `TURSO_DATABASE_URL` and a write-capable `TURSO_AUTH_TOKEN` for that database. For SQLite, mount persistent storage at `DATA_DIR`.
 
@@ -49,3 +51,11 @@ Public GET and HEAD share one database read after schema initialization. A check
 Confirm the new commit is live in Render before testing. Expect 200 from the public health endpoint and 401 from an unauthenticated request to `/dashboard`.
 
 Operator-only health diagnostics show the active heartbeat target and interval when running. A `lastStatusCode` of `0` records a failed network request; `null` means no heartbeat attempt has completed yet.
+
+### Scoped telemetry identity migration
+
+Span identity is now `(project_id, trace_id, id)`; server node identity is `(project_id, id)`. External IDs and existing row IDs remain unchanged, including existing orphan records. The startup migration rebuilds only these two tables inside a write transaction, preserving stored rows, indexes and the project cascade trigger using SQLite’s create-copy-drop-rename procedure. Legacy databases with custom views, external triggers, or foreign keys involving either target table are conservatively blocked before rebuilding; review these dependencies with the database owner, rather than disabling or dropping them automatically. New span and node inserts referencing a missing project are rejected by database triggers, including an ingestion request that was authenticated just before project deletion.
+
+Before upgrading an existing installation, stop other writers and create and verify a complete provider-managed or SQLite backup. Ensure the database has enough space and execution time to copy both tables; large remote databases should be migrated during a controlled maintenance window. The migration is idempotent and rolls back both table rebuilds on error. A legacy record with a NULL external ID cannot be safely assigned an identity automatically and will block migration; inspect and resolve it from backup evidence rather than deleting it blindly. Any historic cross-project collisions already discarded cannot be recovered from the new schema. Existing orphan records are retained rather than silently removed.
+
+The old binary uses `ON CONFLICT(id)`, which is incompatible with the composite keys. Do not run mixed old/new app versions against the upgraded database. To roll back, restore the verified pre-upgrade backup with the old binary; that restore discards writes made after the snapshot, so preserve a copy of the upgraded database and reconcile later telemetry before rollback if needed. No production database migration or remote Turso recovery has been executed as part of local verification.

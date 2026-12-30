@@ -22,6 +22,51 @@ export function isTursoActive(env: Record<string, string | undefined> = process.
   return getTursoConfig(env) !== null;
 }
 
+const SPAN_TABLE = `  CREATE TABLE IF NOT EXISTS telemetry_spans (
+    id TEXT NOT NULL,
+    project_id TEXT NOT NULL,
+    trace_id TEXT NOT NULL,
+    parent_id TEXT,
+    name TEXT NOT NULL,
+    service TEXT NOT NULL,
+    duration_ms REAL NOT NULL,
+    start_offset_ms REAL NOT NULL DEFAULT 0,
+    status TEXT NOT NULL DEFAULT 'ok',
+    tags_json TEXT,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (project_id, trace_id, id)
+  );`;
+
+const NODE_TABLE = `  CREATE TABLE IF NOT EXISTS server_nodes (
+    id TEXT NOT NULL,
+    project_id TEXT NOT NULL,
+    name TEXT NOT NULL,
+    role TEXT NOT NULL,
+    cpu_percent REAL NOT NULL,
+    ram_percent REAL NOT NULL,
+    heap_used_mb REAL NOT NULL,
+    heap_total_mb REAL NOT NULL,
+    event_loop_lag_ms REAL NOT NULL,
+    disk_usage_percent REAL NOT NULL,
+    network_throughput_mb REAL NOT NULL,
+    uptime_hours REAL NOT NULL,
+    status TEXT NOT NULL DEFAULT 'healthy',
+    last_heartbeat DATETIME DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (project_id, id)
+  );`;
+
+const DELETE_PROJECT_TRIGGER = `  CREATE TRIGGER IF NOT EXISTS delete_project_data AFTER DELETE ON projects BEGIN
+    DELETE FROM telemetry_logs WHERE project_id = OLD.id;
+    DELETE FROM telemetry_spans WHERE project_id = OLD.id;
+    DELETE FROM telemetry_vitals WHERE project_id = OLD.id;
+    DELETE FROM telemetry_errors WHERE project_id = OLD.id;
+    DELETE FROM telemetry_metrics WHERE project_id = OLD.id;
+    DELETE FROM incidents WHERE project_id = OLD.id;
+    DELETE FROM server_nodes WHERE project_id = OLD.id;
+    DELETE FROM alert_rules WHERE project_id = OLD.id;
+    DELETE FROM synthetic_probes WHERE project_id = OLD.id;
+  END;`;
+
 const SCHEMA_DDL = `
   CREATE TABLE IF NOT EXISTS projects (
     id TEXT PRIMARY KEY,
@@ -92,36 +137,9 @@ const SCHEMA_DDL = `
     recorded_at DATETIME DEFAULT CURRENT_TIMESTAMP
   );
 
-  CREATE TABLE IF NOT EXISTS telemetry_spans (
-    id TEXT PRIMARY KEY,
-    project_id TEXT NOT NULL,
-    trace_id TEXT NOT NULL,
-    parent_id TEXT,
-    name TEXT NOT NULL,
-    service TEXT NOT NULL,
-    duration_ms REAL NOT NULL,
-    start_offset_ms REAL NOT NULL DEFAULT 0,
-    status TEXT NOT NULL DEFAULT 'ok',
-    tags_json TEXT,
-    created_at DATETIME DEFAULT CURRENT_TIMESTAMP
-  );
+  ${SPAN_TABLE}
 
-  CREATE TABLE IF NOT EXISTS server_nodes (
-    id TEXT PRIMARY KEY,
-    project_id TEXT NOT NULL,
-    name TEXT NOT NULL,
-    role TEXT NOT NULL,
-    cpu_percent REAL NOT NULL,
-    ram_percent REAL NOT NULL,
-    heap_used_mb REAL NOT NULL,
-    heap_total_mb REAL NOT NULL,
-    event_loop_lag_ms REAL NOT NULL,
-    disk_usage_percent REAL NOT NULL,
-    network_throughput_mb REAL NOT NULL,
-    uptime_hours REAL NOT NULL,
-    status TEXT NOT NULL DEFAULT 'healthy',
-    last_heartbeat DATETIME DEFAULT CURRENT_TIMESTAMP
-  );
+  ${NODE_TABLE}
 
   CREATE TABLE IF NOT EXISTS incidents (
     id TEXT PRIMARY KEY,
@@ -215,17 +233,7 @@ const SCHEMA_DDL = `
 
   -- Run inside the DELETE statement, including on existing databases without foreign keys.
   -- Historical audit entries intentionally survive removal of their project.
-  CREATE TRIGGER IF NOT EXISTS delete_project_data AFTER DELETE ON projects BEGIN
-    DELETE FROM telemetry_logs WHERE project_id = OLD.id;
-    DELETE FROM telemetry_spans WHERE project_id = OLD.id;
-    DELETE FROM telemetry_vitals WHERE project_id = OLD.id;
-    DELETE FROM telemetry_errors WHERE project_id = OLD.id;
-    DELETE FROM telemetry_metrics WHERE project_id = OLD.id;
-    DELETE FROM incidents WHERE project_id = OLD.id;
-    DELETE FROM server_nodes WHERE project_id = OLD.id;
-    DELETE FROM alert_rules WHERE project_id = OLD.id;
-    DELETE FROM synthetic_probes WHERE project_id = OLD.id;
-  END;
+  ${DELETE_PROJECT_TRIGGER}
 
   CREATE INDEX IF NOT EXISTS idx_metrics_project ON telemetry_metrics (project_id);
   CREATE INDEX IF NOT EXISTS idx_rules_project ON alert_rules (project_id);
@@ -275,6 +283,86 @@ export function getRawDbClient(): Client {
     }
   }
   return _rawClient;
+}
+
+// SQLite requires a table rebuild to replace a primary key. Hold a write
+// transaction while checking the schema, copying existing rows and restoring indexes.
+const SCOPED_TABLES = [
+  { name: 'telemetry_spans', ddl: SPAN_TABLE, key: ['project_id', 'trace_id', 'id'] },
+  { name: 'server_nodes', ddl: NODE_TABLE, key: ['project_id', 'id'] },
+];
+
+// Conservatively stop on custom external schema dependencies. In particular,
+// dropping a referenced table could cascade data when foreign keys are enabled.
+async function assertSafeSchemaRebuild(
+  tx: Awaited<ReturnType<Client['transaction']>>,
+  table: string
+) {
+  const { rows: external } = await tx.execute({
+    sql: `SELECT name FROM sqlite_schema WHERE sql IS NOT NULL AND (
+      type = 'view' OR (
+        type = 'trigger' AND tbl_name <> ?
+        AND name NOT IN ('delete_project_data', 'require_project_telemetry_spans', 'require_project_server_nodes')
+      )
+    )`,
+    args: [table],
+  });
+  if (external.length)
+    throw new Error('Telemetry migration requires review of custom views or external triggers');
+  const { rows: foreignKeys } = await tx.execute({
+    sql: `SELECT s.name FROM sqlite_schema AS s JOIN pragma_foreign_key_list(s.name) AS fk
+      WHERE s.type = 'table' AND (lower(s.name) = lower(?) OR lower(fk."table") = lower(?))`,
+    args: [table, table],
+  });
+  if (foreignKeys.length)
+    throw new Error('Telemetry migration requires review of custom foreign keys');
+}
+
+async function migrateScopedTelemetryKeys(client: Client) {
+  const tx = await client.transaction('write');
+  try {
+    for (const table of SCOPED_TABLES) {
+      const { rows } = await tx.execute(`PRAGMA table_info(${table.name})`);
+      const actual = rows
+        .filter((row) => Number(row.pk) > 0)
+        .sort((a, b) => Number(a.pk) - Number(b.pk))
+        .map((row) => row.name);
+      if (JSON.stringify(actual) !== JSON.stringify(table.key)) {
+        if (JSON.stringify(actual) !== JSON.stringify(['id'])) {
+          throw new Error(`Unexpected telemetry primary key: ${table.name}`);
+        }
+        await assertSafeSchemaRebuild(tx, table.name);
+        const { rows: objects } = await tx.execute({
+          sql: "SELECT sql FROM sqlite_schema WHERE tbl_name = ? AND type IN ('index', 'trigger') AND sql IS NOT NULL",
+          args: [table.name],
+        });
+        const columns = rows
+          .map((row) => '"' + String(row.name).replaceAll('"', '""') + '"')
+          .join(', ');
+        const replacement = table.name + '_new_pk';
+        await tx.batch([
+          'DROP TRIGGER IF EXISTS delete_project_data',
+          table.ddl.replace(
+            `CREATE TABLE IF NOT EXISTS ${table.name}`,
+            `CREATE TABLE ${replacement}`
+          ),
+          `INSERT INTO ${replacement} (rowid, ${columns}) SELECT rowid, ${columns} FROM ${table.name}`,
+          `DROP TABLE ${table.name}`,
+          `ALTER TABLE ${replacement} RENAME TO ${table.name}`,
+          ...objects.map((object) => String(object.sql)),
+          DELETE_PROJECT_TRIGGER,
+        ]);
+      }
+      // Preserve historic orphan rows, but reject new writes referencing deleted projects.
+      await tx.execute(`CREATE TRIGGER IF NOT EXISTS require_project_${table.name}
+        BEFORE INSERT ON ${table.name}
+        WHEN NOT EXISTS (SELECT 1 FROM projects WHERE id = NEW.project_id)
+        BEGIN SELECT RAISE(ABORT, 'Telemetry project does not exist'); END;`);
+    }
+    await tx.commit();
+  } finally {
+    tx.close();
+  }
 }
 
 async function runMigrations(client: Client): Promise<void> {
@@ -609,6 +697,7 @@ export async function initSchema(client: Client = getRawDbClient()): Promise<voi
   }
   await client.executeMultiple(SCHEMA_DDL);
   await runMigrations(client);
+  await migrateScopedTelemetryKeys(client);
 }
 
 export async function ensureDbInitialized(): Promise<void> {

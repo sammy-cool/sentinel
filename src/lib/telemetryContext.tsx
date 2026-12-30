@@ -71,6 +71,7 @@ interface TelemetryContextType {
   logs: LogEntry[];
   trace: TraceSpan;
   traces: Array<{
+    projectId?: string;
     id: string;
     traceId: string;
     name: string;

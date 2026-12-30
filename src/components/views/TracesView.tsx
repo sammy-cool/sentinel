@@ -17,15 +17,19 @@ import {
 } from 'lucide-react';
 
 export function TracesView() {
-  const { traces, setActiveTab, setOnboardingOpen, isSandboxMode, loadDemoSandbox } =
+  const { traces, projects, setActiveTab, setOnboardingOpen, isSandboxMode, loadDemoSandbox } =
     useTelemetry();
 
   const [traceChoice, setActiveTraceId] = useState('');
   const [spanChoice, setSelectedSpan] = useState<{ traceId: string; spanId: string } | null>(null);
   const effectiveCatalog = traces.filter((item) => item.rootSpan);
   const activeTraceItem =
-    effectiveCatalog.find((t) => (t.id || t.traceId) === traceChoice) ?? effectiveCatalog[0];
-  const activeTraceId = activeTraceItem?.id || activeTraceItem?.traceId;
+    effectiveCatalog.find(
+      (t) => JSON.stringify([t.projectId, t.id || t.traceId]) === traceChoice
+    ) ?? effectiveCatalog[0];
+  const activeTraceId = activeTraceItem
+    ? JSON.stringify([activeTraceItem.projectId, activeTraceItem.id || activeTraceItem.traceId])
+    : '';
   const rootSpan = activeTraceItem?.rootSpan;
 
   // Recursively flatten trace tree with depth hierarchy for the waterfall
@@ -99,10 +103,14 @@ await trace('order:checkout', async (span) => {
           <div className="flex items-center gap-2 overflow-x-auto pb-1">
             {effectiveCatalog.map((tr) => (
               <button
-                key={tr.id || tr.traceId}
-                onClick={() => setActiveTraceId(tr.id || tr.traceId)}
-                className={`px-3 py-2 rounded-lg text-xs font-mono font-medium border transition-all flex items-center gap-2 whitespace-nowrap ${
-                  activeTraceId === (tr.id || tr.traceId)
+                type="button"
+                aria-pressed={activeTraceId === JSON.stringify([tr.projectId, tr.id || tr.traceId])}
+                key={JSON.stringify([tr.projectId, tr.id || tr.traceId])}
+                onClick={() =>
+                  setActiveTraceId(JSON.stringify([tr.projectId, tr.id || tr.traceId]))
+                }
+                className={`min-h-[44px] min-w-[44px] px-3 py-2 rounded-lg text-xs font-mono font-medium border transition-all flex items-center gap-2 whitespace-nowrap focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-forest-700 ${
+                  activeTraceId === JSON.stringify([tr.projectId, tr.id || tr.traceId])
                     ? 'bg-forest-800 text-white border-forest-900 shadow-2xs font-semibold'
                     : 'bg-white text-ink-700 border-border hover:bg-paper-100'
                 }`}
@@ -113,9 +121,15 @@ await trace('order:checkout', async (span) => {
                   }`}
                 />
                 <span>{tr.name}</span>
+                {tr.projectId && (
+                  <span className="text-[10px]">
+                    Project:{' '}
+                    {projects.find((project) => project.id === tr.projectId)?.name ?? tr.projectId}
+                  </span>
+                )}
                 <span
                   className={`text-[10px] px-1.5 py-0.2 rounded ${
-                    activeTraceId === tr.id
+                    activeTraceId === JSON.stringify([tr.projectId, tr.id || tr.traceId])
                       ? 'bg-forest-900 text-forest-200'
                       : 'bg-paper-200 text-ink-600'
                   }`}

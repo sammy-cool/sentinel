@@ -112,11 +112,10 @@ class TelemetryStore {
       this.insertSpanStmt = db.prepare(`
         INSERT INTO telemetry_spans (id, project_id, trace_id, parent_id, name, service, duration_ms, start_offset_ms, status, tags_json)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-        ON CONFLICT(id) DO UPDATE SET
+        ON CONFLICT(project_id, trace_id, id) DO UPDATE SET
           duration_ms = excluded.duration_ms,
           status = excluded.status,
           tags_json = excluded.tags_json
-        WHERE telemetry_spans.project_id = excluded.project_id AND telemetry_spans.trace_id = excluded.trace_id
       `);
     }
     return this.insertSpanStmt;
@@ -657,6 +656,7 @@ class TelemetryStore {
 
       traces.push({
         id: trace_id,
+        projectId: project_id,
         traceId: trace_id,
         name: rootSpan.name,
         service,
@@ -1197,7 +1197,7 @@ class TelemetryStore {
         `
       INSERT INTO server_nodes (id, project_id, name, role, cpu_percent, ram_percent, heap_used_mb, heap_total_mb, event_loop_lag_ms, disk_usage_percent, network_throughput_mb, uptime_hours, status, last_heartbeat)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
-      ON CONFLICT(id) DO UPDATE SET
+      ON CONFLICT(project_id, id) DO UPDATE SET
         cpu_percent = excluded.cpu_percent,
         ram_percent = excluded.ram_percent,
         heap_used_mb = excluded.heap_used_mb,
@@ -1208,7 +1208,6 @@ class TelemetryStore {
         uptime_hours = excluded.uptime_hours,
         status = excluded.status,
         last_heartbeat = CURRENT_TIMESTAMP
-      WHERE server_nodes.project_id = excluded.project_id
     `
       )
       .run(
@@ -1236,9 +1235,9 @@ class TelemetryStore {
       .prepare(
         `
       SELECT * FROM server_nodes
-      WHERE id IN (
-        SELECT id FROM (
-          SELECT id, ROW_NUMBER() OVER (
+      WHERE (project_id, id) IN (
+        SELECT project_id, id FROM (
+          SELECT project_id, id, ROW_NUMBER() OVER (
             PARTITION BY project_id, name ORDER BY last_heartbeat DESC, id DESC
           ) as rn
           FROM server_nodes
@@ -1255,6 +1254,7 @@ class TelemetryStore {
 
     return rows.map((r) => ({
       id: r.id,
+      projectId: r.project_id,
       name: r.name,
       role: r.role,
       cpuPercent: r.cpu_percent,

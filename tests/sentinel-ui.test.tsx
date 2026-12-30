@@ -546,6 +546,86 @@ describe('Sentinel UI, UX, Design & Accessibility Test Suite', () => {
     assert.ok(screen.getByText(/Infrastructure & Runtime Telemetry/i) !== null);
   });
 
+  test('Fleet and trace selection distinguish shared external IDs across projects', async () => {
+    const original = globalThis.fetch;
+    const node = {
+      id: 'shared-node',
+      name: 'worker-shared',
+      cpuPercent: 10,
+      ramPercent: 20,
+      heapUsedMb: 40,
+      heapTotalMb: 80,
+      eventLoopLagMs: 1,
+      diskUsagePercent: 10,
+      networkThroughputMb: 5,
+      uptimeHours: 1,
+      status: 'healthy',
+    };
+    const trace = (projectId: string, name: string) => ({
+      id: 'shared-trace',
+      traceId: 'shared-trace',
+      projectId,
+      name,
+      service: projectId,
+      status: 'OK',
+      durationMs: 20,
+      rootSpan: {
+        id: 'shared-span',
+        name: projectId + '-root',
+        service: projectId,
+        durationMs: 20,
+        startOffsetMs: 0,
+        status: 'ok',
+        tags: {},
+      },
+    });
+    globalThis.fetch = async () =>
+      new Response(
+        JSON.stringify({
+          success: true,
+          data: {
+            projects: [],
+            servers: [
+              { ...node, projectId: 'a', role: 'worker-A' },
+              { ...node, projectId: 'b', role: 'worker-B' },
+            ],
+            traces: [trace('a', 'Trace A'), trace('b', 'Trace B')],
+          },
+        }),
+        { status: 200 }
+      );
+    try {
+      render(
+        <TelemetryProvider>
+          <ServersView />
+          <TracesView />
+        </TelemetryProvider>
+      );
+      const firstNode = await screen.findByRole('button', { name: /worker-shared.*Project: a/ });
+      const secondNode = await screen.findByRole('button', { name: /worker-shared.*Project: b/ });
+      assert.equal(firstNode.getAttribute('type'), 'button');
+      assert.equal(firstNode.getAttribute('aria-pressed'), 'true');
+      assert.equal(secondNode.getAttribute('aria-pressed'), 'false');
+      fireEvent.click(secondNode);
+      assert.equal(firstNode.getAttribute('aria-pressed'), 'false');
+      assert.equal(secondNode.getAttribute('aria-pressed'), 'true');
+      assert.ok(screen.getByRole('heading', { name: 'worker-shared — worker-B' }));
+      const firstTrace = await screen.findByRole('button', { name: /Trace A.*Project: a/ });
+      const secondTrace = await screen.findByRole('button', { name: /Trace B.*Project: b/ });
+      assert.equal(firstTrace.getAttribute('type'), 'button');
+      assert.equal(firstTrace.getAttribute('aria-pressed'), 'true');
+      assert.equal(secondTrace.getAttribute('aria-pressed'), 'false');
+      fireEvent.click(secondTrace);
+      assert.equal(firstTrace.getAttribute('aria-pressed'), 'false');
+      assert.equal(secondTrace.getAttribute('aria-pressed'), 'true');
+      assert.ok(screen.getAllByText('b-root').length > 0);
+      assert.equal(screen.queryAllByText('a-root').length, 0);
+    } finally {
+      cleanup();
+      globalThis.fetch = original;
+    }
+  });
+
   test('23. IncidentsView Renders Incident Timeline and SRE Responders', () => {
     render(
       <TelemetryProvider>

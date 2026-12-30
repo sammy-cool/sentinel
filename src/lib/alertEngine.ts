@@ -5,7 +5,7 @@ import { db } from './db';
 import { dispatchWebhookAlert } from './webhookDispatcher';
 import { ALERT_DEFAULTS } from '@/constants';
 import { sentinelConfig } from '@/config';
-import { validateOutboundHttpUrl } from './outboundUrlPolicy';
+import { requestOutboundHttpStatus } from './outboundHttp';
 
 export interface AlertEvaluationResult {
   ruleId: string;
@@ -83,9 +83,7 @@ export class AlertEngine {
         const controller = new AbortController();
         const timeout = setTimeout(() => controller.abort(), ALERT_DEFAULTS.probeTimeoutMs);
         try {
-          const validatedTarget = await validateOutboundHttpUrl(targetUrl);
-          const res = await fetch(validatedTarget, {
-            redirect: 'error',
+          const res = await requestOutboundHttpStatus(targetUrl, {
             signal: controller.signal,
           });
           const latency = Date.now() - start;
