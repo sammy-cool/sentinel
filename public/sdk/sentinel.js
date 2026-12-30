@@ -7,7 +7,6 @@
   'use strict';
 
   if (window.__SENTINEL_LOADED__) return;
-  window.__SENTINEL_LOADED__ = true;
 
   var currentScript =
     document.currentScript ||
@@ -17,13 +16,17 @@
     })();
 
   var projectId = currentScript ? currentScript.getAttribute('data-project-id') : null;
-  var ingestKey = currentScript ? currentScript.getAttribute('data-ingest-key') : null;
+  var ingestKey = currentScript
+    ? currentScript.getAttribute('data-ingest-key') || currentScript.getAttribute('data-key')
+    : null;
+  if (!projectId || !ingestKey) return;
+  window.__SENTINEL_LOADED__ = true;
   var endpoint =
     (currentScript && currentScript.getAttribute('data-api-url')) || window.location.origin;
 
   var config = {
-    projectId: projectId || 'proj-1',
-    ingestKey: ingestKey || 'snt_live_default_key',
+    projectId: projectId,
+    ingestKey: ingestKey,
     endpoint: endpoint.replace(/\/$/, ''),
     environment: 'production',
     captureErrors: true,
@@ -131,17 +134,19 @@
 
     if (window.fetch) {
       try {
-        fetch(fullUrl, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: 'Bearer ' + config.ingestKey,
-          },
-          body: jsonPayload,
-          keepalive: true,
-          credentials: 'omit',
-          mode: 'cors',
-        }).catch(function () {});
+        window
+          .fetch(fullUrl, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: 'Bearer ' + config.ingestKey,
+            },
+            body: jsonPayload,
+            keepalive: true,
+            credentials: 'omit',
+            mode: 'cors',
+          })
+          .catch(function () {});
         return;
       } catch (e) {}
     }
@@ -163,6 +168,11 @@
     window.addEventListener('pagehide', flush);
   }
 
+  // Omit query strings and fragments from automatically captured URLs.
+  function cleanUrl(value) {
+    return String(value || '').split(/[?#]/, 1)[0];
+  }
+
   // --- 1. Error Tracking ---
   if (config.captureErrors) {
     var oldOnError = window.onerror;
@@ -172,7 +182,7 @@
         type: (error && error.name) || 'JavascriptRuntimeError',
         message: String(message),
         stack: error && error.stack ? error.stack : '',
-        file: source || window.location.href,
+        file: cleanUrl(source || window.location.href),
         line: lineno || 1,
         col: colno || 1,
         service: window.location.hostname || 'browser-client',
@@ -192,7 +202,7 @@
         type: 'UnhandledPromiseRejection',
         message: (reason && reason.message) || String(reason) || 'Promise rejected',
         stack: (reason && reason.stack) || '',
-        file: window.location.href,
+        file: cleanUrl(window.location.href),
         line: 1,
         col: 1,
         service: window.location.hostname || 'browser-client',
@@ -274,12 +284,20 @@
   if (config.captureNetwork && window.fetch) {
     var originalFetch = window.fetch;
     window.fetch = function (input, init) {
-      var url = typeof input === 'string' ? input : (input && input.url) || '';
-
-      // Do not trace internal Sentinel ingestion endpoints
-      if (url.indexOf('/api/v1/ingest') !== -1 || url.indexOf('/v1/traces') !== -1) {
+      var rawUrl = typeof input === 'string' ? input : input && (input.url || input.href);
+      var target;
+      try {
+        target = new URL(rawUrl || '', window.location.href);
+      } catch (_) {
         return originalFetch.apply(this, arguments);
       }
+
+      // Preserve cross-origin fetch behavior and avoid leaking trace context to other origins.
+      if (target.origin !== window.location.origin || target.pathname.includes('/api/v1/ingest')) {
+        return originalFetch.apply(this, arguments);
+      }
+
+      var method = (init && init.method) || (input && input.method) || 'GET';
 
       var traceId = Array.from({ length: 32 }, function () {
         return Math.floor(Math.random() * 16).toString(16);
@@ -304,13 +322,13 @@
             projectId: config.projectId,
             traceId: traceId,
             id: spanId,
-            name: (modifiedInit.method || 'GET') + ' ' + (url.split('?')[0] || '/'),
+            name: method + ' ' + target.pathname,
             service: window.location.hostname || 'browser-client',
             durationMs: duration,
             status: response.status >= 400 ? 'error' : 'ok',
             tags: {
-              'http.method': modifiedInit.method || 'GET',
-              'http.url': url,
+              'http.method': method,
+              'http.url': target.origin + target.pathname,
               'http.status_code': String(response.status),
             },
           });
@@ -322,13 +340,13 @@
             projectId: config.projectId,
             traceId: traceId,
             id: spanId,
-            name: (modifiedInit.method || 'GET') + ' ' + (url.split('?')[0] || '/'),
+            name: method + ' ' + target.pathname,
             service: window.location.hostname || 'browser-client',
             durationMs: duration,
             status: 'error',
             tags: {
-              'http.method': modifiedInit.method || 'GET',
-              'http.url': url,
+              'http.method': method,
+              'http.url': target.origin + target.pathname,
               'error.message': (error && error.message) || 'Network Error',
             },
           });
@@ -345,8 +363,8 @@
     service: window.location.hostname || 'browser-client',
     message: 'Page view: ' + (window.location.pathname || '/'),
     attributes: {
-      url: window.location.href,
-      referrer: document.referrer || 'direct',
+      url: cleanUrl(window.location.href),
+      referrer: cleanUrl(document.referrer) || 'direct',
       screen: window.innerWidth + 'x' + window.innerHeight,
     },
   });
@@ -369,7 +387,7 @@
         type: (err && err.name) || 'CustomError',
         message: (err && err.message) || String(err),
         stack: (err && err.stack) || '',
-        file: window.location.href,
+        file: cleanUrl(window.location.href),
         line: 1,
         col: 1,
         service: window.location.hostname || 'browser-client',

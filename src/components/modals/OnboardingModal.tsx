@@ -61,7 +61,7 @@ function buildIntegrationSnippets(origin: string, createdProject: Project | null
     return { scriptTagCode: '', restFetchCode: '', otlpCode: '' };
   }
   return {
-    scriptTagCode: `<script\n  src="${origin}/sdk/sentinel.js"\n  data-project-id="${createdProject.id}"\n  data-key="${createdProject.ingestionKey}"\n  data-service="${createdProject.slug}"\n  async\n></script>`,
+    scriptTagCode: `<script\n  src="${origin}/sdk/sentinel.js"\n  data-project-id="${createdProject.id}"\n  data-ingest-key="${createdProject.ingestionKey}"\n  data-api-url="${origin}"\n  async\n></script>`,
     restFetchCode: `// Send structured log or metric via HTTP POST\nawait fetch('${origin}/api/v1/ingest/batch', {\n  method: 'POST',\n  headers: {\n    'Content-Type': 'application/json',\n    'x-sentinel-project-id': '${createdProject.id}',\n    'Authorization': 'Bearer ${createdProject.ingestionKey}'\n  },\n  body: JSON.stringify({\n    logs: [{\n      level: 'INFO',\n      service: '${createdProject.slug}',\n      message: 'User completed checkout transaction',\n      attributes: { userId: 'usr_892', latencyMs: 84 }\n    }]\n  })\n});`,
     otlpCode: `# OpenTelemetry Collector / OTLP HTTP Exporter config\nexporters:\n  otlphttp/sentinel:\n    endpoint: "${origin}"\n    headers:\n      x-sentinel-project-id: "${createdProject.id}"\n      authorization: "Bearer ${createdProject.ingestionKey}"\nservice:\n  pipelines:\n    traces:\n      receivers: [otlp]\n      exporters: [otlphttp/sentinel]\n    logs:\n      receivers: [otlp]\n      exporters: [otlphttp/sentinel]`,
   };
@@ -77,13 +77,13 @@ function Step1PlatformsView({
   return (
     <div className="space-y-4">
       <p className="text-xs text-ink-600">
-        Select the runtime or framework of the service you want to monitor. Sentinel dynamically
-        tunes telemetry collection based on platform.
+        Select the runtime or framework of the service you want to monitor.
       </p>
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         {PLATFORMS.map((p) => (
           <button
             key={p.id}
+            aria-pressed={platform === p.id}
             type="button"
             onClick={() => setPlatform(p.id)}
             className={`p-3.5 rounded-xl border text-left transition-all ${
@@ -118,11 +118,15 @@ function Step2ConfigView({
   return (
     <div className="space-y-4">
       <div>
-        <label className="block text-xs font-semibold text-ink-800 mb-1">
+        <label
+          htmlFor="project-display-name"
+          className="block text-xs font-semibold text-ink-800 mb-1"
+        >
           Project Display Name
         </label>
         <input
           type="text"
+          id="project-display-name"
           placeholder="e.g. Production Mobile API, Global Checkout, Storefront..."
           value={name}
           onChange={(e) => setName(e.target.value)}
@@ -138,11 +142,16 @@ function Step2ConfigView({
       </div>
 
       <div>
-        <label className="block text-xs font-semibold text-ink-800 mb-1">Environment</label>
-        <div className="grid grid-cols-3 gap-2">
+        <p className="block text-xs font-semibold text-ink-800 mb-1">Environment</p>
+        <div
+          role="group"
+          aria-label="Environment"
+          className="grid grid-cols-1 sm:grid-cols-3 gap-2"
+        >
           {(['production', 'staging', 'development'] as Project['environment'][]).map((env) => (
             <button
               key={env}
+              aria-pressed={environment === env}
               type="button"
               onClick={() => setEnvironment(env)}
               className={`py-2 px-3 rounded-lg border text-xs capitalize font-medium transition-colors ${
@@ -158,9 +167,8 @@ function Step2ConfigView({
       </div>
 
       <div className="p-3 bg-paper-100 rounded-lg text-[11px] text-ink-600 leading-relaxed border border-border-subtle">
-        <span className="font-semibold text-ink-900">Tenant Isolation Notice:</span> A
-        cryptographically unique ingestion key will be minted. Ingested events, traces, and metrics
-        are isolated under your tenant workspace in SQLite WAL storage.
+        This creates a project and an ingestion key. Anyone with the key can submit telemetry to
+        this project. Anyone with workspace access can view its data.
       </div>
     </div>
   );
@@ -207,22 +215,26 @@ function Step3ConnectView({
       <div className="flex items-center gap-2 p-3 bg-forest-50 border border-forest-200 rounded-lg text-forest-900 text-xs">
         <CheckCircle2 className="w-4 h-4 text-forest-700 flex-shrink-0" />
         <span>
-          <strong>{createdProject.name}</strong> created in{' '}
+          <strong className="break-all">{createdProject.name}</strong> created in{' '}
           <span className="uppercase font-mono font-semibold">{createdProject.environment}</span>{' '}
           mode.
         </span>
       </div>
 
       <div>
-        <label className="block text-xs font-semibold text-ink-800 mb-1">
+        <label
+          htmlFor="project-ingestion-key"
+          className="block text-xs font-semibold text-ink-800 mb-1"
+        >
           Project Ingestion Key
         </label>
         <div className="flex items-center gap-2">
           <input
             type="text"
+            id="project-ingestion-key"
             readOnly
             value={createdProject.ingestionKey}
-            className="flex-1 px-3 py-2 bg-paper-100 border border-border rounded-lg text-xs font-mono text-ink-800 selection:bg-forest-100"
+            className="min-w-0 flex-1 px-3 py-2 bg-paper-100 border border-border rounded-lg text-xs font-mono text-ink-800 selection:bg-forest-100"
           />
           <button
             type="button"
@@ -242,7 +254,7 @@ function Step3ConnectView({
       {/* Integration Snippet Tabs */}
       <div>
         <div className="flex items-center justify-between mb-1.5">
-          <label className="block text-xs font-semibold text-ink-800">Integration Method</label>
+          <span className="block text-xs font-semibold text-ink-800">Integration method</span>
           <button
             type="button"
             onClick={() => handleCopy(getActiveSnippet(), 'snippet')}
@@ -257,9 +269,10 @@ function Step3ConnectView({
           </button>
         </div>
 
-        <div className="flex items-center gap-1 p-1 bg-paper-100 rounded-lg text-xs font-semibold mb-2">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-1 p-1 bg-paper-100 rounded-lg text-xs font-semibold mb-2">
           <button
             type="button"
+            aria-pressed={snippetTab === 'script'}
             onClick={() => setSnippetTab('script')}
             className={`flex-1 py-1 px-2 rounded-md transition-all ${
               snippetTab === 'script'
@@ -267,10 +280,11 @@ function Step3ConnectView({
                 : 'text-ink-600 hover:text-ink-900 font-medium'
             }`}
           >
-            1-Line Script Tag
+            Browser script
           </button>
           <button
             type="button"
+            aria-pressed={snippetTab === 'rest'}
             onClick={() => setSnippetTab('rest')}
             className={`flex-1 py-1 px-2 rounded-md transition-all ${
               snippetTab === 'rest'
@@ -278,10 +292,11 @@ function Step3ConnectView({
                 : 'text-ink-600 hover:text-ink-900 font-medium'
             }`}
           >
-            Node / REST Ingest
+            REST
           </button>
           <button
             type="button"
+            aria-pressed={snippetTab === 'otlp'}
             onClick={() => setSnippetTab('otlp')}
             className={`flex-1 py-1 px-2 rounded-md transition-all ${
               snippetTab === 'otlp'
@@ -289,10 +304,16 @@ function Step3ConnectView({
                 : 'text-ink-600 hover:text-ink-900 font-medium'
             }`}
           >
-            OpenTelemetry (OTLP)
+            OpenTelemetry
           </button>
         </div>
 
+        {snippetTab === 'script' && (
+          <p className="mb-2 text-xs text-ink-700">
+            The browser script exposes the ingestion key to visitors. Use a dedicated project for
+            browser data and allow your site’s origin in Sentinel.
+          </p>
+        )}
         <div className="bg-forest-950 text-paper-100 p-3.5 rounded-xl font-mono text-xs overflow-x-auto max-h-48">
           <pre className="text-[11px] leading-relaxed text-paper-200">
             {snippetTab === 'script' && scriptTagCode}
@@ -303,7 +324,7 @@ function Step3ConnectView({
       </div>
 
       {/* Test verification button */}
-      <div className="flex items-center justify-between p-3 bg-paper-100 rounded-lg border border-border">
+      <div className="flex flex-wrap gap-2 items-center justify-between p-3 bg-paper-100 rounded-lg border border-border">
         <div className="text-xs">
           <div className="font-semibold text-ink-800">Verify Telemetry Handshake</div>
           <div className="text-[11px] text-ink-500">
@@ -348,52 +369,66 @@ export function OnboardingModal() {
   const [testSent, setTestSent] = useState(false);
   const [snippetTab, setSnippetTab] = useState<SnippetTab>('script');
 
+  const panel = React.useRef<HTMLDialogElement>(null);
+  const heading = React.useRef<HTMLHeadingElement>(null);
+  const [problem, setProblem] = useState('');
   const handleClose = useCallback(() => {
     if (busy) return;
+    panel.current?.close?.();
+    if (document.activeElement === document.body) document.getElementById('workspace')?.focus();
     setOnboardingOpen(false);
     // Reset state for next time
     setStep(1);
     setName('');
     setCreatedProject(null);
     setTestSent(false);
+    setProblem('');
+    setCopiedKey(false);
+    setCopiedSnippet(false);
+    setEnvironment('production');
+    setSnippetTab('script');
+    setPlatform('nextjs');
   }, [setOnboardingOpen, busy]);
 
-  // Lock body scroll and listen for Escape key
   useEffect(() => {
-    if (!onboardingOpen) return;
-
+    const dialog = panel.current;
+    if (!onboardingOpen || !dialog) return;
     const originalOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
-
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        handleClose();
-      }
-    };
-
-    window.addEventListener('keydown', handleKeyDown);
+    if (typeof dialog.showModal === 'function') dialog.showModal();
+    else dialog.open = true;
     return () => {
+      dialog.close?.();
       document.body.style.overflow = originalOverflow;
-      window.removeEventListener('keydown', handleKeyDown);
     };
-  }, [onboardingOpen, handleClose]);
+  }, [onboardingOpen]);
+
+  useEffect(() => {
+    if (onboardingOpen && step !== 2) heading.current?.focus();
+  }, [onboardingOpen, step]);
 
   if (!onboardingOpen) return null;
 
   const handleCreate = async () => {
     if (busy || !name.trim()) return;
+    setProblem('');
     setBusy(true);
     const proj = await createProject(name.trim(), platform, environment);
     setBusy(false);
-    if (!proj) return;
+    if (!proj) {
+      setProblem('Could not create the project. Check the project name and try again.');
+      return;
+    }
     setCreatedProject(proj);
     setStep(3);
   };
 
   const handleCopy = async (text: string, type: CopyType) => {
+    setProblem('');
     try {
       await navigator.clipboard.writeText(text);
     } catch {
+      setProblem('Clipboard unavailable. Select the text and copy it manually.');
       addToast({
         type: 'warning',
         title: 'Clipboard unavailable',
@@ -417,6 +452,7 @@ export function OnboardingModal() {
 
   const handleSendTestPing = async () => {
     if (!createdProject || busy || testSent) return;
+    setProblem('');
     setBusy(true);
     try {
       const response = await fetch('/api/v1/ingest/batch', {
@@ -447,6 +483,7 @@ export function OnboardingModal() {
         message: `Sentinel accepted a test log for ${createdProject.name}.`,
       });
     } catch {
+      setProblem('Could not confirm the test log. Check the project key and try again.');
       addToast({
         type: 'error',
         title: 'Test ping could not be confirmed',
@@ -473,15 +510,25 @@ export function OnboardingModal() {
   );
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-ink-900/40 backdrop-blur-sm animate-fadeIn"
-      role="dialog"
+    <dialog
+      ref={panel}
+      className="m-auto max-w-2xl w-[calc(100%-1.5rem)] max-h-[94dvh] rounded-2xl p-0 bg-transparent backdrop:bg-ink-900/40 backdrop:backdrop-blur-sm [&_button]:min-h-11 [&_button]:min-w-11 [&_input]:min-h-11"
+      onCancel={(event) => {
+        event.preventDefault();
+        handleClose();
+      }}
+      onKeyDown={(event) => {
+        if ((event.ctrlKey || event.metaKey) && event.key === 'k') {
+          event.preventDefault();
+          event.stopPropagation();
+        }
+      }}
       aria-modal="true"
       aria-labelledby="onboarding-modal-title"
     >
       <div className="fixed inset-0" onClick={handleClose} aria-hidden="true" />
 
-      <div className="relative w-full max-w-2xl max-h-[92vh] bg-white rounded-2xl shadow-2xl border border-border overflow-hidden z-10 flex flex-col">
+      <div className="relative w-full max-w-2xl max-h-[94dvh] bg-white rounded-2xl shadow-2xl border border-border overflow-hidden z-10 flex flex-col">
         {/* Modal Header */}
         <div className="px-5 sm:px-6 py-4 border-b border-border bg-paper-50 flex items-center justify-between shrink-0">
           <div>
@@ -489,6 +536,8 @@ export function OnboardingModal() {
               Project Onboarding Wizard
             </span>
             <h3
+              ref={heading}
+              tabIndex={-1}
               id="onboarding-modal-title"
               className="font-display text-lg sm:text-xl text-ink-900 font-semibold mt-0.5"
             >
@@ -498,6 +547,7 @@ export function OnboardingModal() {
             </h3>
           </div>
           <button
+            disabled={busy}
             onClick={handleClose}
             aria-label="Close onboarding wizard"
             className="p-1.5 rounded-lg text-ink-400 hover:text-ink-800 hover:bg-paper-200 transition-colors"
@@ -563,13 +613,21 @@ export function OnboardingModal() {
           )}
         </div>
 
+        {problem && (
+          <p role="alert" className="text-sm text-coral-700 px-5 py-2">
+            {problem}
+          </p>
+        )}
         {/* Modal Footer - Sticky */}
         <div className="px-5 sm:px-6 py-3.5 border-t border-border bg-paper-50 flex items-center justify-between shrink-0">
           {step > 1 && step < 3 ? (
             <button
               type="button"
               disabled={busy}
-              onClick={() => setStep(1)}
+              onClick={() => {
+                setProblem('');
+                setStep(1);
+              }}
               className="flex items-center gap-1.5 text-xs font-medium text-ink-600 hover:text-ink-900 transition-colors"
             >
               <ArrowLeft className="w-3.5 h-3.5" /> Back
@@ -612,6 +670,6 @@ export function OnboardingModal() {
           )}
         </div>
       </div>
-    </div>
+    </dialog>
   );
 }

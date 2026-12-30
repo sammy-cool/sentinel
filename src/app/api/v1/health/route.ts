@@ -1,5 +1,5 @@
 import { isReady } from '@/lib/readiness';
-import { isOperator } from '@/lib/operator';
+import { requireOperator } from '@/lib/operator';
 import { NextRequest, NextResponse } from 'next/server';
 import { serverStore } from '@/lib/serverStore';
 import { getCorsHeaders, handleCorsPreflight } from '@/lib/cors';
@@ -44,7 +44,7 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ status: 'degraded', timestamp }, { status: 503, headers });
     }
     const summary = { status: 'operational', timestamp };
-    if (!isOperator(req)) {
+    if (requireOperator(req)) {
       return NextResponse.json(summary, { headers });
     }
     const database = await readDiagnostics();

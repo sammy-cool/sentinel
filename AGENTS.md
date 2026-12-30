@@ -8,6 +8,8 @@
 
 ## EUREKA-DESIGN-STANDARD
 
+Apply the [EUREKA design and engineering rubric](docs/EUREKA-DESIGN-STANDARD.md) alongside Sentinel’s product-specific guidance below.
+
 - Keep the light Serene Green identity. Use existing [Tailwind tokens](tailwind.config.ts), forest `#103623` and warm paper `#FAF9F5`. Preserve legible contrast, clear hierarchy and restrained motion. Do not introduce dark mode.
 - Write plain, specific copy. Show real measurements and project names. Mark sample data unmistakably and isolate it from production. Never invent credentials, customers, counts, compliance badges or uptime guarantees.
 - Check each affected view, modal and navigation path from 320 px through desktop. Fix overflow at its source. Preserve 44 × 44 px touch targets, keyboard operation, focus restoration, screen-reader labels, zoom and reduced motion. Provide loading, empty, stale, denied and recoverable failure states.

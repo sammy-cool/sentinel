@@ -20,8 +20,8 @@
     "test:coverage": "c8 --all --include=\"src/**/*.{ts,tsx}\" --reporter=text-summary --reporter=lcov npm test",
     "test": "npm run test:unit && npm run test:ui && npm run test:e2e && npm run test:stress && npm run test:a11y && npm run test:chaos",
     "check:all": "npm run format:check && npm run typecheck && npm run lint && npm run build && npm test",
-    "keepalive:local": "bash scripts/keepalive-local.sh",
-    "keepalive:local:daemon": "bash scripts/keepalive-local.sh --loop"
+    "keepalive:local": "node scripts/keepalive-local.mjs",
+    "keepalive:local:daemon": "node scripts/keepalive-local.mjs --loop"
   },
   "dependencies": {
     "@libsql/client": "^0.18.0",

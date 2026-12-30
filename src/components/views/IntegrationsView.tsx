@@ -70,49 +70,25 @@ export function IntegrationsView() {
     });
   };
 
-  const browserCode = `// 1. Script Tag (HTML / CDN)
-<script
+  const browserCode = `<script
   src="${origin}/sdk/sentinel.js"
   data-project-id="${projId}"
-  data-key="${projKey}"
-  data-service="${activeProject?.slug || 'web-app'}"
+  data-ingest-key="${projKey}"
+  data-api-url="${origin}"
   async
-></script>
+></script>`;
 
-// 2. Or via Browser Module (Next.js, Vite, React)
-import { initMonitoring } from '@sentinel-observability/browser';
+  const nodeCode = `// Install from your local Sentinel checkout before running this code.
+npm install ../sentinel/packages/node-sdk
 
-const sentinel = initMonitoring({
-  projectId: "${projId}",
-  ingestionKey: "${projKey}",
-  endpoint: "${origin}",
-  environment: "production",
-  captureErrors: true,
-  captureWebVitals: true,
-  captureNetwork: true,
-  privacy: {
-    maskInputs: true,
-    redactAuthHeaders: true
-  }
-});
-
-export default sentinel;`;
-
-  const nodeCode = `// 1. Install Node SDK
-npm install @sentinel-observability/node
-
-// 2. Load at the very top of your server entrypoint
-import { initMonitoring } from '@sentinel-observability/node';
+// Load at the top of your CommonJS server entry point.
+const { initMonitoring } = require('@sentinel-observability/node');
 
 initMonitoring({
   projectId: "${projId}",
-  ingestionKey: "${projKey}",
+  ingestionKey: process.env.SENTINEL_INGESTION_KEY,
   endpoint: "${origin}",
-  environment: process.env.NODE_ENV,
-  serviceName: "${activeProject?.slug || 'api-service'}",
-  tracing: true,
-  metrics: true,
-  errors: true
+  serviceName: "${activeProject?.slug || 'api-service'}"
 });`;
 
   const otelCode = `# otel-collector-config.yaml
@@ -120,7 +96,7 @@ receivers:
   otlp:
     protocols:
       http:
-        endpoint: 0.0.0.0:4318
+        endpoint: 127.0.0.1:4318
 
 processors:
   batch:
@@ -131,7 +107,7 @@ exporters:
   otlphttp/sentinel:
     endpoint: "${origin}"
     headers:
-      x-sentinel-project-id: ${projId}"
+      x-sentinel-project-id: "${projId}"
       authorization: "Bearer ${projKey}"
 
 service:
@@ -148,7 +124,7 @@ service:
   const restCode = `# Submit custom telemetry via REST API
 curl -X POST ${origin}/api/v1/ingest/events \\
   -H "Authorization: Bearer ${projKey}" \\
-  -H "x-sentinel-project-id: ${projId}" \\
+  -H "x-sentinel-project-id: "${projId}" \\
   -H "Content-Type: application/json" \\
   -d '{
     "projectId": "${projId}",
@@ -174,8 +150,8 @@ curl -X POST ${origin}/api/v1/ingest/events \\
             Developer Integrations
           </h1>
           <p className="text-xs sm:text-sm text-ink-600 mt-1 max-w-2xl leading-relaxed">
-            Plug-and-play SDKs for Browser, Node.js, Next.js, and native OpenTelemetry OTLP
-            collectors. Zero vendor lock-in.
+            Connect a browser script, a Node.js service, an OpenTelemetry Collector, or an HTTP
+            client.
           </p>
         </div>
 
@@ -187,6 +163,11 @@ curl -X POST ${origin}/api/v1/ingest/events \\
           <Terminal className="w-3.5 h-3.5 text-forest-700" />
         </button>
       </div>
+
+      <p className="text-sm text-ink-600">
+        Treat browser ingestion keys as public. Use server-side collection when the key must stay
+        private.
+      </p>
 
       {/* Code Snippets Box */}
       <div className="min-w-0 p-3 sm:p-6 bg-white rounded-xl border border-border shadow-soft space-y-4">
@@ -223,7 +204,7 @@ curl -X POST ${origin}/api/v1/ingest/events \\
                     : 'text-ink-600 hover:text-ink-900'
                 }`}
               >
-                Browser & React SDK
+                Browser script
               </button>
               <button
                 aria-pressed={activeTabSdk === 'node'}

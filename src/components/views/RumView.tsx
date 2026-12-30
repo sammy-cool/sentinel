@@ -11,100 +11,14 @@ import {
   CheckCircle2,
   AlertTriangle,
   Clock,
-  Sparkles,
   Layers,
 } from 'lucide-react';
 
 export function RumView() {
-  const {
-    webVitals,
-    setActiveTab,
-    selectedProjectId,
-    projects,
-    addToast,
-    traces = [],
-  } = useTelemetry();
-  const [isEmitting, setIsEmitting] = React.useState(false);
+  const { webVitals, setActiveTab, selectedProjectId, projects, traces = [] } = useTelemetry();
 
   const currentProject = projects.find((p) => p.id === selectedProjectId);
   const hasVitals = Boolean(webVitals && webVitals.length > 0);
-
-  const handleEmitSampleVital = async () => {
-    if (!currentProject) return;
-    setIsEmitting(true);
-    try {
-      const traceId = `tr_${Date.now().toString(36)}`;
-      await fetch('/api/v1/ingest/batch', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-sentinel-project-id': currentProject.id,
-          Authorization: `Bearer ${currentProject.ingestionKey}`,
-        },
-        body: JSON.stringify({
-          projectId: currentProject.id,
-          vitals: [
-            { name: 'LCP', value: 1.14, service: `${currentProject.slug}-web` },
-            { name: 'INP', value: 34, service: `${currentProject.slug}-web` },
-            { name: 'CLS', value: 0.009, service: `${currentProject.slug}-web` },
-            { name: 'FCP', value: 0.52, service: `${currentProject.slug}-web` },
-            { name: 'TTFB', value: 62, service: `${currentProject.slug}-web` },
-          ],
-          spans: [
-            {
-              traceId,
-              name: `GET /${currentProject.slug}`,
-              service: `${currentProject.slug}-web`,
-              durationMs: 48,
-              status: 'ok',
-              tags: {
-                'http.method': 'GET',
-                'http.route': `/${currentProject.slug}`,
-                'http.status_code': '200',
-              },
-            },
-            {
-              traceId,
-              name: `GET /${currentProject.slug}/dashboard`,
-              service: `${currentProject.slug}-web`,
-              durationMs: 72,
-              status: 'ok',
-              tags: {
-                'http.method': 'GET',
-                'http.route': `/${currentProject.slug}/dashboard`,
-                'http.status_code': '200',
-              },
-            },
-            {
-              traceId,
-              name: `GET /api/v1/health`,
-              service: `${currentProject.slug}-app`,
-              durationMs: 14,
-              status: 'ok',
-              tags: {
-                'http.method': 'GET',
-                'http.route': '/api/v1/health',
-                'http.status_code': '200',
-              },
-            },
-          ],
-          logs: [
-            {
-              level: 'INFO',
-              service: `${currentProject.slug}-web`,
-              message: `Web Vitals beacon received: LCP 1.14s, INP 34ms, CLS 0.009 on /${currentProject.slug}`,
-            },
-          ],
-        }),
-      });
-      addToast({
-        type: 'success',
-        title: 'RUM Beacon Ingested',
-        message: `Core Web Vitals registered for ${currentProject.name}.`,
-      });
-    } catch (_) {}
-    setIsEmitting(false);
-  };
 
   const slowPages = React.useMemo(() => {
     // 1. Extract real client routes from traces of current project
@@ -261,25 +175,14 @@ export function RumView() {
               {currentProject ? currentProject.name : 'this workspace'}
             </h2>
             <p className="text-xs text-ink-600 mt-1 max-w-md">
-              Real User Monitoring captures Largest Contentful Paint (LCP), Interaction to Next
-              Paint (INP), and Cumulative Layout Shift (CLS) directly from your visitors&apos;
-              browsers.
+              Connect a browser or web vitals collector to see measurements from real visits.
             </p>
-            <div className="w-full bg-paper-100 rounded-xl p-3 mt-4 text-left font-mono text-[11px] text-ink-800 border border-border overflow-x-auto">
-              <code>{`<script src="/sdk/sentinel.js" data-project-id="${currentProject ? currentProject.id : 'your-project-id'}" data-key="${currentProject ? currentProject.ingestionKey : 'snt_live_...'}" async></script>`}</code>
-            </div>
-            {currentProject && (
-              <button
-                onClick={handleEmitSampleVital}
-                disabled={isEmitting}
-                className="mt-4 px-4 py-2 rounded-xl bg-forest-900 text-white text-xs font-semibold hover:bg-forest-800 transition-all shadow-sm flex items-center gap-2"
-              >
-                <Sparkles className="w-4 h-4 text-sage-200" />
-                <span>
-                  {isEmitting ? 'Ingesting Beacon...' : 'Emit Sample RUM Beacon (LCP / INP / CLS)'}
-                </span>
-              </button>
-            )}
+            <button
+              onClick={() => setActiveTab('integrations')}
+              className="mt-4 min-h-11 rounded-lg bg-forest-900 px-4 text-sm font-semibold text-white hover:bg-forest-800 focus-visible:ring-2 focus-visible:ring-forest-600 focus-visible:ring-offset-2"
+            >
+              View browser setup
+            </button>
           </div>
         ) : (
           webVitals.map((vital) => (

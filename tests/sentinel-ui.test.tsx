@@ -340,16 +340,24 @@ describe('Sentinel UI, UX, Design & Accessibility Test Suite', () => {
     assert.ok(screen.getByText(/End-to-End Distributed Tracing/i) !== null);
   });
 
-  test('14. RumView Renders Google Core Web Vitals Distributions and Slow Routes', () => {
+  test('RUM empty state opens integration setup without creating sample measurements', () => {
+    function Destination() {
+      const { activeTab } = useTelemetry();
+      return <output aria-label="Current view">{activeTab}</output>;
+    }
     render(
       <TelemetryProvider>
         <RumView />
+        <Destination />
       </TelemetryProvider>
     );
 
-    // Verify RUM header
-    assert.ok(screen.getByText('Real User Monitoring (RUM)') !== null);
-    assert.ok(screen.getByText('View Frontend JS Exceptions') !== null);
+    assert.ok(screen.getByText('Real User Monitoring (RUM)'));
+    assert.ok(screen.getByText(/No Core Web Vitals reported/));
+    fireEvent.click(screen.getByRole('button', { name: 'View browser setup' }));
+    assert.equal(screen.getByLabelText('Current view').textContent, 'integrations');
+    fireEvent.click(screen.getByRole('button', { name: 'View Frontend JS Exceptions' }));
+    assert.equal(screen.getByLabelText('Current view').textContent, 'errors');
   });
 
   test('15. UptimeView Renders Multi-Region Probes and Register Probe Action', () => {
@@ -628,47 +636,45 @@ describe('Sentinel UI, UX, Design & Accessibility Test Suite', () => {
     assert.ok(screen.getByText(/Total Applications/i) !== null);
   });
 
-  test('31. Browser SDK (public/sdk/sentinel.js) Verification and Public API', () => {
-    const sdkPath = path.resolve(process.cwd(), 'public/sdk/sentinel.js');
-    assert.ok(fs.existsSync(sdkPath), 'public/sdk/sentinel.js must exist');
-    const sdkCode = fs.readFileSync(sdkPath, 'utf-8');
-
-    // Create script tag with configuration attributes
-    const script = document.createElement('script');
-    script.setAttribute('data-project-id', 'test-proj-sdk');
-    script.setAttribute('data-ingest-key', 'snt_test_sdk_key');
-    script.setAttribute('data-api-url', 'http://localhost:3000');
-    document.head.appendChild(script);
-
-    // Reset sentinel loaded flag in case already loaded
-    delete (window as any).__SENTINEL_LOADED__;
-    delete (window as any).Sentinel;
-
-    // Execute SDK script in the window context
+  test('Browser SDK requires credentials and preserves cross-origin requests', async () => {
+    const sdkCode = fs.readFileSync(path.resolve(process.cwd(), 'public/sdk/sentinel.js'), 'utf-8');
     const runSDK = new Function('window', 'document', sdkCode);
-    runSDK(window, document);
+    const origin = 'https://storefront.example';
+    const collector = 'https://sentinel.example';
+    const requests: { url: string; init?: RequestInit }[] = [];
+    const browser = {
+      location: new URL(origin + '/checkout?session=private#step'),
+      addEventListener() {},
+      fetch: async (url: string, init?: RequestInit) => {
+        requests.push({ url, init });
+        return new Response(null, { status: 200 });
+      },
+      Sentinel: undefined as { flush: () => void } | undefined,
+    };
+    const script = document.createElement('script');
+    const page = { currentScript: script, addEventListener() {}, referrer: '' };
+    runSDK(browser, page);
+    assert.equal(Object.hasOwn(browser, '__SENTINEL_LOADED__'), false);
+    assert.equal(requests.length, 0);
 
-    const Sentinel = (window as any).Sentinel;
-    assert.ok(Sentinel !== undefined, 'window.Sentinel must be defined');
-    assert.equal(Sentinel.version, '2.0.0');
-    assert.equal(typeof Sentinel.log, 'function');
-    assert.equal(typeof Sentinel.error, 'function');
-    assert.equal(typeof Sentinel.flush, 'function');
+    script.setAttribute('data-project-id', 'test-project');
+    script.setAttribute('data-key', 'test-legacy-key');
+    script.setAttribute('data-api-url', collector);
+    runSDK(browser, page);
+    assert.ok(browser.Sentinel);
+    await browser.fetch('https://third-party.example/asset');
+    assert.equal(requests[0].init, undefined);
+    await browser.fetch('/search?q=private');
+    assert.ok(new Headers(requests[1].init?.headers).has('traceparent'));
+    browser.Sentinel.flush();
 
-    // Test log invocation with sensitive attributes (PII redaction)
-    Sentinel.log('info', 'Customer login event', {
-      userEmail: 'alice@enterprise.com',
-      authToken: 'Bearer secret_token_xyz',
-    });
-
-    // Test error invocation with error object
-    const testError = new Error('Simulated frontend unhandled exception');
-    Sentinel.error(testError, { component: 'CheckoutModal' });
-
-    // Test flush
-    assert.doesNotThrow(() => {
-      Sentinel.flush();
-    });
+    const batch = requests[2];
+    assert.equal(batch.url, collector + '/api/v1/ingest/batch');
+    assert.equal(new Headers(batch.init?.headers).get('authorization'), 'Bearer test-legacy-key');
+    const payload = String(batch.init?.body);
+    assert.equal(JSON.parse(payload).logs[0].projectId, 'test-project');
+    assert.equal(JSON.parse(payload).spans[0].name, 'GET /search');
+    assert.doesNotMatch(payload, /private|session=|third-party/);
   });
 
   test('32. AnalyticsView Renders Fleet Breakdown, Log Level Counts & Chart Canvas', () => {
@@ -705,6 +711,25 @@ describe('Sentinel UI, UX, Design & Accessibility Test Suite', () => {
 
     assert.ok(screen.getByText(/Developer Integrations/i) !== null);
     assert.ok(screen.getByText(/Interactive Live Telemetry Ingestion Console/i) !== null);
+    const snippet = screen.getByText(/data-ingest-key=/);
+    assert.match(snippet.textContent ?? '', /data-api-url=/);
+    fireEvent.click(screen.getByRole('button', { name: /OpenTelemetry/i }));
+    assert.match(
+      screen.getByText(/otel-collector-config/).textContent ?? '',
+      /x-sentinel-project-id: "proj-sample"/
+    );
+    fireEvent.click(screen.getByRole('button', { name: /Node.js/ }));
+    assert.match(
+      screen.getByText(/Install from your local Sentinel checkout/).textContent ?? '',
+      /process.env.SENTINEL_INGESTION_KEY/
+    );
+    fireEvent.click(screen.getByRole('button', { name: /REST API/ }));
+    assert.match(
+      screen.getByText(/Submit custom telemetry/).textContent ?? '',
+      /\/api\/v1\/ingest\/events/
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Browser script' }));
+    assert.ok(screen.getByText(/data-api-url=/));
   });
 
   test('35. SettingsView Renders Data Retention Policies, PII Masking & Admin Prune Controls', () => {

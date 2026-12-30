@@ -2,7 +2,7 @@
 
 Find a failed request, inspect its spans and logs, and track the incident in one dashboard. Sentinel collects application telemetry through HTTP and stores it in local SQLite or a remote Turso database.
 
-[Project site](https://sentinel-supernova.onrender.com/) · [Architecture and limits](docs/ARCHITECTURE.md) · [Contributing](CONTRIBUTING.md) · [MIT license](LICENSE)
+[Project site](https://sentinel-supernova.onrender.com/) · [Architecture and limits](docs/ARCHITECTURE.md) · [Design standard](docs/EUREKA-DESIGN-STANDARD.md) · [Contributing](CONTRIBUTING.md) · [MIT license](LICENSE)
 
 **Pre-release · single operator.** Use a private test workspace with non-sensitive data. The dashboard, embeds and management API share an operator credential. Anyone with it can manage the workspace and read project keys. Team roles in the UI do not provide separate authenticated accounts or tenant isolation.
 
@@ -40,7 +40,7 @@ curl --fail-with-body -sS http://127.0.0.1:3000/api/v1/ingest/batch \
 unset SENTINEL_INGESTION_KEY
 ```
 
-Check for `ingested: 1` and the expected project ID in the response. In **Logs**, look for the service `local-check`. For application integration see the [Node SDK](packages/node-sdk/index.js) and [browser scripts](public/sdk). Any key shipped in browser code is visible to visitors. Prefer a server-side collector for untrusted clients.
+Check for `ingested: 1` and the expected project ID in the response. In **Logs**, look for the service `local-check`. For application integration, see the [Node SDK source](packages/node-sdk/index.js) and configure the [browser script](public/sdk/sentinel.js) with the generated project ID, ingestion key and Sentinel URL. Copy the snippet from **Integrations**. For cross-origin ingestion, allow the application origin in `CORS_ALLOWED_ORIGINS`. Any key shipped in browser code is visible to visitors. Use server-side collection for private keys.
 
 ## Deployment
 

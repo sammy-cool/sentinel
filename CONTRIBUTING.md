@@ -29,3 +29,7 @@ npm run test:coverage
 - Add a regression test for each fix. Report suite totals, skipped checks and coverage scope separately. Target 100% coverage. A passing suite measures test outcomes. SonarJS lint runs locally. Only report a SonarQube quality gate from an actual analysis of the revision.
 - Keep the light forest and paper palette, use live project data and provide empty, loading and recovery states. Check keyboard access, focus restoration, labels, zoom, 44 px touch targets and overflow at 320 px and desktop widths. Include screenshots without credentials or customer records.
 - For API and storage changes, document client impact, access requirements, migrations and rollback. Test a fresh database and an upgrade from a private fixture. Review [security reporting](SECURITY.md) before sharing sensitive findings.
+
+## SonarQube Server
+
+The Linux verification job uploads LCOV and can run a SonarQube Server scan on pushes to `main`. Create the project with the key in [sonar-project.properties](sonar-project.properties), configure the GitHub repository variable `SONAR_HOST_URL` and add a project analysis token as the `SONAR_TOKEN` secret. The runner must be able to reach the server. Review the quality gate and security hotspots in SonarQube for the same revision. The scan is skipped until the host variable is configured.

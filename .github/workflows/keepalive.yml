@@ -2,9 +2,11 @@ name: Sentinel Keep-Alive Heartbeat
 
 on:
   schedule:
-    # Ping every 10 minutes to reset Render's 15-minute inactivity counter
+    # Check the configured readiness endpoint every ten minutes.
     - cron: '*/10 * * * *'
   workflow_dispatch:
+
+permissions: {}
 
 jobs:
   heartbeat:
@@ -21,6 +23,6 @@ jobs:
             exit 0
           fi
           TARGET_URL="${TARGET_URL%/}"
-          status=$(curl --silent --show-error --proto '=https' --max-time 45 --output /dev/null --write-out '%{http_code}' "${TARGET_URL}/api/v1/health")
+          status=$(curl --silent --show-error --proto '=https' --max-time 45 --output /dev/null --write-out '%{http_code}' -- "${TARGET_URL}/api/v1/health")
           echo "Readiness returned HTTP $status"
           [[ "$status" == 2?? ]]

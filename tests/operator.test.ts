@@ -33,3 +33,27 @@ test('Console and API enforce operator access independently', async () => {
     if (password) process.env.SENTINEL_OPERATOR_PASSWORD = password;
   }
 });
+
+test('Public readiness shares diagnostics only with same-origin operators', async () => {
+  const { GET: health } = await import('../src/app/api/v1/health/route');
+  const url = 'https://sentinel.example/api/v1/health';
+  const authorization =
+    'Basic ' + Buffer.from('operator:' + process.env.SENTINEL_OPERATOR_PASSWORD).toString('base64');
+  const check = (headers: Record<string, string>) =>
+    health(new NextRequest(url, { headers: { authorization, ...headers } }));
+  const crossOrigin: Record<string, string>[] = [
+    { origin: 'https://other.example' },
+    { 'sec-fetch-site': 'cross-site' },
+  ];
+  for (const headers of crossOrigin) {
+    const response = await check(headers);
+    assert.equal(response.status, 200);
+    assert.deepEqual(Object.keys(await response.json()).sort(), ['status', 'timestamp']);
+  }
+  const sameOrigin = await check({
+    origin: 'https://sentinel.example',
+    'sec-fetch-site': 'same-origin',
+  });
+  assert.equal(sameOrigin.status, 200);
+  assert.equal((await sameOrigin.json()).database.status, 'connected');
+});
