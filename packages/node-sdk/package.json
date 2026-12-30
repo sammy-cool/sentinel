@@ -1,9 +1,8 @@
 {
   "name": "@sentinel-observability/node",
   "version": "1.0.0",
-  "description": "Production Node.js APM, tracing, and diagnostics SDK for Sentinel Observability",
+  "description": "Pre-release Node.js telemetry SDK for Sentinel Observability (CommonJS)",
   "main": "index.js",
-  "types": "index.d.ts",
   "keywords": [
     "observability",
     "apm",

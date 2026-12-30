@@ -141,7 +141,7 @@ export function Sidebar({
       items: [
         {
           id: 'team',
-          label: 'Team & RBAC',
+          label: 'Team directory',
           icon: <Users className="w-4 h-4" />,
           badge: team.length > 0 ? team.length : undefined,
         },

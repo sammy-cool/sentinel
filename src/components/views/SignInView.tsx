@@ -132,22 +132,22 @@ export function SignInView({ onSwitchToRegister, onBackToLanding, onSuccess }: S
             <div className="pt-4 space-y-2.5 text-xs text-[#20442D] font-medium">
               <div className="flex items-center gap-2">
                 <span className="w-1.5 h-1.5 rounded-full bg-forest-700" />
-                <span>Zero dark-room fatigue & ambient visual harmony</span>
+                <span>Light-first interface with readable contrast</span>
               </div>
               <div className="flex items-center gap-2">
                 <span className="w-1.5 h-1.5 rounded-full bg-forest-700" />
-                <span>24/7 continuous signal streaming & proactive alerts</span>
+                <span>Telemetry and configured alerts while the instance is running</span>
               </div>
               <div className="flex items-center gap-2">
                 <span className="w-1.5 h-1.5 rounded-full bg-forest-700" />
-                <span>Deterministic root-cause evidence without hallucination</span>
+                <span>Inspect request traces, timing and logs</span>
               </div>
             </div>
           </div>
         </div>
 
         <div className="pt-12 text-[11px] text-[#416950] font-mono">
-          Sentinel Enterprise • SOC2 Type II Certified • GDPR & HIPAA Ready
+          Sentinel • Open-source pre-release • Demo interface
         </div>
       </div>
 
@@ -270,8 +270,8 @@ export function SignInView({ onSwitchToRegister, onBackToLanding, onSuccess }: S
               <span>A note on security</span>
             </div>
             <p className="text-[11px] text-ink-600 leading-relaxed">
-              Sentinel enforces strict multi-tenant boundary isolation. Ingestion keys are
-              cryptographically scoped per project and sensitive headers are scrubbed locally.
+              This is a local demonstration form, not a real account sign-in. The deployed dashboard
+              requires the shared operator credential; separate tenant isolation is not supported.
             </p>
           </div>
         </div>

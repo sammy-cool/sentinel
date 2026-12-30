@@ -6,7 +6,14 @@ import { join } from 'node:path';
 
 const suite = process.argv[2];
 const suites = {
-  unit: ['sentinel-unit.test.ts', 'storage.test.ts', 'api.test.ts', 'operator.test.ts'],
+  unit: [
+    'sentinel-unit.test.ts',
+    'storage.test.ts',
+    'api.test.ts',
+    'operator.test.ts',
+    'request-body.test.ts',
+    'heartbeat.test.ts',
+  ],
   ui: ['sentinel-ui.test.tsx'],
   e2e: ['sentinel-e2e.test.js'],
   stress: ['sentinel-stress.test.ts'],

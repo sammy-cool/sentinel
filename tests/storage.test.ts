@@ -193,3 +193,61 @@ test('Alert previews isolate projects, respect windows and leave incident creati
   assert.equal((await serverStore.getIncidents(a.id)).length, 1);
   assert.equal((await serverStore.getIncidents(b.id)).length, 0);
 });
+
+test('Fleet reads preserve project isolation and never delete stale nodes', async () => {
+  for (const id of ['fleet-a', 'fleet-b']) {
+    await serverStore.addProject({ id, name: id, platform: 'nextjs', environment: 'production' });
+  }
+  const heartbeat = {
+    name: 'shared-worker',
+    role: 'worker',
+    cpuPercent: 10,
+    ramPercent: 20,
+    heapUsedMb: 40,
+    heapTotalMb: 80,
+    eventLoopLagMs: 1,
+    diskUsagePercent: 10,
+    networkThroughputMb: 5,
+    uptimeHours: 1,
+    status: 'healthy',
+  };
+  await serverStore.recordServerNode({ ...heartbeat, id: 'fleet-old', projectId: 'fleet-a' });
+  await serverStore.recordServerNode({ ...heartbeat, id: 'fleet-new', projectId: 'fleet-a' });
+  await serverStore.recordServerNode({ ...heartbeat, id: 'fleet-other', projectId: 'fleet-b' });
+  await serverStore.recordServerNode({
+    ...heartbeat,
+    name: 'stale-node',
+    id: 'fleet-stale',
+    projectId: 'fleet-a',
+  });
+  await serverStore.recordServerNode({
+    ...heartbeat,
+    name: 'legacy-node',
+    id: 'node-api-fleet-test',
+    projectId: 'fleet-a',
+  });
+  await db.execute(
+    "UPDATE server_nodes SET last_heartbeat=datetime('now','-1 minute') WHERE id='fleet-old'"
+  );
+  await db.execute(
+    "UPDATE server_nodes SET last_heartbeat=datetime('now','-6 minutes') WHERE id IN ('fleet-stale','node-api-fleet-test')"
+  );
+
+  const nodes = await serverStore.getServerNodes();
+  assert.deepEqual(
+    nodes.filter((node) => node.name === heartbeat.name).map((node) => node.id),
+    ['fleet-new', 'fleet-other']
+  );
+  assert.ok(nodes.some((node) => node.id === 'node-api-fleet-test'));
+  assert.ok(!nodes.some((node) => node.id === 'fleet-stale'));
+  assert.ok(await db.prepare('SELECT id FROM server_nodes WHERE id = ?').get('fleet-stale'));
+
+  assert.equal(await serverStore.pruneStaleServerNodes(), 1);
+  assert.equal(
+    await db.prepare('SELECT id FROM server_nodes WHERE id = ?').get('fleet-stale'),
+    null
+  );
+  assert.ok(
+    await db.prepare('SELECT id FROM server_nodes WHERE id = ?').get('node-api-fleet-test')
+  );
+});

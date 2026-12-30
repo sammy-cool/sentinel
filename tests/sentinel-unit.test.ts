@@ -857,11 +857,19 @@ describe('Sentinel Core Architecture & Unit Test Suite', () => {
     const origFetch = globalThis.fetch;
     try {
       // 1. Generic webhook success
-      globalThis.fetch = async (url: any, init?: any) => {
-        return new Response(JSON.stringify({ received: true }), {
-          status: 200,
-          headers: { 'Content-Type': 'application/json' },
-        });
+      let responseCancelled = false;
+      globalThis.fetch = async (_url: any, init?: RequestInit) => {
+        assert.equal(init?.redirect, 'error');
+        assert.ok(init?.signal instanceof AbortSignal);
+        assert.equal(init.signal.aborted, false);
+        return new Response(
+          new ReadableStream({
+            cancel() {
+              responseCancelled = true;
+            },
+          }),
+          { status: 200 }
+        );
       };
 
       const resGeneric = await dispatchWebhookAlert('https://webhook.internal.corp/alerts', {
@@ -876,6 +884,7 @@ describe('Sentinel Core Architecture & Unit Test Suite', () => {
       });
       assert.equal(resGeneric.success, true);
       assert.equal(resGeneric.status, 200);
+      assert.equal(responseCancelled, true);
 
       // 2. Failed dispatch with non-200 HTTP status
       globalThis.fetch = async () => {
@@ -896,6 +905,7 @@ describe('Sentinel Core Architecture & Unit Test Suite', () => {
       });
       assert.equal(resFail.success, false);
       assert.equal(resFail.status, 502);
+      assert.equal(resFail.error, 'Failed to dispatch webhook');
 
       // 3. Network throw / rejection
       globalThis.fetch = async () => {

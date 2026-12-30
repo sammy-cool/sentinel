@@ -9,11 +9,13 @@
 
 interface HeartbeatGlobalState {
   __sentinel_heartbeat_timer?: NodeJS.Timeout | null;
+  __sentinel_heartbeat_config?: { targetUrl: string; intervalMs: number } | null;
   __sentinel_heartbeat_last_ping?: string | null;
   __sentinel_heartbeat_last_status?: number | null;
 }
 
 const heartbeatGlobal = globalThis as unknown as HeartbeatGlobalState;
+const defaultIntervalMs = 480000;
 
 export interface HeartbeatConfig {
   intervalMs?: number;
@@ -110,7 +112,7 @@ export function startAutonomousHeartbeat(config: HeartbeatConfig = {}): {
     return { started: false, reason: 'No external URL resolved (RENDER_EXTERNAL_URL unset)' };
   }
 
-  const intervalMs = config.intervalMs || 480000; // 8 minutes
+  const intervalMs = config.intervalMs || defaultIntervalMs; // 8 minutes
 
   // Execute initial ping asynchronously
   executeHeartbeatPing(targetUrl).catch(() => {});
@@ -124,6 +126,7 @@ export function startAutonomousHeartbeat(config: HeartbeatConfig = {}): {
   }
 
   heartbeatGlobal.__sentinel_heartbeat_timer = timer;
+  heartbeatGlobal.__sentinel_heartbeat_config = { targetUrl, intervalMs };
 
   return { started: true };
 }
@@ -135,6 +138,7 @@ export function stopAutonomousHeartbeat(): boolean {
   if (heartbeatGlobal.__sentinel_heartbeat_timer) {
     clearInterval(heartbeatGlobal.__sentinel_heartbeat_timer);
     heartbeatGlobal.__sentinel_heartbeat_timer = null;
+    heartbeatGlobal.__sentinel_heartbeat_config = null;
     return true;
   }
   return false;
@@ -144,12 +148,13 @@ export function stopAutonomousHeartbeat(): boolean {
  * Returns current health status of the autonomous keep-alive daemon.
  */
 export function getAutonomousHeartbeatStatus(): HeartbeatStatus {
+  const config = heartbeatGlobal.__sentinel_heartbeat_config;
   return {
     active: Boolean(heartbeatGlobal.__sentinel_heartbeat_timer),
-    targetUrl: resolvePublicExternalUrl(),
-    intervalMs: 480000,
+    targetUrl: config?.targetUrl ?? resolvePublicExternalUrl(),
+    intervalMs: config?.intervalMs ?? defaultIntervalMs,
     lastPingAt: heartbeatGlobal.__sentinel_heartbeat_last_ping || null,
-    lastStatusCode: heartbeatGlobal.__sentinel_heartbeat_last_status || null,
+    lastStatusCode: heartbeatGlobal.__sentinel_heartbeat_last_status ?? null,
   };
 }
 

@@ -1230,32 +1230,25 @@ class TelemetryStore {
 
   // Get Server Nodes
   public async getServerNodes(): Promise<ServerFleetNode[]> {
-    // Auto-prune stale external nodes inactive for > 5 minutes (except seed mock nodes)
-    try {
-      await db
-        .prepare(
-          `
-        DELETE FROM server_nodes 
-        WHERE id NOT LIKE 'node-api-%' 
-          AND id NOT LIKE 'node-worker-%' 
-          AND last_heartbeat < datetime('now', '-5 minutes')
-      `
-        )
-        .run();
-    } catch (_) {}
-
-    // Deduplicate by name, keeping the freshest heartbeat
+    // Hide stale external nodes without mutating storage during dashboard reads.
+    // Preserve the existing seed-node exceptions and deduplicate within each project.
     const rows = (await db
       .prepare(
         `
-      SELECT * FROM server_nodes 
+      SELECT * FROM server_nodes
       WHERE id IN (
         SELECT id FROM (
-          SELECT id, ROW_NUMBER() OVER (PARTITION BY name ORDER BY last_heartbeat DESC) as rn 
+          SELECT id, ROW_NUMBER() OVER (
+            PARTITION BY project_id, name ORDER BY last_heartbeat DESC, id DESC
+          ) as rn
           FROM server_nodes
+          WHERE id LIKE 'node-api-%'
+             OR id LIKE 'node-worker-%'
+             OR last_heartbeat IS NULL
+             OR last_heartbeat >= datetime('now', '-5 minutes')
         ) WHERE rn = 1
       )
-      ORDER BY name ASC
+      ORDER BY name ASC, project_id ASC, id ASC
     `
       )
       .all()) as any[];
@@ -1274,6 +1267,21 @@ class TelemetryStore {
       uptimeHours: r.uptime_hours,
       status: r.status as any,
     }));
+  }
+
+  // Stale-node cleanup is an explicit maintenance operation, never a read side effect.
+  public async pruneStaleServerNodes(): Promise<number> {
+    const result = await db
+      .prepare(
+        `
+      DELETE FROM server_nodes
+      WHERE id NOT LIKE 'node-api-%'
+        AND id NOT LIKE 'node-worker-%'
+        AND last_heartbeat < datetime('now', '-5 minutes')
+    `
+      )
+      .run();
+    return result.changes;
   }
 
   // Get Incidents from SQLite

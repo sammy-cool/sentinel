@@ -370,7 +370,7 @@ describe('Sentinel Automated Axe-Core Accessibility (a11y) & WCAG 2.1 AAA Suite'
     assert.equal(results.violations.length, 0, `Violations: ${JSON.stringify(results.violations)}`);
   });
 
-  test('18. OnboardingModal Wizard Zero Axe-Core Accessibility Violations', async () => {
+  test('18. OnboardingModal Wizard Platform and Configuration Steps', async () => {
     function OnboardingWrapper() {
       const { setOnboardingOpen } = useTelemetry();
       React.useEffect(() => {
@@ -391,5 +391,17 @@ describe('Sentinel Automated Axe-Core Accessibility (a11y) & WCAG 2.1 AAA Suite'
       },
     });
     assert.equal(results.violations.length, 0, `Violations: ${JSON.stringify(results.violations)}`);
+    fireEvent.click(screen.getByRole('button', { name: /Next: Configure Project/i }));
+    assert.equal(screen.getByLabelText('Project Display Name'), document.activeElement);
+    const configuration = await axe.run(container, {
+      rules: {
+        'color-contrast': { enabled: false },
+      },
+    });
+    assert.equal(
+      configuration.violations.length,
+      0,
+      `Configuration violations: ${JSON.stringify(configuration.violations)}`
+    );
   });
 });

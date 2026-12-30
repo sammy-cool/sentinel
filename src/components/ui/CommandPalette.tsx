@@ -168,7 +168,7 @@ function CommandDialog() {
     },
     {
       id: 'team',
-      label: 'Team Members & RBAC Roles',
+      label: 'Team directory & role labels',
       category: 'Settings',
       icon: <Users className="w-4 h-4" />,
     },

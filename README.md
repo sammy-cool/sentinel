@@ -42,6 +42,12 @@ unset SENTINEL_INGESTION_KEY
 
 Check for `ingested: 1` and the expected project ID in the response. In **Logs**, look for the service `local-check`. For application integration, see the [Node SDK source](packages/node-sdk/index.js) and configure the [browser script](public/sdk/sentinel.js) with the generated project ID, ingestion key and Sentinel URL. Copy the snippet from **Integrations**. For cross-origin ingestion, allow the application origin in `CORS_ALLOWED_ORIGINS`. Any key shipped in browser code is visible to visitors. Use server-side collection for private keys.
 
+### Server and Collector integrations
+
+The [Node SDK](packages/node-sdk) is a pre-release CommonJS library distributed from this repository, not a public npm registry package. From your Node.js application, install it using the path to your Sentinel checkout (for example, `npm install ../sentinel/packages/node-sdk`). Set `SENTINEL_INGESTION_KEY` in the server environment before copying the Node.js snippet from **Integrations**. Use server-side secrets, not a public environment variable or committed source.
+
+In **Integrations**, select **OpenTelemetry OTLP** to generate a Collector configuration for traces and logs. Export the project ingestion key as `SENTINEL_INGESTION_KEY` in the Collector process environment. The example listens for local OTLP/HTTP traffic on `127.0.0.1:4318` and uses the [OTLP HTTP exporter](https://github.com/open-telemetry/opentelemetry-collector/tree/main/exporter/otlphttpexporter) with `encoding: json` and `compression: none` when sending to Sentinel. The handlers accept selected OTLP JSON fields and limit request bodies to 1 MB; keep batches small and test the exporter against a private project. Protobuf ingestion and OTLP metrics persistence are not supported. For a remote Collector deployment, configure the receiver's binding and network access for that environment.
+
 ## Deployment
 
 ### Render

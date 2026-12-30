@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { useTelemetry } from '@/lib/telemetryContext';
 import { Project } from '@/types';
+import { otlpCollectorConfig } from '@/lib/integrationSnippets';
 import {
   X,
   CheckCircle2,
@@ -62,8 +63,8 @@ function buildIntegrationSnippets(origin: string, createdProject: Project | null
   }
   return {
     scriptTagCode: `<script\n  src="${origin}/sdk/sentinel.js"\n  data-project-id="${createdProject.id}"\n  data-ingest-key="${createdProject.ingestionKey}"\n  data-api-url="${origin}"\n  async\n></script>`,
-    restFetchCode: `// Send structured log or metric via HTTP POST\nawait fetch('${origin}/api/v1/ingest/batch', {\n  method: 'POST',\n  headers: {\n    'Content-Type': 'application/json',\n    'x-sentinel-project-id': '${createdProject.id}',\n    'Authorization': 'Bearer ${createdProject.ingestionKey}'\n  },\n  body: JSON.stringify({\n    logs: [{\n      level: 'INFO',\n      service: '${createdProject.slug}',\n      message: 'User completed checkout transaction',\n      attributes: { userId: 'usr_892', latencyMs: 84 }\n    }]\n  })\n});`,
-    otlpCode: `# OpenTelemetry Collector / OTLP HTTP Exporter config\nexporters:\n  otlphttp/sentinel:\n    endpoint: "${origin}"\n    headers:\n      x-sentinel-project-id: "${createdProject.id}"\n      authorization: "Bearer ${createdProject.ingestionKey}"\nservice:\n  pipelines:\n    traces:\n      receivers: [otlp]\n      exporters: [otlphttp/sentinel]\n    logs:\n      receivers: [otlp]\n      exporters: [otlphttp/sentinel]`,
+    restFetchCode: `// Set SENTINEL_INGESTION_KEY in your server environment.\n// Send a structured log via HTTP POST (from an async server function).\nawait fetch(${JSON.stringify(origin + '/api/v1/ingest/batch')}, {\n  method: 'POST',\n  headers: {\n    'Content-Type': 'application/json',\n    'x-sentinel-project-id': ${JSON.stringify(createdProject.id)},\n    'Authorization': 'Bearer ' + process.env.SENTINEL_INGESTION_KEY\n  },\n  body: JSON.stringify({\n    logs: [{\n      level: 'INFO',\n      service: ${JSON.stringify(createdProject.slug)},\n      message: 'User completed checkout transaction',\n      attributes: { userId: 'usr_892', latencyMs: 84 }\n    }]\n  })\n});`,
+    otlpCode: otlpCollectorConfig(origin, createdProject.id),
   };
 }
 
@@ -92,7 +93,9 @@ function Step1PlatformsView({
                 : 'border-border hover:border-ink-300 hover:bg-paper-50'
             }`}
           >
-            <div className="text-xl mb-1.5">{p.icon}</div>
+            <div aria-hidden="true" className="text-xl mb-1.5">
+              {p.icon}
+            </div>
             <div className="text-xs font-semibold text-ink-900">{p.name}</div>
             <div className="text-[11px] text-ink-500 mt-0.5 leading-tight">{p.desc}</div>
           </button>
@@ -167,8 +170,9 @@ function Step2ConfigView({
       </div>
 
       <div className="p-3 bg-paper-100 rounded-lg text-[11px] text-ink-600 leading-relaxed border border-border-subtle">
-        This creates a project and an ingestion key. Anyone with the key can submit telemetry to
-        this project. Anyone with workspace access can view its data.
+        Anyone with the ingestion key can submit telemetry to this project. The pre-release
+        workspace uses a shared operator credential, not separate user accounts or tenant isolation.
+        Start with non-sensitive test data.
       </div>
     </div>
   );
@@ -312,6 +316,12 @@ function Step3ConnectView({
           <p className="mb-2 text-xs text-ink-700">
             The browser script exposes the ingestion key to visitors. Use a dedicated project for
             browser data and allow your site’s origin in Sentinel.
+          </p>
+        )}
+        {snippetTab === 'otlp' && (
+          <p className="mb-2 text-xs text-ink-700">
+            Set SENTINEL_INGESTION_KEY in the Collector environment. Sentinel accepts uncompressed
+            OTLP JSON traces and logs; OTLP metrics storage is not supported.
           </p>
         )}
         <div className="bg-forest-950 text-paper-100 p-3.5 rounded-xl font-mono text-xs overflow-x-auto max-h-48">
@@ -559,6 +569,7 @@ export function OnboardingModal() {
         {/* Steps Progress */}
         <div className="flex border-b border-border bg-paper-100 text-xs font-medium shrink-0">
           <div
+            aria-current={step === 1 ? 'step' : undefined}
             className={`flex-1 py-2 text-center border-r border-border transition-colors ${
               step >= 1 ? 'text-forest-800 bg-white font-semibold' : 'text-ink-400'
             }`}
@@ -566,6 +577,7 @@ export function OnboardingModal() {
             1. Platform
           </div>
           <div
+            aria-current={step === 2 ? 'step' : undefined}
             className={`flex-1 py-2 text-center border-r border-border transition-colors ${
               step >= 2 ? 'text-forest-800 bg-white font-semibold' : 'text-ink-400'
             }`}
@@ -573,6 +585,7 @@ export function OnboardingModal() {
             2. Configure
           </div>
           <div
+            aria-current={step === 3 ? 'step' : undefined}
             className={`flex-1 py-2 text-center transition-colors ${
               step === 3 ? 'text-forest-800 bg-white font-semibold' : 'text-ink-400'
             }`}

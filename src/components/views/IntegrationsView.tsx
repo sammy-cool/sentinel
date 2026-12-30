@@ -2,6 +2,7 @@
 
 import React, { useState } from 'react';
 import { useTelemetry } from '@/lib/telemetryContext';
+import { otlpCollectorConfig } from '@/lib/integrationSnippets';
 import {
   Code2,
   Copy,
@@ -78,9 +79,10 @@ export function IntegrationsView() {
   async
 ></script>`;
 
-  const nodeCode = `// Install from your local Sentinel checkout before running this code.
-npm install ../sentinel/packages/node-sdk
+  const nodeCode = `// Install from your local Sentinel checkout (adjust the path if needed).
+// npm install ../sentinel/packages/node-sdk
 
+// Set SENTINEL_INGESTION_KEY in the server process environment.
 // Load at the top of your CommonJS server entry point.
 const { initMonitoring } = require('@sentinel-observability/node');
 
@@ -91,40 +93,13 @@ initMonitoring({
   serviceName: "${activeProject?.slug || 'api-service'}"
 });`;
 
-  const otelCode = `# otel-collector-config.yaml
-receivers:
-  otlp:
-    protocols:
-      http:
-        endpoint: 127.0.0.1:4318
-
-processors:
-  batch:
-    timeout: 1s
-    send_batch_size: 256
-
-exporters:
-  otlphttp/sentinel:
-    endpoint: "${origin}"
-    headers:
-      x-sentinel-project-id: "${projId}"
-      authorization: "Bearer ${projKey}"
-
-service:
-  pipelines:
-    traces:
-      receivers: [otlp]
-      processors: [batch]
-      exporters: [otlphttp/sentinel]
-    logs:
-      receivers: [otlp]
-      processors: [batch]
-      exporters: [otlphttp/sentinel]`;
+  const otelCode = otlpCollectorConfig(origin, projId);
 
   const restCode = `# Submit custom telemetry via REST API
-curl -X POST ${origin}/api/v1/ingest/events \\
-  -H "Authorization: Bearer ${projKey}" \\
-  -H "x-sentinel-project-id: "${projId}" \\
+# Set SENTINEL_INGESTION_KEY in your shell environment first.
+curl --fail-with-body -sS -X POST ${origin}/api/v1/ingest/events \\
+  -H "Authorization: Bearer \${SENTINEL_INGESTION_KEY}" \\
+  -H "x-sentinel-project-id: ${projId}" \\
   -H "Content-Type: application/json" \\
   -d '{
     "projectId": "${projId}",
@@ -265,6 +240,12 @@ curl -X POST ${origin}/api/v1/ingest/events \\
           </div>
         </div>
 
+        {activeTabSdk === 'otel' && (
+          <p className="text-xs text-ink-700">
+            Traces and logs only. Set SENTINEL_INGESTION_KEY in the Collector environment. Use
+            uncompressed OTLP JSON; the metrics endpoint does not store data.
+          </p>
+        )}
         {/* Code display */}
         <div className="bg-forest-950 text-paper-100 p-4 rounded-xl font-mono text-xs overflow-x-auto leading-relaxed shadow-2xs">
           <pre className="text-[11px] leading-relaxed text-paper-200">
@@ -286,8 +267,7 @@ curl -X POST ${origin}/api/v1/ingest/events \\
             </h3>
           </div>
           <p className="text-xs text-ink-500 mt-0.5">
-            Send a live simulated beacon to test ingestion pipelines, tenant scoping, and real-time
-            visualization.
+            Send a test log to the selected project. This writes test data to that project.
           </p>
         </div>
 

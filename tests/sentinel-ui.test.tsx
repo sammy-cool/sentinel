@@ -38,6 +38,7 @@ import { SettingsView } from '../src/components/views/SettingsView';
 import { BillingView } from '../src/components/views/BillingView';
 import { OnboardingModal } from '../src/components/modals/OnboardingModal';
 import { TelemetryProvider, useTelemetry } from '../src/lib/telemetryContext';
+import { otlpCollectorConfig } from '../src/lib/integrationSnippets';
 
 // Helper component that throws on demand
 function FaultyComponent({ shouldThrow }: { shouldThrow: boolean }) {
@@ -447,7 +448,9 @@ describe('Sentinel UI, UX, Design & Accessibility Test Suite', () => {
     // Left Column Brand & Value Propositions
     assert.ok(screen.getByText(/Welcome back to/i) !== null);
     assert.ok(screen.getByText(/the bigger picture/i) !== null);
-    assert.ok(screen.getByText(/SOC2 Type II Certified/i) !== null);
+    assert.ok(screen.getByText(/Open-source pre-release/));
+    assert.ok(screen.getByText(/local demonstration form/));
+    assert.equal(screen.queryByText(/SOC2 Type II Certified|HIPAA Ready/i), null);
 
     // Right Column Form Controls
     assert.ok(screen.getByText('Sign in to Sentinel') !== null);
@@ -485,6 +488,8 @@ describe('Sentinel UI, UX, Design & Accessibility Test Suite', () => {
     // Left Column Editorial Frame
     assert.ok(screen.getByText(/A little setup/i) !== null);
     assert.ok(screen.getByText(/A lot more clarity/i) !== null);
+    assert.ok(screen.getByText(/does not create an authenticated account/));
+    assert.equal(screen.queryByText(/SOC2 Type II Certified|HIPAA Ready/i), null);
 
     // Right Column Registration Form
     assert.ok(screen.getByText('Create your account') !== null);
@@ -634,6 +639,8 @@ describe('Sentinel UI, UX, Design & Accessibility Test Suite', () => {
 
     assert.ok(screen.getByText('Project Fleet Management') !== null);
     assert.ok(screen.getByText(/Total Applications/i) !== null);
+    assert.ok(screen.getByText(/shared operator credential/));
+    assert.equal(screen.queryByText(/multi-tenant project registry/i), null);
   });
 
   test('Browser SDK requires credentials and preserves cross-origin requests', async () => {
@@ -714,20 +721,28 @@ describe('Sentinel UI, UX, Design & Accessibility Test Suite', () => {
     const snippet = screen.getByText(/data-ingest-key=/);
     assert.match(snippet.textContent ?? '', /data-api-url=/);
     fireEvent.click(screen.getByRole('button', { name: /OpenTelemetry/i }));
-    assert.match(
-      screen.getByText(/otel-collector-config/).textContent ?? '',
-      /x-sentinel-project-id: "proj-sample"/
-    );
+    const collector = screen.getByText(/otel-collector-config/).textContent ?? '';
+    assert.equal(collector, otlpCollectorConfig('http://localhost:3000', 'proj-sample'));
+    assert.match(collector, /encoding: json/);
+    assert.match(collector, /compression: none/);
+    assert.match(collector, /x-sentinel-project-id: "proj-sample"/);
+    assert.match(collector, /authorization: "Bearer \$\{env:SENTINEL_INGESTION_KEY\}"/);
+    assert.match(collector, /endpoint: 127\.0\.0\.1:4318/);
+    assert.match(collector, /receivers:\s+otlp:/);
+    assert.match(collector, /traces:\s+receivers: \[otlp\]/);
+    assert.match(collector, /logs:\s+receivers: \[otlp\]/);
+    assert.doesNotMatch(collector, /key-sample|metrics:/);
     fireEvent.click(screen.getByRole('button', { name: /Node.js/ }));
     assert.match(
       screen.getByText(/Install from your local Sentinel checkout/).textContent ?? '',
       /process.env.SENTINEL_INGESTION_KEY/
     );
     fireEvent.click(screen.getByRole('button', { name: /REST API/ }));
-    assert.match(
-      screen.getByText(/Submit custom telemetry/).textContent ?? '',
-      /\/api\/v1\/ingest\/events/
-    );
+    const rest = screen.getByText(/Submit custom telemetry/).textContent ?? '';
+    assert.match(rest, /\/api\/v1\/ingest\/events/);
+    assert.ok(rest.includes('-H "x-sentinel-project-id: proj-sample"'));
+    assert.ok(rest.includes('Bearer ${SENTINEL_INGESTION_KEY}'));
+    assert.doesNotMatch(rest, /key-sample/);
     fireEvent.click(screen.getByRole('button', { name: 'Browser script' }));
     assert.ok(screen.getByText(/data-api-url=/));
   });
@@ -759,7 +774,7 @@ describe('Sentinel UI, UX, Design & Accessibility Test Suite', () => {
     );
   });
 
-  test('37. OnboardingModal Renders Multi-Step Wizard, Platform Selector & Code Snippets', () => {
+  test('37. OnboardingModal reports accessible progress and shares the Collector config', async () => {
     function OnboardingWrapper() {
       const { setOnboardingOpen } = useTelemetry();
       React.useEffect(() => {
@@ -768,14 +783,65 @@ describe('Sentinel UI, UX, Design & Accessibility Test Suite', () => {
       return <OnboardingModal />;
     }
 
-    render(
-      <TelemetryProvider>
-        <OnboardingWrapper />
-      </TelemetryProvider>
-    );
+    const original = globalThis.fetch;
+    try {
+      globalThis.fetch = async (url, init) => {
+        if (String(url) === '/api/v1/projects' && init?.method === 'POST') {
+          return Response.json({
+            success: true,
+            data: {
+              id: 'proj-onboarding-test',
+              name: 'Local SDK test',
+              slug: 'local-sdk-test',
+              environment: 'development',
+              ingestionKey: 'test-only-key',
+            },
+          });
+        }
+        return original(url, init);
+      };
+      render(
+        <TelemetryProvider>
+          <OnboardingWrapper />
+        </TelemetryProvider>
+      );
 
-    assert.ok(screen.getByText(/Project Onboarding Wizard/i) !== null);
-    assert.ok(screen.getByText(/Choose your technology stack/i) !== null);
+      assert.ok(screen.getByText(/Project Onboarding Wizard/i));
+      assert.ok(screen.getByText(/Choose your technology stack/i));
+      assert.equal(screen.getByText('1. Platform').getAttribute('aria-current'), 'step');
+      const nodejs = screen.getByRole('button', { name: /Node.js/i });
+      fireEvent.click(nodejs);
+      assert.equal(nodejs.getAttribute('aria-pressed'), 'true');
+      fireEvent.click(screen.getByRole('button', { name: /Next: Configure Project/i }));
+      assert.equal(screen.getByText('2. Configure').getAttribute('aria-current'), 'step');
+      assert.equal(
+        screen.getByLabelText('Project Display Name'),
+        screen.getByRole('textbox', { name: 'Project Display Name' })
+      );
+      assert.ok(screen.getByText(/shared operator credential/i));
+      fireEvent.change(screen.getByLabelText('Project Display Name'), {
+        target: { value: 'Local SDK test' },
+      });
+      fireEvent.click(screen.getByRole('button', { name: 'development' }));
+      assert.equal(
+        screen.getByRole('button', { name: 'development' }).getAttribute('aria-pressed'),
+        'true'
+      );
+      fireEvent.click(screen.getByRole('button', { name: 'Generate Ingestion Key' }));
+      const heading = await screen.findByRole('heading', { name: 'Connect telemetry stream' });
+      assert.ok(heading);
+      assert.equal(screen.getByText('3. Connect').getAttribute('aria-current'), 'step');
+      fireEvent.click(screen.getByRole('button', { name: 'OpenTelemetry' }));
+      const collector = screen.getByText(/otel-collector-config/).textContent ?? '';
+      assert.equal(collector, otlpCollectorConfig('http://localhost:3000', 'proj-onboarding-test'));
+      assert.doesNotMatch(collector, /test-only-key/);
+      fireEvent.click(screen.getByRole('button', { name: 'REST' }));
+      const rest = screen.getByText(/Send a structured log via HTTP POST/).textContent ?? '';
+      assert.match(rest, /process\.env\.SENTINEL_INGESTION_KEY/);
+      assert.doesNotMatch(rest, /test-only-key/);
+    } finally {
+      globalThis.fetch = original;
+    }
   });
 
   test('38. Component Registry & Sub-Barrel Exports Integrity (@/components)', async () => {

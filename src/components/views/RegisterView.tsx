@@ -101,22 +101,22 @@ export function RegisterView({ onSwitchToLogin, onBackToLanding, onSuccess }: Re
             <div className="pt-4 space-y-2.5 text-xs text-[#20442D] font-medium">
               <div className="flex items-center gap-2">
                 <span className="w-1.5 h-1.5 rounded-full bg-forest-700" />
-                <span>Instant SDK setup in under 2 minutes</span>
+                <span>Connect a test application using the project ingestion key</span>
               </div>
               <div className="flex items-center gap-2">
                 <span className="w-1.5 h-1.5 rounded-full bg-forest-700" />
-                <span>No credit card required to start</span>
+                <span>Self-hosted open-source software</span>
               </div>
               <div className="flex items-center gap-2">
                 <span className="w-1.5 h-1.5 rounded-full bg-forest-700" />
-                <span>Unlimited team seats on standard tier</span>
+                <span>One shared operator workspace in this pre-release</span>
               </div>
             </div>
           </div>
         </div>
 
         <div className="pt-12 text-[11px] text-[#416950] font-mono">
-          Sentinel Enterprise • SOC2 Type II Certified • GDPR & HIPAA Ready
+          Sentinel • Open-source pre-release • Demo interface
         </div>
       </div>
 
@@ -227,11 +227,11 @@ export function RegisterView({ onSwitchToLogin, onBackToLanding, onSuccess }: Re
           <div className="p-4 rounded-xl border border-border bg-white shadow-2xs space-y-1">
             <div className="flex items-center gap-2 text-xs font-semibold text-forest-900">
               <ShieldCheck className="w-4 h-4 text-forest-700" />
-              <span>Strict Boundary Isolation</span>
+              <span>Demo access only</span>
             </div>
             <p className="text-[11px] text-ink-600 leading-relaxed">
-              Every project generates an isolated cryptographic ingestion key. Zero cross-tenant
-              data leakage is guaranteed by our SQLite row-level security architecture.
+              This demonstration does not create an authenticated account. In the deployed
+              workspace, the operator controls all projects; use only non-sensitive test data.
             </p>
           </div>
         </div>

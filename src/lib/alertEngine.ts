@@ -249,6 +249,7 @@ export class AlertEngine {
       this.executeSyntheticProbes().catch(() => {});
       this.evaluateAlertRules().catch(() => {});
       serverStore.pruneOldData().catch(() => {});
+      serverStore.pruneStaleServerNodes().catch(() => {});
     }
 
     // Periodic probe & alert loop every 30 seconds
@@ -269,6 +270,7 @@ export class AlertEngine {
       async () => {
         try {
           await serverStore.pruneOldData();
+          await serverStore.pruneStaleServerNodes();
         } catch (err) {
           console.error('[AlertEngine] Pruning cycle error:', err);
         }

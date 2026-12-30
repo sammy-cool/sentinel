@@ -54,10 +54,36 @@ export function handleCorsPreflight(req: NextRequest) {
   });
 }
 
+// Count bytes before decoding so an oversized streamed body is never accumulated in memory.
+async function readBoundedJsonText(
+  body: ReadableStream<Uint8Array> | null
+): Promise<string | null> {
+  if (!body) return '';
+  const reader = body.getReader();
+  const decoder = new TextDecoder();
+  let total = 0;
+  let text = '';
+  try {
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) return text + decoder.decode();
+      total += value.byteLength;
+      if (total > MAX_JSON_BODY_BYTES) {
+        // A hostile or stalled upstream cancellation must not delay the response.
+        void reader.cancel().catch(() => {});
+        return null;
+      }
+      text += decoder.decode(value, { stream: true });
+    }
+  } finally {
+    reader.releaseLock();
+  }
+}
+
 /**
  * Defensive JSON Request Parser
- * Safely reads the request body stream exactly once, handles empty payloads,
- * and intercepts syntax errors to prevent unhandled 500 stream lock crashes.
+ * Bounds streamed bytes even when Content-Length is missing or misleading.
+ * Preserves empty-payload handling and maps malformed/locked streams to a safe error.
  */
 export async function parseJsonRequest<T = any>(
   req: NextRequest
@@ -68,8 +94,11 @@ export async function parseJsonRequest<T = any>(
       return { ok: false, error: 'JSON payload exceeds the 1 MB request limit' };
     }
 
-    const text = await req.text();
-    if (Buffer.byteLength(text, 'utf8') > MAX_JSON_BODY_BYTES) {
+    if (req.bodyUsed) {
+      return { ok: false, error: 'Malformed or unparseable JSON payload' };
+    }
+    const text = await readBoundedJsonText(req.body);
+    if (text === null) {
       return { ok: false, error: 'JSON payload exceeds the 1 MB request limit' };
     }
     if (!text || !text.trim()) {

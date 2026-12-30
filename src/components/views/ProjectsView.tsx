@@ -140,8 +140,8 @@ export function ProjectsView() {
             Projects & Environments
           </h1>
           <p className="text-xs sm:text-sm text-ink-600 mt-1 max-w-2xl leading-relaxed">
-            Centralized multi-tenant project registry. Connect 1, 5, or 100 applications under your
-            organization with isolated ingestion credentials.
+            Connect applications with one ingestion key per project. The shared operator credential
+            provides access to all projects in this workspace.
           </p>
         </div>
 
