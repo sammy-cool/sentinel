@@ -40,6 +40,22 @@ jobs:
           path: coverage/lcov.info
           if-no-files-found: error
 
+      # Community Build analyzes the main branch; do not represent PR lint as a hosted gate.
+      - name: Verify SonarQube configuration
+        if: github.event_name == 'push' && runner.os == 'Linux'
+        env:
+          SONAR_REQUIRED: ${{ vars.SONAR_REQUIRED }}
+          SONAR_HOST_URL: ${{ vars.SONAR_HOST_URL }}
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+        shell: bash
+        run: |
+          if [[ -z "$SONAR_HOST_URL" && -z "$SONAR_TOKEN" && "$SONAR_REQUIRED" != 'true' ]]; then
+            echo "::notice ::SonarQube is not configured. No hosted quality gate was verified."
+          elif [[ -z "$SONAR_HOST_URL" || -z "$SONAR_TOKEN" ]]; then
+            echo "::error ::SonarQube gate configuration is incomplete."
+            exit 1
+          fi
+
       # Enable SonarQube Server by setting the SONAR_HOST_URL repository variable
       # and SONAR_TOKEN secret for the project in sonar-project.properties.
       - name: Analyze main and wait for the SonarQube quality gate

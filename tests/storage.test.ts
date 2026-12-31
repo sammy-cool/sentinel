@@ -16,17 +16,15 @@ process.env.SENTINEL_SEED_DEMO_DATA = 'false';
 delete process.env.TURSO_DATABASE_URL;
 delete process.env.DATABASE_URL;
 after(() => {
-  getRawDbClient().close();
+  getRawDbClient(true).close();
   if (!testRoot) rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 });
 
-test('Cold starts recover after failed initialization and install policies without seeding users', async (t) => {
-  const client = getRawDbClient();
-  const init = t.mock.method(client, 'executeMultiple', async () => {
-    throw new Error('Temporarily unavailable');
-  });
-  await assert.rejects(ensureDbInitialized(), /Temporarily unavailable/);
-  init.mock.restore();
+test('Cold normal access rejects missing schema; explicit initialization installs policies without seeding users', async () => {
+  await assert.rejects(ensureDbInitialized(), /explicit migration/);
+  const client = getRawDbClient(true);
+  await assert.rejects(ensureDbInitialized(), /explicit migration/);
+  await initSchema(client);
   await Promise.all([ensureDbInitialized(), ensureDbInitialized()]);
   assert.equal((await serverStore.getRetentionPolicies()).length, 4);
   assert.deepEqual(await serverStore.getProjects(), []);
@@ -307,7 +305,13 @@ test('Scoped legacy keys migrate atomically, preserve rowids and reopen without 
     'span'
   );
   await client.execute('DROP TABLE custom_span_link');
+  await client.execute('DROP TABLE sentinel_schema_version');
   await assert.rejects(initSchema(client), /NOT NULL/);
+  assert.equal(
+    (await client.execute("SELECT name FROM sqlite_schema WHERE name='sentinel_schema_version'"))
+      .rows.length,
+    0
+  );
   assert.equal(
     (await client.execute("SELECT rowid FROM telemetry_spans WHERE id='span'")).rows[0].rowid,
     41

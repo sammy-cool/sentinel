@@ -165,6 +165,19 @@ function start(settings) {
     ingestionKey: settings.ingestionKey,
     endpoint: settings.endpoint,
     serviceName: 'sample-storefront',
+    // Use only known route templates, never the raw URL or its query string.
+    getRouteLabel(req) {
+      const path = new URL(req.url || '/', 'http://127.0.0.1').pathname;
+      return [
+        '/',
+        '/api/catalog',
+        '/api/checkout',
+        '/api/slow-operation',
+        '/api/trigger-crash',
+      ].includes(path)
+        ? path
+        : undefined;
+    },
   });
   const instrument = sentinel.middleware();
   const server = http.createServer((req, res) => {

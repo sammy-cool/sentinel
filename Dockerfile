@@ -15,6 +15,8 @@ COPY --from=builder /app/public ./public
 COPY --from=builder --chown=node:node /app/.next ./.next
 COPY --from=builder /app/node_modules ./node_modules
 COPY --from=builder /app/package.json /app/next.config.mjs ./
+COPY --from=builder /app/scripts/database.mjs ./scripts/database.mjs
+COPY --from=builder /app/src/lib/db.ts ./src/lib/db.ts
 
 USER node
 VOLUME ["/app/data"]

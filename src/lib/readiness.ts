@@ -27,7 +27,7 @@ function failed(reason: string) {
 }
 
 async function probe() {
-  // queryOne initializes the schema first. Avoid scanning every telemetry table on every probe.
+  // queryOne verifies the schema version using read-only queries. Never initializes it.
   const row = await db.queryOne('SELECT EXISTS(SELECT 1 FROM projects LIMIT 1) AS has_projects');
   if (row == null) throw new Error('No database response');
   previousFailure = undefined;
@@ -38,7 +38,7 @@ export async function isReady() {
   const issue = configurationIssue(process.env);
   if (issue) return failed(issue);
   if (Date.now() < healthyUntil) return true;
-  // A cold schema migration may take multiple checks. Keep it running across requests.
+  // Coalesce concurrent read-only checks.
   inFlight ??= probe().finally(() => {
     inFlight = undefined;
   });
@@ -50,7 +50,7 @@ export async function isReady() {
         timer = setTimeout(() => resolve('timeout'), deadlineMs);
       }),
     ]);
-    if (result === 'timeout') return failed('Database initialization or read exceeded 4 seconds.');
+    if (result === 'timeout') return failed('Database schema check or read exceeded 4 seconds.');
     return true;
   } catch (error) {
     const code = error instanceof Error && 'code' in error ? error.code : undefined;
@@ -58,7 +58,7 @@ export async function isReady() {
       return failed('Database authorization failed. Check TURSO_AUTH_TOKEN and database access.');
     }
     return failed(
-      'Database initialization or read failed. Check URL, token, schema and write access.'
+      'Database schema check or read failed. Run the explicit migration if needed; check URL and token.'
     );
   } finally {
     clearTimeout(timer);

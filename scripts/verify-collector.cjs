@@ -115,6 +115,12 @@ async function waitFor(fn, label, timeout = 60000) {
   }
   throw new Error(label + ' timed out' + (last ? ' (' + last + ')' : ''));
 }
+function countExportedRecords(route, body) {
+  const json = JSON.parse(body.toString());
+  if (route === '/v1/logs')
+    return json.resourceLogs.flatMap((r) => r.scopeLogs.flatMap((s) => s.logRecords)).length;
+  return json.resourceSpans.flatMap((r) => r.scopeSpans.flatMap((s) => s.spans)).length;
+}
 async function startProxy() {
   proxy = http.createServer(async (req, res) => {
     try {
@@ -141,6 +147,8 @@ async function startProxy() {
         } catch {}
         proxyEvents.push({
           route: req.url,
+          requestBytes: body.length,
+          requestRecords: countExportedRecords(req.url, body),
           contentType: req.headers['content-type'],
           contentEncoding: req.headers['content-encoding'] || 'none',
           projectMatches: req.headers['x-sentinel-project-id'] === target?.id,
@@ -149,6 +157,8 @@ async function startProxy() {
           accepted: parsed?.ingestedLogs ?? parsed?.ingestedSpans,
           projectMatchesResponse: parsed?.projectId === target?.id,
           partialSuccess: parsed?.partialSuccess,
+          partialWritePossible: parsed?.partialWritePossible,
+          details: parsed?.details,
           error: parsed?.error || undefined,
         });
       }
@@ -275,6 +285,17 @@ async function main() {
   await startProxy();
   const port = await isolatedAppPort();
   appOrigin = 'http://127.0.0.1:' + port;
+  const migration = require('node:child_process').spawnSync(
+    process.execPath,
+    ['scripts/database.mjs', 'migrate', '--apply'],
+    {
+      cwd: repo,
+      env: { ...safeEnv, DATA_DIR: path.join(run, 'data') },
+      encoding: 'utf8',
+      timeout: 30000,
+    }
+  );
+  assert.equal(migration.status, 0, 'Disposable explicit migration failed: ' + migration.stderr);
   next = spawn(
     process.execPath,
     [
@@ -607,7 +628,123 @@ async function main() {
   console.log(
     'Collector 251-record log + trace requests split below cap; exact 251 unique rows each in target, control unchanged.'
   );
+  await verifyRejectedExports(now);
   console.log('Collector v0.167.0 actual end-to-end smoke PASS.');
+}
+// Real, deliberately failing local OTLP exports. Do not retry them automatically.
+async function verifyRejectedExports(now) {
+  const db = localRequire('@libsql/client').createClient({
+    url: 'file:' + path.join(run, 'data', 'sentinel.db'),
+  });
+  const start = proxyEvents.length;
+  const messages = async (service) =>
+    (
+      await db.execute({
+        sql: 'SELECT message,count(*) AS n FROM telemetry_logs WHERE project_id=? AND service=? GROUP BY message ORDER BY message',
+        args: [target.id, service],
+      })
+    ).rows.map((r) => ({ message: r.message, n: r.n }));
+  const post = async (service, values) => {
+    const resource = { attributes: [{ key: 'service.name', value: { stringValue: service } }] };
+    const logRecords = values.map((stringValue) => ({
+      timeUnixNano: String(now),
+      severityText: 'INFO',
+      body: { stringValue },
+    }));
+    const response = await request(collectorOrigin + '/v1/logs', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ resourceLogs: [{ resource, scopeLogs: [{ logRecords }] }] }),
+    });
+    assert.equal(response.status, 200, 'Collector receiver acknowledgement is not persistence');
+    const reply = await response.json();
+    assert.equal(Number(reply.partialSuccess?.rejectedLogRecords || 0), 0);
+  };
+  const expectExport = async (index, status, records) => {
+    const event = await waitFor(
+      () => proxyEvents[start + index],
+      'Collector export ' + status,
+      60000
+    );
+    assert.equal(event.status, status);
+    assert.equal(event.requestRecords, records);
+    assert.equal(event.projectMatches, true);
+    assert.equal(event.keyMatches, true);
+    if (status !== 200) {
+      const pattern = new RegExp(
+        'not retryable error: Permanent error:.*HTTP Status Code ' +
+          status +
+          '[^\\n]*"dropped_items": ' +
+          records
+      );
+      await waitFor(
+        () => pattern.test(buffers.collector),
+        'Permanent exporter rejection ' + status,
+        15000
+      );
+    }
+    await delay(2000);
+    assert.equal(
+      proxyEvents.length,
+      start + index + 1,
+      'Collector unexpectedly retried the export'
+    );
+    return event;
+  };
+  try {
+    await post('collector-v5-oversize', ['X'.repeat(1048576 + 10000)]);
+    const oversized = await expectExport(0, 400, 1);
+    assert.ok(oversized.requestBytes > 1048576);
+    assert.match(oversized.details, /1 MB request limit/);
+    assert.deepEqual(await messages('collector-v5-oversize'), []);
+
+    // Force the second record to fail in the real local SQLite database, after
+    // the first record has committed. No production hooks or data are involved.
+    const values = ['first-committed', 'fault-second', 'third-not-attempted'];
+    await db.execute(
+      "CREATE TRIGGER fixture_fail_second BEFORE INSERT ON telemetry_logs WHEN NEW.service='collector-v5-storage-fault' AND NEW.message='fault-second' BEGIN SELECT RAISE(ABORT,'fixture write failure'); END;"
+    );
+    await post('collector-v5-storage-fault', values);
+    const failed = await expectExport(1, 500, 3);
+    assert.equal(failed.partialWritePossible, true);
+    assert.deepEqual(await messages('collector-v5-storage-fault'), [
+      { message: 'first-committed', n: 1 },
+    ]);
+    await db.execute('DROP TRIGGER fixture_fail_second');
+
+    // Deliberate manual replay proves the committed prefix can be duplicated.
+    // This is not a recommended recovery mechanism.
+    await post('collector-v5-storage-fault', values);
+    const replay = await expectExport(2, 200, 3);
+    assert.equal(replay.accepted, 3);
+    assert.deepEqual(await messages('collector-v5-storage-fault'), [
+      { message: 'fault-second', n: 1 },
+      { message: 'first-committed', n: 2 },
+      { message: 'third-not-attempted', n: 1 },
+    ]);
+
+    // A pause after a committed first record causes an honest 409, not success.
+    await db.execute(
+      "CREATE TRIGGER fixture_pause_first AFTER INSERT ON telemetry_logs WHEN NEW.service='collector-v5-pause-fault' AND NEW.message='pause-first' BEGIN UPDATE projects SET status='paused' WHERE projects.id=NEW.project_id; END;"
+    );
+    await post('collector-v5-pause-fault', ['pause-first', 'pause-second']);
+    const paused = await expectExport(3, 409, 2);
+    assert.equal(paused.partialWritePossible, true);
+    assert.deepEqual(await messages('collector-v5-pause-fault'), [
+      { message: 'pause-first', n: 1 },
+    ]);
+    const untouched = await db.execute({
+      sql: "SELECT count(*) AS count FROM telemetry_logs WHERE project_id=? AND service IN ('collector-v5-oversize','collector-v5-storage-fault','collector-v5-pause-fault')",
+      args: [control.id],
+    });
+    assert.equal(untouched.rows[0].count, 0);
+    console.log('Collector rejection evidence:', JSON.stringify(proxyEvents.slice(start)));
+    console.log(
+      'Oversized single record rejected without persistence; 500 and 409 retain only committed prefix. No automatic retries; deliberate manual replay duplicated one prefix record. Control project unchanged.'
+    );
+  } finally {
+    db.close();
+  }
 }
 function redact(value = '') {
   let safe = String(value);

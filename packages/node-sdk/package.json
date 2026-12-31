@@ -9,5 +9,12 @@
     "monitoring",
     "tracing",
     "sentinel"
+  ],
+  "engines": {
+    "node": ">=24"
+  },
+  "files": [
+    "index.js",
+    "README.md"
   ]
 }

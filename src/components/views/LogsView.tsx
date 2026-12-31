@@ -200,7 +200,7 @@ export function LogsView() {
         >
           <div className="px-4 py-2.5 bg-paper-50 border-b border-border flex items-center justify-between text-xs text-ink-500 font-mono">
             <span>Showing {filteredLogs.length} events</span>
-            <span>Sorted by timestamp (DESC)</span>
+            <span>Recent stored events</span>
           </div>
 
           <div

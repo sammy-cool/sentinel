@@ -21,7 +21,9 @@
     "test": "npm run test:unit && npm run test:ui && npm run test:e2e && npm run test:stress && npm run test:a11y && npm run test:chaos",
     "check:all": "npm run format:check && npm run typecheck && npm run lint && npm run build && npm test",
     "keepalive:local": "node scripts/keepalive-local.mjs",
-    "keepalive:local:daemon": "node scripts/keepalive-local.mjs --loop"
+    "keepalive:local:daemon": "node scripts/keepalive-local.mjs --loop",
+    "db:inspect": "node scripts/database.mjs inspect",
+    "db:migrate": "node scripts/database.mjs migrate"
   },
   "dependencies": {
     "@libsql/client": "^0.18.0",

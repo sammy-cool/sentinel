@@ -254,32 +254,45 @@ const SCHEMA_DDL = `
 let _rawClient: Client | null = null;
 
 let _initPromise: Promise<void> | null = null;
+export const SCHEMA_VERSION = 1;
 
-export function getRawDbClient(): Client {
+function localDbPath(): string {
+  const isContainer = Boolean(process.env.RENDER || process.env.CONTAINER);
+  if (process.env.NODE_ENV === 'production' && isContainer && !process.env.DATA_DIR) {
+    throw new Error(
+      'Persistent storage is required in production. Configure TURSO_DATABASE_URL or DATA_DIR.'
+    );
+  }
+  const dir =
+    process.env.DATA_DIR ||
+    (isContainer ? path.join(os.tmpdir(), 'sentinel-data') : path.join(process.cwd(), 'data'));
+  return path.join(dir, 'sentinel.db');
+}
+
+export function getMigrationTarget(): { kind: 'remote' } | { kind: 'local'; path: string } {
+  return isTursoActive() ? { kind: 'remote' } : { kind: 'local', path: localDbPath() };
+}
+
+export async function readSchemaVersion(client: Pick<Client, 'execute'>): Promise<number> {
+  const found = await client.execute(
+    "SELECT name FROM sqlite_schema WHERE type='table' AND name='sentinel_schema_version'"
+  );
+  if (!found.rows.length) return 0;
+  const result = await client.execute('SELECT version FROM sentinel_schema_version WHERE id=1');
+  return Number(result.rows[0]?.version ?? 0);
+}
+
+export function getRawDbClient(allowCreate = false): Client {
   if (!_rawClient) {
     const turso = getTursoConfig();
     if (turso) {
-      _rawClient = createClient({
-        url: turso.url,
-        authToken: turso.authToken,
-      });
+      _rawClient = createClient({ url: turso.url, authToken: turso.authToken });
     } else {
-      const isContainer = Boolean(process.env.RENDER || process.env.CONTAINER);
-      if (process.env.NODE_ENV === 'production' && isContainer && !process.env.DATA_DIR) {
-        throw new Error(
-          'Persistent storage is required in production. Configure TURSO_DATABASE_URL or DATA_DIR.'
-        );
-      }
-      const dataDir =
-        process.env.DATA_DIR ||
-        (isContainer ? path.join(os.tmpdir(), 'sentinel-data') : path.join(process.cwd(), 'data'));
-      if (!fs.existsSync(dataDir)) {
-        fs.mkdirSync(dataDir, { recursive: true });
-      }
-      const dbPath = path.join(dataDir, 'sentinel.db');
-      _rawClient = createClient({
-        url: `file:${dbPath}`,
-      });
+      const dbPath = localDbPath();
+      if (allowCreate) fs.mkdirSync(path.dirname(dbPath), { recursive: true });
+      else if (!fs.existsSync(dbPath))
+        throw new Error('Sentinel database requires explicit migration');
+      _rawClient = createClient({ url: `file:${dbPath}` });
     }
   }
   return _rawClient;
@@ -318,72 +331,66 @@ async function assertSafeSchemaRebuild(
     throw new Error('Telemetry migration requires review of custom foreign keys');
 }
 
-async function migrateScopedTelemetryKeys(client: Client) {
-  const tx = await client.transaction('write');
-  try {
-    for (const table of SCOPED_TABLES) {
-      const { rows } = await tx.execute(`PRAGMA table_info(${table.name})`);
-      const actual = rows
-        .filter((row) => Number(row.pk) > 0)
-        .sort((a, b) => Number(a.pk) - Number(b.pk))
-        .map((row) => row.name);
-      if (JSON.stringify(actual) !== JSON.stringify(table.key)) {
-        if (JSON.stringify(actual) !== JSON.stringify(['id'])) {
-          throw new Error(`Unexpected telemetry primary key: ${table.name}`);
-        }
-        await assertSafeSchemaRebuild(tx, table.name);
-        const { rows: objects } = await tx.execute({
-          sql: "SELECT sql FROM sqlite_schema WHERE tbl_name = ? AND type IN ('index', 'trigger') AND sql IS NOT NULL",
-          args: [table.name],
-        });
-        const columns = rows
-          .map((row) => '"' + String(row.name).replaceAll('"', '""') + '"')
-          .join(', ');
-        const replacement = table.name + '_new_pk';
-        await tx.batch([
-          'DROP TRIGGER IF EXISTS delete_project_data',
-          table.ddl.replace(
-            `CREATE TABLE IF NOT EXISTS ${table.name}`,
-            `CREATE TABLE ${replacement}`
-          ),
-          `INSERT INTO ${replacement} (rowid, ${columns}) SELECT rowid, ${columns} FROM ${table.name}`,
-          `DROP TABLE ${table.name}`,
-          `ALTER TABLE ${replacement} RENAME TO ${table.name}`,
-          ...objects.map((object) => String(object.sql)),
-          DELETE_PROJECT_TRIGGER,
-        ]);
+async function migrateScopedTelemetryKeys(tx: Awaited<ReturnType<Client['transaction']>>) {
+  for (const table of SCOPED_TABLES) {
+    const { rows } = await tx.execute(`PRAGMA table_info(${table.name})`);
+    const actual = rows
+      .filter((row) => Number(row.pk) > 0)
+      .sort((a, b) => Number(a.pk) - Number(b.pk))
+      .map((row) => row.name);
+    if (JSON.stringify(actual) !== JSON.stringify(table.key)) {
+      if (JSON.stringify(actual) !== JSON.stringify(['id'])) {
+        throw new Error(`Unexpected telemetry primary key: ${table.name}`);
       }
-      // Preserve historic orphan rows, but reject new writes referencing deleted projects.
-      await tx.execute(`CREATE TRIGGER IF NOT EXISTS require_project_${table.name}
+      await assertSafeSchemaRebuild(tx, table.name);
+      const { rows: objects } = await tx.execute({
+        sql: "SELECT sql FROM sqlite_schema WHERE tbl_name = ? AND type IN ('index', 'trigger') AND sql IS NOT NULL",
+        args: [table.name],
+      });
+      const columns = rows
+        .map((row) => '"' + String(row.name).replaceAll('"', '""') + '"')
+        .join(', ');
+      const replacement = table.name + '_new_pk';
+      await tx.batch([
+        'DROP TRIGGER IF EXISTS delete_project_data',
+        table.ddl.replace(
+          `CREATE TABLE IF NOT EXISTS ${table.name}`,
+          `CREATE TABLE ${replacement}`
+        ),
+        `INSERT INTO ${replacement} (rowid, ${columns}) SELECT rowid, ${columns} FROM ${table.name}`,
+        `DROP TABLE ${table.name}`,
+        `ALTER TABLE ${replacement} RENAME TO ${table.name}`,
+        ...objects.map((object) => String(object.sql)),
+        DELETE_PROJECT_TRIGGER,
+      ]);
+    }
+    // Preserve historic orphan rows, but reject new writes referencing deleted projects.
+    await tx.execute(`CREATE TRIGGER IF NOT EXISTS require_project_${table.name}
         BEFORE INSERT ON ${table.name}
         WHEN NOT EXISTS (SELECT 1 FROM projects WHERE id = NEW.project_id)
         BEGIN SELECT RAISE(ABORT, 'Telemetry project does not exist'); END;`);
-    }
-    // Additive guards: do not rebuild these tables or delete historic rows.
-    for (const name of [
-      'telemetry_logs',
-      'telemetry_errors',
-      'telemetry_vitals',
-      'telemetry_metrics',
-    ]) {
-      await tx.execute(`CREATE TRIGGER IF NOT EXISTS require_project_${name}
+  }
+  // Additive guards: do not rebuild these tables or delete historic rows.
+  for (const name of [
+    'telemetry_logs',
+    'telemetry_errors',
+    'telemetry_vitals',
+    'telemetry_metrics',
+  ]) {
+    await tx.execute(`CREATE TRIGGER IF NOT EXISTS require_project_${name}
         BEFORE INSERT ON ${name}
         WHEN NOT EXISTS (SELECT 1 FROM projects WHERE id = NEW.project_id)
         BEGIN SELECT RAISE(ABORT, 'Telemetry project does not exist'); END;`);
-    }
-    for (const name of ['incidents', 'alert_rules', 'synthetic_probes']) {
-      await tx.execute(`CREATE TRIGGER IF NOT EXISTS require_project_${name}
+  }
+  for (const name of ['incidents', 'alert_rules', 'synthetic_probes']) {
+    await tx.execute(`CREATE TRIGGER IF NOT EXISTS require_project_${name}
         BEFORE INSERT ON ${name}
         WHEN NOT EXISTS (SELECT 1 FROM projects WHERE id = NEW.project_id)
         BEGIN SELECT RAISE(ABORT, 'Operational project does not exist'); END;`);
-    }
-    await tx.commit();
-  } finally {
-    tx.close();
   }
 }
 
-async function runMigrations(client: Client): Promise<void> {
+async function runMigrations(client: Awaited<ReturnType<Client['transaction']>>): Promise<void> {
   const { rows } = await client.execute('PRAGMA table_info(projects)');
   const columns = new Set(rows.map((row) => row.name));
   const migrations = [
@@ -397,7 +404,7 @@ async function runMigrations(client: Client): Promise<void> {
     pending.push(
       'UPDATE projects SET last_rotated_at = CURRENT_TIMESTAMP WHERE last_rotated_at IS NULL'
     );
-    await client.batch(pending, 'write');
+    await client.batch(pending);
   }
 }
 
@@ -704,30 +711,83 @@ export async function seedInitialData(client: Client = getRawDbClient()): Promis
   }
 }
 
-export async function initSchema(client: Client = getRawDbClient()): Promise<void> {
-  if (!isTursoActive()) {
-    try {
-      await client.execute('PRAGMA journal_mode = WAL;');
-      await client.execute('PRAGMA synchronous = NORMAL;');
-      await client.execute('PRAGMA busy_timeout = 10000;');
-      await client.execute('PRAGMA cache_size = -4000;');
-    } catch (_) {}
+// Explicit administrator/test operation; request handlers never invoke this.
+export async function initSchema(client: Client = getRawDbClient(true)): Promise<void> {
+  const existingVersion = await readSchemaVersion(client);
+  if (existingVersion > SCHEMA_VERSION)
+    throw new Error('Database schema is newer than this version');
+  // Local journal mode setup is explicit and precedes the version transaction.
+  if (!isTursoActive()) await client.execute('PRAGMA journal_mode = WAL;');
+  const tx = await client.transaction('write');
+  try {
+    // Recheck while holding the write transaction; a newer migration could have
+    // committed between the initial read and acquisition of the write lock.
+    if ((await readSchemaVersion(tx)) > SCHEMA_VERSION)
+      throw new Error('Database schema is newer than this version');
+    await tx.executeMultiple(SCHEMA_DDL);
+    await runMigrations(tx);
+    await migrateScopedTelemetryKeys(tx);
+    await tx.execute(
+      'CREATE TABLE IF NOT EXISTS sentinel_schema_version (id INTEGER PRIMARY KEY CHECK(id=1), version INTEGER NOT NULL)'
+    );
+    await tx.execute({
+      sql: 'INSERT INTO sentinel_schema_version(id,version) VALUES(1,?) ON CONFLICT(id) DO UPDATE SET version=excluded.version',
+      args: [SCHEMA_VERSION],
+    });
+    await tx.commit();
+  } finally {
+    tx.close();
   }
-  await client.executeMultiple(SCHEMA_DDL);
-  await runMigrations(client);
-  await migrateScopedTelemetryKeys(client);
+}
+
+async function assertSchemaReady(client: Client): Promise<void> {
+  if ((await readSchemaVersion(client)) !== SCHEMA_VERSION)
+    throw new Error('Sentinel database requires explicit migration');
+  const requiredTables = [
+    'projects',
+    'telemetry_logs',
+    'telemetry_errors',
+    'telemetry_metrics',
+    'telemetry_vitals',
+    'telemetry_spans',
+    'server_nodes',
+    'incidents',
+    'alert_rules',
+    'team_members',
+    'synthetic_probes',
+    'retention_policies',
+    'audit_logs',
+    'database_backups',
+  ];
+  const guards = requiredTables
+    .filter(
+      (name) =>
+        name.startsWith('telemetry_') ||
+        ['server_nodes', 'incidents', 'alert_rules', 'synthetic_probes'].includes(name)
+    )
+    .map((name) => 'require_project_' + name);
+  const { rows } = await client.execute(
+    "SELECT name FROM sqlite_schema WHERE type IN ('table','trigger')"
+  );
+  const names = new Set(rows.map((row) => String(row.name)));
+  if (![...requiredTables, ...guards, 'delete_project_data'].every((name) => names.has(name)))
+    throw new Error('Sentinel database schema is incomplete; explicit migration required');
+  for (const table of SCOPED_TABLES) {
+    const { rows } = await client.execute(`PRAGMA table_info(${table.name})`);
+    const actual = rows
+      .filter((row) => Number(row.pk) > 0)
+      .sort((a, b) => Number(a.pk) - Number(b.pk))
+      .map((row) => row.name);
+    if (JSON.stringify(actual) !== JSON.stringify(table.key))
+      throw new Error('Sentinel database keys require explicit migration');
+  }
 }
 
 export async function ensureDbInitialized(): Promise<void> {
   if (!_initPromise) {
     _initPromise = (async () => {
-      const client = getRawDbClient();
-      await initSchema(client);
-      if (process.env.NODE_ENV !== 'production' && process.env.SENTINEL_SEED_DEMO_DATA === 'true') {
-        await seedInitialData(client);
-      }
+      await assertSchemaReady(getRawDbClient());
     })().catch((error: unknown) => {
-      // All concurrent callers observe the same failure. A later request may retry.
       _initPromise = null;
       throw error;
     });

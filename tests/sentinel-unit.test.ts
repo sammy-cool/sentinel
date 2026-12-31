@@ -1225,32 +1225,25 @@ describe('Sentinel Core Architecture & Unit Test Suite', () => {
     assert.ok(tableNames.includes('incidents'));
   });
 
-  test('54. Node SDK Process-level Handlers and Heartbeat Tick Evaluation', async () => {
+  test('54. Node SDK Fatal Observer and Heartbeat Tick Evaluation', async () => {
     const sdk = require('../packages/node-sdk/index.js');
-    const uncaughtListeners = process.listeners('uncaughtException');
-    const rejectionListeners = process.listeners('unhandledRejection');
-
-    assert.ok(uncaughtListeners.length > 0);
-    assert.ok(rejectionListeners.length > 0);
-
-    // Exercise uncaughtException handler directly
-    const lastUncaught = uncaughtListeners[uncaughtListeners.length - 1];
-    if (typeof lastUncaught === 'function') {
-      (lastUncaught as any)(
-        new Error('Simulated Uncaught Error for SDK Testing'),
-        'uncaughtException'
-      );
-    }
-
-    // Exercise unhandledRejection handler directly with both Error and non-Error string
-    const lastRejection = rejectionListeners[rejectionListeners.length - 1];
-    if (typeof lastRejection === 'function') {
-      (lastRejection as any)(
-        new Error('Simulated Unhandled Promise Rejection for SDK Testing'),
-        Promise.resolve()
-      );
-      (lastRejection as any)('String rejection reason', Promise.resolve());
-    }
+    const uncaughtBefore = process.listenerCount('uncaughtException');
+    const rejectionBefore = process.listenerCount('unhandledRejection');
+    const monitorBefore = process.listenerCount('uncaughtExceptionMonitor');
+    const alreadyMonitoring = Boolean(sdk.instance.fatalMonitor);
+    sdk.initMonitoring({
+      projectId: 'proj-1',
+      ingestionKey: 'snt_live_test_key',
+      endpoint: 'http://localhost:3000',
+    });
+    assert.equal(process.listenerCount('uncaughtException'), uncaughtBefore);
+    assert.equal(process.listenerCount('unhandledRejection'), rejectionBefore);
+    assert.equal(
+      process.listenerCount('uncaughtExceptionMonitor'),
+      monitorBefore + (alreadyMonitoring ? 0 : 1)
+    );
+    assert.ok(sdk.instance.fatalMonitor);
+    sdk.instance.fatalMonitor(new Error('Simulated fatal fixture'), 'uncaughtException');
 
     // Call startHeartbeat with quick interval to exercise full heartbeat tick execution
     sdk.instance.config.heartbeatIntervalMs = 20;

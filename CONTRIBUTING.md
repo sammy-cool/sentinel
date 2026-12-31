@@ -33,3 +33,7 @@ npm run test:coverage
 ## SonarQube Server
 
 The Linux verification job uploads LCOV and can run a SonarQube Server scan on pushes to `main`. Create the project with the key in [sonar-project.properties](sonar-project.properties), configure the GitHub repository variable `SONAR_HOST_URL` and add a project analysis token as the `SONAR_TOKEN` secret. The runner must be able to reach the server. Review the quality gate and security hotspots in SonarQube for the same revision. The scan is skipped until the host variable is configured.
+
+### Hosted quality gate
+
+The c8 coverage floor measures the documented TypeScript/TSX source scope; it is not the same as a SonarQube analysis of the broader configured source tree. The Linux main-push workflow can wait for the actual SonarQube quality gate when the owner configures the authorized server URL and token secret. Set repository variable `SONAR_REQUIRED=true` when this gate must be enforced; incomplete configuration then fails CI instead of silently skipping analysis. The token stays in the secret store. A Community Build main-branch scan is not PR analysis; review the actual scan's scope and gate result on the exact release SHA before deployment. Do not choose an automatic-deploy option as a substitute for manual release approval.

@@ -9,6 +9,7 @@ const suites = {
   unit: [
     'sentinel-unit.test.ts',
     'storage.test.ts',
+    'db-lifecycle.test.ts',
     'api.test.ts',
     'operator.test.ts',
     'request-body.test.ts',
@@ -17,6 +18,7 @@ const suites = {
     'audit-trust.test.ts',
     'ingestion-limits.test.ts',
     'ingestion-pause.test.ts',
+    'node-sdk.test.ts',
   ],
   ui: ['sentinel-ui.test.tsx'],
   e2e: ['sentinel-e2e.test.js'],
@@ -62,13 +64,15 @@ for (const file of suites[suite]) {
   try {
     if (suite === 'e2e') {
       env.CORS_ALLOWED_ORIGINS = 'http://localhost:2900';
+    }
+    if (file !== 'storage.test.ts' && file !== 'db-lifecycle.test.ts') {
       if (
         run(
           '-e',
-          "const db=require('./src/lib/db.ts');db.ensureDbInitialized().then(()=>db.getRawDbClient().close())"
+          "const db=require('./src/lib/db.ts');const c=db.getRawDbClient(true);db.initSchema(c).then(()=>db.seedInitialData(c)).finally(()=>c.close())"
         )
       )
-        throw new Error('Seed failed');
+        throw new Error('Fixture initialization failed');
     }
     process.exitCode = run('--test', 'tests/' + file);
     if (process.exitCode) break;

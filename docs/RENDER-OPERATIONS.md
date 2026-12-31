@@ -4,7 +4,9 @@ The repository's [Blueprint](../render.yaml) selects a Free web service. Confirm
 
 ## Diagnose an availability incident
 
-Check both public endpoints from a separate client:
+**Migration safety first.** Earlier revisions can cold-start database initialization from the readiness route; a failed deploy does not prove the database was unchanged. While the active/queued revision and schema are unverified, do not make production homepage or readiness requests that might wake the service. Confirm a restorable backup and staging migration, or independently verify a safe deployed revision, before opening the service to a smoke check. Use Render dashboard events and CI evidence meanwhile; leave Render's own readiness safeguard enabled.
+
+Only after that clearance, check both public endpoints from a separate client:
 
 ```sh
 curl --silent --show-error --max-time 60 --output /dev/null --write-out 'Homepage: %{http_code} (%{time_total}s)\n' https://sentinel-supernova.onrender.com/
@@ -35,6 +37,8 @@ If availability or unattended alert delivery is required, evaluate an always-on 
 - Confirm the linked branch and Auto-Deploy setting before pushing. A push can trigger deployment automatically.
 - Record the running revision and review CI evidence for the candidate. An optional scanner step that was skipped is not a passing SonarQube quality gate.
 - Test storage migrations and restore procedures using disposable data first. Confirm a restorable backup, not just a copy of an active database file.
+- Render Free does not offer a pre-deploy command, one-off shell jobs or dashboard/SSH shell. Run the explicit database lifecycle from an authorized checkout/runner using the intended database credentials. Inspect with `npm run db:inspect`; after owner-approved backup, staging and quiescence, run `npm run db:migrate -- --apply` and inspect again. Build, start and readiness do not migrate; a missing/incompatible schema reports not ready. The marker alone does not establish target identity. Restart the app after an approved schema repair; existing connections may retain stale schema metadata.
+- A zero-downtime deploy may briefly overlap old and new instances. Manually deploying does not prove old writers are stopped. Quiesce competing writers or plan a staged copy/cutover before schema changes; do not run a pre-composite-key binary against the upgraded database.
 - Review Render events and logs after deployment. Verify the running revision, both public endpoints and the authenticated dashboard. Run synthetic ingestion only in a dedicated authorized test project.
 - Keep the previous application revision and data recovery procedure available. Do not overwrite a database with an old backup without evaluating intervening writes.
 
