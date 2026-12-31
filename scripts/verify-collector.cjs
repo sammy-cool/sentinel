@@ -506,6 +506,107 @@ async function main() {
   console.log(
     'Authenticated stream: target +1 log +1 trace, control unchanged; linked trace/span IDs, 17 ms and service preserved. SQLite independently confirmed exact rows in target, no duplicates.'
   );
+  // Larger OTLP exports must split into batches under Sentinel's record cap.
+  const batchService = 'collector-v4-batch-smoke';
+  const batchResource = {
+    attributes: [{ key: 'service.name', value: { stringValue: batchService } }],
+  };
+  const traceRecords = Array.from({ length: 251 }, (_, i) => ({
+    traceId: randomBytes(16).toString('hex'),
+    spanId: randomBytes(8).toString('hex'),
+    name: 'collector-v4-batch-span-' + i,
+    startTimeUnixNano: String(now),
+    endTimeUnixNano: String(now + 17000000n),
+    status: { code: 1 },
+  }));
+  const logRecords = Array.from({ length: 251 }, (_, i) => ({
+    timeUnixNano: String(now),
+    severityText: 'INFO',
+    body: { stringValue: 'collector-v4-batch-log-' + i },
+  }));
+  const bulk = [
+    [
+      'traces',
+      { resourceSpans: [{ resource: batchResource, scopeSpans: [{ spans: traceRecords }] }] },
+    ],
+    ['logs', { resourceLogs: [{ resource: batchResource, scopeLogs: [{ logRecords }] }] }],
+  ];
+  for (const [signal, body] of bulk) {
+    const response = await request(collectorOrigin + '/v1/' + signal, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    assert.equal(response.status, 200);
+    const reply = await response.json();
+    assert.equal(Number(reply.partialSuccess?.rejectedSpans || 0), 0);
+    assert.equal(Number(reply.partialSuccess?.rejectedLogRecords || 0), 0);
+  }
+  await waitFor(
+    () =>
+      ['/v1/logs', '/v1/traces'].every(
+        (route) =>
+          proxyEvents
+            .slice(2)
+            .filter((e) => e.route === route && e.status === 200)
+            .reduce((n, e) => n + e.accepted, 0) >= 251
+      ),
+    'bounded exporter batches committed',
+    60000
+  );
+  await delay(2000);
+  const bulkEvents = proxyEvents.slice(2);
+  for (const route of ['/v1/logs', '/v1/traces']) {
+    const events = bulkEvents.filter((e) => e.route === route);
+    assert.ok(events.length >= 2);
+    assert.equal(
+      events.reduce((n, e) => n + e.accepted, 0),
+      251
+    );
+    for (const e of events) {
+      assert.equal(e.status, 200);
+      assert.ok(e.accepted > 0 && e.accepted <= 250);
+      assert.equal(e.projectMatches, true);
+      assert.equal(e.keyMatches, true);
+      assert.equal(e.projectMatchesResponse, true);
+      assert.deepEqual(e.partialSuccess, {});
+      assert.match(e.contentType, /application\/json/);
+      assert.equal(e.contentEncoding, 'none');
+    }
+  }
+  const batchDb = localRequire('@libsql/client').createClient({
+    url: 'file:' + path.join(run, 'data', 'sentinel.db'),
+  });
+  try {
+    for (const [table, distinct] of [
+      ['telemetry_logs', 'message'],
+      ['telemetry_spans', 'trace_id'],
+    ]) {
+      const rows = (
+        await batchDb.execute({
+          sql: `SELECT project_id,count(*) AS total,count(DISTINCT ${distinct}) AS distinct_total FROM ${table} WHERE service=? GROUP BY project_id`,
+          args: [batchService],
+        })
+      ).rows;
+      assert.equal(rows.length, 1);
+      assert.equal(rows[0].project_id, target.id);
+      assert.equal(rows[0].total, 251);
+      assert.equal(rows[0].distinct_total, 251);
+    }
+  } finally {
+    batchDb.close();
+  }
+  const controlAfterBatch = await admin('/api/v1/telemetry/stream?projectId=' + control.id);
+  assert.equal(controlAfterBatch.logs.length, controlPre.logs.length);
+  assert.equal(controlAfterBatch.traces.length, controlPre.traces.length);
+  assert.doesNotMatch(
+    buffers.collector,
+    /Exporting failed|Permanent error|Dropping data|unmarshal/i
+  );
+  console.log('Bounded exporter evidence:', JSON.stringify(bulkEvents));
+  console.log(
+    'Collector 251-record log + trace requests split below cap; exact 251 unique rows each in target, control unchanged.'
+  );
   console.log('Collector v0.167.0 actual end-to-end smoke PASS.');
 }
 function redact(value = '') {

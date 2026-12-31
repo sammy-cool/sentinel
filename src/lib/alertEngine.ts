@@ -73,7 +73,9 @@ export class AlertEngine {
    * Run synthetic probe checks across registered probe targets
    */
   public async executeSyntheticProbes(): Promise<number> {
-    const probes = (await serverStore.getSyntheticProbes()).filter((p) => p.enabled !== false);
+    const probes = (await serverStore.getSyntheticProbes(undefined, true)).filter(
+      (p) => p.enabled !== false
+    );
     if (probes.length === 0) return 0;
 
     await Promise.allSettled(
@@ -104,7 +106,7 @@ export class AlertEngine {
   public async evaluateAlertRules(dispatch = true): Promise<AlertEvaluationResult[]> {
     const snapshots = new Map<string, AlertSnapshot>();
     const results: AlertEvaluationResult[] = [];
-    for (const rule of await serverStore.getAlertRules()) {
+    for (const rule of await serverStore.getAlertRules(undefined, true)) {
       if (!rule.enabled || !rule.projectId) continue;
       const key = JSON.stringify([rule.projectId, rule.duration]);
       const snapshot = snapshots.get(key) ?? (await readWindow(rule.projectId, rule.duration));
@@ -170,37 +172,34 @@ export class AlertEngine {
       return; // Suppress alert flap storm: rule recently fired within cooldown window
     }
 
-    const existing = (await db
+    // Never recreate incidents for a deleted project, and choose an active
+    // incident atomically even when competing scheduler instances evaluate it.
+    const incidentId = `inc-${randomUUID()}`;
+    const inserted = await db
       .prepare(
         `
-      SELECT id FROM incidents 
-      WHERE project_id = ? AND title = ? AND status IN ('active', 'investigating', 'acknowledged')
-    `
-      )
-      .get(targetProjectId, `Automated: ${rule.name}`)) as { id: string } | undefined;
-
-    if (!existing) {
-      const incidentId = `inc-${randomUUID()}`;
-
-      await db
-        .prepare(
-          `
         INSERT INTO incidents (id, project_id, title, severity, status, root_cause, affected_service, impact_summary, started_at, responders_json)
-        VALUES (?, ?, ?, ?, 'investigating', ?, ?, ?, ?, ?)
+        SELECT ?, ?, ?, ?, 'investigating', ?, ?, ?, ?, ?
+        WHERE EXISTS (SELECT 1 FROM projects WHERE id = ?)
+          AND NOT EXISTS (SELECT 1 FROM incidents WHERE project_id = ? AND title = ?
+            AND status IN ('active', 'investigating', 'acknowledged'))
       `
-        )
-        .run(
-          incidentId,
-          targetProjectId,
-          `Automated: ${rule.name}`,
-          rule.severity || 'p2',
-          `The ${rule.signal} rule matched during the last ${rule.duration}.`,
-          'system-fleet',
-          `Automated headless trigger fired. Observed ${actualValue}, matching ${rule.condition} ${rule.threshold}.`,
-          new Date().toISOString(),
-          JSON.stringify(['Automated SRE Daemon'])
-        );
-
+      )
+      .run(
+        incidentId,
+        targetProjectId,
+        `Automated: ${rule.name}`,
+        rule.severity || 'p2',
+        `The ${rule.signal} rule matched during the last ${rule.duration}.`,
+        'system-fleet',
+        `Automated headless trigger fired. Observed ${actualValue}, matching ${rule.condition} ${rule.threshold}.`,
+        new Date().toISOString(),
+        JSON.stringify(['Automated SRE Daemon']),
+        targetProjectId,
+        targetProjectId,
+        `Automated: ${rule.name}`
+      );
+    if (inserted.changes > 0) {
       // Ingest a warning/critical log entry
       await serverStore.ingestLog({
         projectId: targetProjectId,

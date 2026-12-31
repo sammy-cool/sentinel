@@ -1,3 +1,4 @@
+import { IngestionNotPersistedError } from '@/lib/ingestionPersistence';
 import { NextRequest, NextResponse } from 'next/server';
 import { serverStore } from '@/lib/serverStore';
 import { getCorsHeaders, handleCorsPreflight, parseJsonRequest } from '@/lib/cors';
@@ -68,24 +69,32 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    await serverStore.recordServerNode({
-      id: nodeId,
-      projectId,
-      name: name || nodeId,
-      role,
-      cpuPercent: Number(cpuPercent),
-      ramPercent: Number(ramPercent),
-      heapUsedMb: Number(heapUsedMb),
-      heapTotalMb: Number(heapTotalMb),
-      eventLoopLagMs: Number(eventLoopLagMs),
-      diskUsagePercent: Number(diskUsagePercent),
-      networkThroughputMb: Number(networkThroughputMb),
-      uptimeHours: Number(uptimeHours),
-      status,
-    });
+    await serverStore.recordServerNode(
+      {
+        id: nodeId,
+        projectId,
+        name: name || nodeId,
+        role,
+        cpuPercent: Number(cpuPercent),
+        ramPercent: Number(ramPercent),
+        heapUsedMb: Number(heapUsedMb),
+        heapTotalMb: Number(heapTotalMb),
+        eventLoopLagMs: Number(eventLoopLagMs),
+        diskUsagePercent: Number(diskUsagePercent),
+        networkThroughputMb: Number(networkThroughputMb),
+        uptimeHours: Number(uptimeHours),
+        status,
+      },
+      true
+    );
 
     return NextResponse.json({ success: true, recorded: true }, { headers: rateHeaders });
-  } catch {
+  } catch (error) {
+    if (error instanceof IngestionNotPersistedError)
+      return NextResponse.json(
+        { success: false, error: error.message, partialWritePossible: false },
+        { status: 409, headers: corsHeaders }
+      );
     return NextResponse.json(
       { success: false, error: 'Internal Heartbeat Error' },
       { status: 500, headers: corsHeaders }

@@ -1,3 +1,4 @@
+import { IngestionNotPersistedError } from './ingestionPersistence';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -111,7 +112,8 @@ class TelemetryStore {
     if (!this.insertSpanStmt) {
       this.insertSpanStmt = db.prepare(`
         INSERT INTO telemetry_spans (id, project_id, trace_id, parent_id, name, service, duration_ms, start_offset_ms, status, tags_json)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+        WHERE NOT EXISTS (SELECT 1 FROM projects WHERE id = ? AND status = 'paused')
         ON CONFLICT(project_id, trace_id, id) DO UPDATE SET
           duration_ms = excluded.duration_ms,
           status = excluded.status,
@@ -125,7 +127,8 @@ class TelemetryStore {
     if (!this.insertLogStmt) {
       this.insertLogStmt = db.prepare(`
         INSERT INTO telemetry_logs (id, project_id, timestamp, level, service, message, trace_id, span_id, attributes_json)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+        SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?
+        WHERE NOT EXISTS (SELECT 1 FROM projects WHERE id = ? AND status = 'paused')
       `);
     }
     return this.insertLogStmt;
@@ -222,18 +225,21 @@ class TelemetryStore {
     }
   }
 
-  // Record an immutable administrative audit action
-  public async recordAuditLog(entry: {
-    projectId?: string;
-    actorName: string;
-    actorEmail: string;
-    actorRole: string;
-    action: string;
-    targetType: string;
-    targetId: string;
-    details: string;
-    ipAddress?: string;
-  }): Promise<AuditLogEntry> {
+  // Append an administrative audit entry (not a tamper-evident ledger).
+  public async recordAuditLog(
+    entry: {
+      projectId?: string;
+      actorName: string;
+      actorEmail: string;
+      actorRole: string;
+      action: string;
+      targetType: string;
+      targetId: string;
+      details: string;
+      ipAddress?: string;
+    },
+    requirePersistence = false
+  ): Promise<AuditLogEntry> {
     const id = `aud-${crypto.randomUUID()}`;
     const createdAt = new Date().toISOString();
     try {
@@ -254,11 +260,12 @@ class TelemetryStore {
           entry.targetType,
           entry.targetId,
           entry.details,
-          entry.ipAddress || '127.0.0.1',
+          entry.ipAddress ?? null,
           createdAt
         );
     } catch (e) {
-      console.error('[TelemetryStore] Failed to record audit log:', e);
+      if (requirePersistence) throw e;
+      console.error('[TelemetryStore] Failed to record audit log');
     }
 
     return {
@@ -358,9 +365,9 @@ class TelemetryStore {
 
     await this.recordAuditLog({
       projectId,
-      actorName: options?.actor?.name || 'Automated Policy',
-      actorEmail: options?.actor?.email || 'system@sentinel.dev',
-      actorRole: options?.actor?.role || 'Admin',
+      actorName: options?.actor?.name || 'Sentinel system',
+      actorEmail: options?.actor?.email ?? '',
+      actorRole: options?.actor?.role || 'System',
       action: 'project:rotate_key',
       targetType: 'project',
       targetId: projectId,
@@ -396,9 +403,9 @@ class TelemetryStore {
     if (res.changes > 0) {
       await this.recordAuditLog({
         projectId,
-        actorName: policy.actor?.name || 'Administrator',
-        actorEmail: policy.actor?.email || 'admin@sentinel.dev',
-        actorRole: policy.actor?.role || 'Admin',
+        actorName: policy.actor?.name || 'Sentinel system',
+        actorEmail: policy.actor?.email ?? '',
+        actorRole: policy.actor?.role || 'System',
         action: 'project:update_rotation_policy',
         targetType: 'project',
         targetId: projectId,
@@ -410,9 +417,11 @@ class TelemetryStore {
   }
 
   // Scan and Rotate Overdue Project Ingestion Keys
-  public async checkAndRotateDueKeys(): Promise<
-    Array<{ projectId: string; newKey: string; schedule: string }>
-  > {
+  public async checkAndRotateDueKeys(actor?: {
+    name: string;
+    email: string;
+    role: string;
+  }): Promise<Array<{ projectId: string; newKey: string; schedule: string }>> {
     const projects = (await db
       .prepare(
         `SELECT id, rotation_schedule, last_rotated_at 
@@ -439,11 +448,7 @@ class TelemetryStore {
       if (now - lastRotatedTime >= intervalMs) {
         const result = await this.rotateProjectKey(p.id, {
           retainSecondary: true,
-          actor: {
-            name: 'Sentinel Cron Daemon',
-            email: 'cron@sentinel.dev',
-            role: 'System',
-          },
+          actor: actor ?? { name: 'Key rotation policy', email: '', role: 'System' },
         });
         if (result) {
           rotated.push({
@@ -568,25 +573,28 @@ class TelemetryStore {
   }
 
   // Record Trace Span
-  // eslint-disable-next-line sonarjs/no-invariant-returns
-  public async recordSpan(span: {
-    id?: string;
-    projectId: string;
-    traceId?: string;
-    parentId?: string | null;
-    name: string;
-    service: string;
-    durationMs: number;
-    startOffsetMs?: number;
-    status?: 'ok' | 'error';
-    tags?: Record<string, string>;
-  }): Promise<string> {
+  public async recordSpan(
+    span: {
+      id?: string;
+      projectId: string;
+      traceId?: string;
+      parentId?: string | null;
+      name: string;
+      service: string;
+      durationMs: number;
+      startOffsetMs?: number;
+      status?: 'ok' | 'error';
+      tags?: Record<string, string>;
+    },
+    requirePersistence = false
+  ): Promise<string> {
     const spanId = span.id || `sp_${crypto.randomBytes(4).toString('hex')}`;
     const traceId = span.traceId || `tr_${crypto.randomBytes(6).toString('hex')}`;
     if (await this.isProjectPaused(span.projectId)) {
+      if (requirePersistence) throw new IngestionNotPersistedError();
       return spanId;
     }
-    await this.getInsertSpanStmt().run(
+    const persisted = await this.getInsertSpanStmt().run(
       spanId,
       span.projectId,
       traceId,
@@ -596,8 +604,10 @@ class TelemetryStore {
       span.durationMs,
       span.startOffsetMs || 0,
       span.status || 'ok',
-      JSON.stringify(this.scrubAttributes(span.tags || {}))
+      JSON.stringify(this.scrubAttributes(span.tags || {})),
+      span.projectId
     );
+    if (requirePersistence && !persisted.changes) throw new IngestionNotPersistedError();
     return spanId;
   }
 
@@ -828,21 +838,25 @@ class TelemetryStore {
   }
 
   // Insert Log Entry
-  public async addLog(log: {
-    projectId: string;
-    level: string;
-    service: string;
-    message: string;
-    traceId?: string;
-    spanId?: string;
-    attributes?: Record<string, any>;
-  }): Promise<LogEntry> {
+  public async addLog(
+    log: {
+      projectId: string;
+      level: string;
+      service: string;
+      message: string;
+      traceId?: string;
+      spanId?: string;
+      attributes?: Record<string, any>;
+    },
+    requirePersistence = false
+  ): Promise<LogEntry> {
     const id = `log-${crypto.randomUUID()}`;
     const timestamp = new Date().toISOString().substring(11, 23);
     const sanitizedMsg = this.sanitizePii(log.message);
     const attributes = this.scrubAttributes(log.attributes || {});
 
     if (await this.isProjectPaused(log.projectId)) {
+      if (requirePersistence) throw new IngestionNotPersistedError();
       return {
         id,
         timestamp,
@@ -853,7 +867,7 @@ class TelemetryStore {
       };
     }
 
-    await this.getInsertLogStmt().run(
+    const persisted = await this.getInsertLogStmt().run(
       id,
       log.projectId,
       timestamp,
@@ -862,8 +876,10 @@ class TelemetryStore {
       sanitizedMsg,
       log.traceId || null,
       log.spanId || null,
-      JSON.stringify(attributes)
+      JSON.stringify(attributes),
+      log.projectId
     );
+    if (requirePersistence && !persisted.changes) throw new IngestionNotPersistedError();
 
     return {
       id,
@@ -924,18 +940,22 @@ class TelemetryStore {
   }
 
   // Insert or Increment Error
-  public async addError(err: {
-    projectId: string;
-    type: string;
-    message: string;
-    stack?: string;
-    file?: string;
-    line?: number;
-    col?: number;
-    service: string;
-    environment?: string;
-  }): Promise<ErrorEvent> {
+  public async addError(
+    err: {
+      projectId: string;
+      type: string;
+      message: string;
+      stack?: string;
+      file?: string;
+      line?: number;
+      col?: number;
+      service: string;
+      environment?: string;
+    },
+    requirePersistence = false
+  ): Promise<ErrorEvent> {
     if (await this.isProjectPaused(err.projectId)) {
+      if (requirePersistence) throw new IngestionNotPersistedError();
       return {
         id: `err-paused`,
         type: err.type,
@@ -954,81 +974,71 @@ class TelemetryStore {
       };
     }
 
-    const existing = (await db
-      .prepare(
-        `
-      SELECT * FROM telemetry_errors WHERE project_id = ? AND type = ? AND service = ?
-    `
-      )
-      .get(err.projectId, err.type, err.service)) as any;
-
-    if (existing) {
-      await db
-        .prepare(
-          `
-        UPDATE telemetry_errors 
-        SET occurrences = occurrences + 1, last_seen = CURRENT_TIMESTAMP, status = 'open'
-        WHERE id = ?
-      `
-        )
-        .run(existing.id);
-
-      return {
-        id: existing.id,
-        type: existing.type,
-        message: existing.message,
-        stackTrace: existing.stack || '',
-        file: existing.file,
-        line: existing.line,
-        col: existing.col,
-        service: existing.service,
-        occurrences: existing.occurrences + 1,
-        affectedUsers: existing.affected_users,
-        firstSeen: existing.first_seen,
-        lastSeen: 'Just now',
-        status: 'open',
-        environment: existing.environment as any,
-      };
-    }
-
+    // Serialize the read/modify/insert decision in one database write batch.
+    // Existing duplicates are retained; select one deterministic aggregate row.
     const id = `err-${crypto.randomUUID()}`;
     const sanitizedMsg = this.sanitizePii(err.message);
-
-    await db
-      .prepare(
-        `
-      INSERT INTO telemetry_errors (id, project_id, type, message, stack, file, line, col, service, occurrences, affected_users, first_seen, last_seen, status, environment)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, 'open', ?)
-    `
-      )
-      .run(
-        id,
-        err.projectId,
-        err.type,
-        sanitizedMsg,
-        this.sanitizePii(err.stack || ''),
-        err.file || 'unknown.js',
-        err.line || 1,
-        err.col || 1,
-        err.service,
-        err.environment || 'production'
-      );
-
+    const stack = this.sanitizePii(err.stack || '');
+    await ensureDbInitialized();
+    const [updated, inserted] = await getRawDbClient().batch(
+      [
+        {
+          sql: `UPDATE telemetry_errors
+          SET occurrences = occurrences + 1, last_seen = CURRENT_TIMESTAMP, status = 'open'
+          WHERE id = (SELECT id FROM telemetry_errors
+            WHERE project_id = ? AND type = ? AND service = ?
+            ORDER BY created_at ASC, id ASC LIMIT 1)
+          AND EXISTS (SELECT 1 FROM projects WHERE id = ? AND status <> 'paused')
+          RETURNING *`,
+          args: [err.projectId, err.type, err.service, err.projectId],
+        },
+        {
+          sql: `INSERT INTO telemetry_errors
+          (id, project_id, type, message, stack, file, line, col, service, occurrences, affected_users, first_seen, last_seen, status, environment)
+          SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, 'open', ?
+          WHERE NOT EXISTS (SELECT 1 FROM telemetry_errors WHERE project_id = ? AND type = ? AND service = ?)
+          AND NOT EXISTS (SELECT 1 FROM projects WHERE id = ? AND status = 'paused')
+          RETURNING *`,
+          args: [
+            id,
+            err.projectId,
+            err.type,
+            sanitizedMsg,
+            stack,
+            err.file || 'unknown.js',
+            err.line || 1,
+            err.col || 1,
+            err.service,
+            err.environment || 'production',
+            err.projectId,
+            err.type,
+            err.service,
+            err.projectId,
+          ],
+        },
+      ],
+      'write'
+    );
+    const row = (updated.rows[0] || inserted.rows[0]) as any;
+    if (!row) {
+      if (requirePersistence) throw new IngestionNotPersistedError();
+      throw new Error('Telemetry project does not exist or is paused');
+    }
     return {
-      id,
-      type: err.type,
-      message: sanitizedMsg,
-      stackTrace: this.sanitizePii(err.stack || ''),
-      file: err.file || 'unknown.js',
-      line: err.line || 1,
-      col: err.col || 1,
-      service: err.service,
-      occurrences: 1,
-      affectedUsers: 1,
-      firstSeen: 'Just now',
+      id: row.id,
+      type: row.type,
+      message: row.message,
+      stackTrace: row.stack || '',
+      file: row.file,
+      line: row.line,
+      col: row.col,
+      service: row.service,
+      occurrences: row.occurrences,
+      affectedUsers: row.affected_users,
+      firstSeen: inserted.rows.length ? 'Just now' : row.first_seen,
       lastSeen: 'Just now',
       status: 'open',
-      environment: (err.environment as any) || 'production',
+      environment: row.environment as any,
     };
   }
 
@@ -1079,19 +1089,30 @@ class TelemetryStore {
   }
 
   // Record / Update Web Vital
-  public async recordVital(projectId: string, name: string, value: number, service: string) {
-    if (await this.isProjectPaused(projectId)) return;
+  public async recordVital(
+    projectId: string,
+    name: string,
+    value: number,
+    service: string,
+    requirePersistence = false
+  ) {
+    if (await this.isProjectPaused(projectId)) {
+      if (requirePersistence) throw new IngestionNotPersistedError();
+      return;
+    }
     const status = classifyVitalStatus(name, value);
 
     const id = `vit-${Date.now()}-${crypto.randomBytes(4).toString('hex')}`;
-    await db
+    const persisted = await db
       .prepare(
         `
       INSERT INTO telemetry_vitals (id, project_id, name, value, status, service)
-      VALUES (?, ?, ?, ?, ?, ?)
+      SELECT ?, ?, ?, ?, ?, ?
+      WHERE NOT EXISTS (SELECT 1 FROM projects WHERE id = ? AND status = 'paused')
     `
       )
-      .run(id, projectId, name, value, status, service);
+      .run(id, projectId, name, value, status, service, projectId);
+    if (requirePersistence && !persisted.changes) throw new IngestionNotPersistedError();
   }
 
   // Get aggregated Web Vitals
@@ -1177,26 +1198,30 @@ class TelemetryStore {
   }
 
   // Record Server Node Heartbeat Telemetry
-  public async recordServerNode(node: {
-    id: string;
-    projectId: string;
-    name: string;
-    role: string;
-    cpuPercent: number;
-    ramPercent: number;
-    heapUsedMb: number;
-    heapTotalMb: number;
-    eventLoopLagMs: number;
-    diskUsagePercent: number;
-    networkThroughputMb: number;
-    uptimeHours: number;
-    status: string;
-  }) {
-    await db
+  public async recordServerNode(
+    node: {
+      id: string;
+      projectId: string;
+      name: string;
+      role: string;
+      cpuPercent: number;
+      ramPercent: number;
+      heapUsedMb: number;
+      heapTotalMb: number;
+      eventLoopLagMs: number;
+      diskUsagePercent: number;
+      networkThroughputMb: number;
+      uptimeHours: number;
+      status: string;
+    },
+    requirePersistence = false
+  ) {
+    const persisted = await db
       .prepare(
         `
       INSERT INTO server_nodes (id, project_id, name, role, cpu_percent, ram_percent, heap_used_mb, heap_total_mb, event_loop_lag_ms, disk_usage_percent, network_throughput_mb, uptime_hours, status, last_heartbeat)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+      SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP
+      WHERE NOT EXISTS (SELECT 1 FROM projects WHERE id = ? AND status = 'paused')
       ON CONFLICT(project_id, id) DO UPDATE SET
         cpu_percent = excluded.cpu_percent,
         ram_percent = excluded.ram_percent,
@@ -1223,8 +1248,10 @@ class TelemetryStore {
         node.diskUsagePercent,
         node.networkThroughputMb,
         node.uptimeHours,
-        node.status
+        node.status,
+        node.projectId
       );
+    if (requirePersistence && !persisted.changes) throw new IngestionNotPersistedError();
   }
 
   // Get Server Nodes
@@ -1345,13 +1372,19 @@ class TelemetryStore {
   }
 
   // Get Alert Rules from SQLite
-  public async getAlertRules(projectId?: string): Promise<AlertRule[]> {
+  public async getAlertRules(projectId?: string, liveProjectsOnly = false): Promise<AlertRule[]> {
     const rows =
       projectId && projectId !== 'all'
         ? ((await db
             .prepare('SELECT * FROM alert_rules WHERE project_id = ? ORDER BY created_at ASC')
             .all(projectId)) as any[])
-        : ((await db.prepare('SELECT * FROM alert_rules ORDER BY created_at ASC').all()) as any[]);
+        : ((await db
+            .prepare(
+              liveProjectsOnly
+                ? 'SELECT * FROM alert_rules WHERE EXISTS (SELECT 1 FROM projects WHERE projects.id = alert_rules.project_id) ORDER BY created_at ASC'
+                : 'SELECT * FROM alert_rules ORDER BY created_at ASC'
+            )
+            .all()) as any[]);
 
     return rows.map((r) => {
       let channels = ['slack', 'discord'];
@@ -1478,13 +1511,22 @@ class TelemetryStore {
   }
 
   // Get Synthetic Probes from SQLite
-  public async getSyntheticProbes(projectId?: string): Promise<SyntheticProbe[]> {
+  public async getSyntheticProbes(
+    projectId?: string,
+    liveProjectsOnly = false
+  ): Promise<SyntheticProbe[]> {
     const rows =
       projectId && projectId !== 'all'
         ? ((await db
             .prepare('SELECT * FROM synthetic_probes WHERE project_id = ? ORDER BY id ASC')
             .all(projectId)) as any[])
-        : ((await db.prepare('SELECT * FROM synthetic_probes ORDER BY id ASC').all()) as any[]);
+        : ((await db
+            .prepare(
+              liveProjectsOnly
+                ? 'SELECT * FROM synthetic_probes WHERE EXISTS (SELECT 1 FROM projects WHERE projects.id = synthetic_probes.project_id) ORDER BY id ASC'
+                : 'SELECT * FROM synthetic_probes ORDER BY id ASC'
+            )
+            .all()) as any[]);
 
     return rows.map((r) => ({
       id: r.id,
@@ -1782,57 +1824,67 @@ class TelemetryStore {
   }
 
   // Batch & OTLP Ingestion Helpers
-  public async ingestLog(log: any, defaultProjectId?: string) {
+  public async ingestLog(log: any, defaultProjectId?: string, requirePersistence = false) {
     const targetProject = log.projectId || defaultProjectId || (await this.getFirstProjectId());
-    return this.addLog({
-      projectId: targetProject,
-      level: log.level || 'INFO',
-      service: log.service || 'unknown-service',
-      message: log.message || '',
-      traceId: log.traceId,
-      spanId: log.spanId,
-      attributes: log.attributes || {},
-    });
+    return this.addLog(
+      {
+        projectId: targetProject,
+        level: log.level || 'INFO',
+        service: log.service || 'unknown-service',
+        message: log.message || '',
+        traceId: log.traceId,
+        spanId: log.spanId,
+        attributes: log.attributes || {},
+      },
+      requirePersistence
+    );
   }
 
-  public async ingestError(err: any, defaultProjectId?: string) {
+  public async ingestError(err: any, defaultProjectId?: string, requirePersistence = false) {
     const targetProject = err.projectId || defaultProjectId || (await this.getFirstProjectId());
-    return this.addError({
-      projectId: targetProject,
-      type: err.type || 'Error',
-      message: err.message || '',
-      stack: err.stack,
-      file: err.file || 'unknown',
-      line: Number(err.line) || 1,
-      col: Number(err.col) || 1,
-      service: err.service || 'unknown-service',
-    });
+    return this.addError(
+      {
+        projectId: targetProject,
+        type: err.type || 'Error',
+        message: err.message || '',
+        stack: err.stack,
+        file: err.file || 'unknown',
+        line: Number(err.line) || 1,
+        col: Number(err.col) || 1,
+        service: err.service || 'unknown-service',
+      },
+      requirePersistence
+    );
   }
 
-  public async ingestVital(vital: any, defaultProjectId?: string) {
+  public async ingestVital(vital: any, defaultProjectId?: string, requirePersistence = false) {
     const targetProject = vital.projectId || defaultProjectId || (await this.getFirstProjectId());
     return this.recordVital(
       targetProject,
       vital.name || 'LCP',
       Number(vital.value) || 0,
-      vital.service || 'browser-client'
+      vital.service || 'browser-client',
+      requirePersistence
     );
   }
 
-  public async ingestSpan(span: any, defaultProjectId?: string) {
+  public async ingestSpan(span: any, defaultProjectId?: string, requirePersistence = false) {
     const targetProject = span.projectId || defaultProjectId || (await this.getFirstProjectId());
-    return this.recordSpan({
-      id: span.id,
-      projectId: targetProject,
-      traceId: span.traceId || `tr_${crypto.randomBytes(6).toString('hex')}`,
-      parentId: span.parentId,
-      name: span.name || 'unnamed_span',
-      service: span.service || 'unknown-service',
-      durationMs: Number(span.durationMs) || 1,
-      startOffsetMs: Number(span.startOffsetMs) || 0,
-      status: span.status || 'ok',
-      tags: span.tags || {},
-    });
+    return this.recordSpan(
+      {
+        id: span.id,
+        projectId: targetProject,
+        traceId: span.traceId || `tr_${crypto.randomBytes(6).toString('hex')}`,
+        parentId: span.parentId,
+        name: span.name || 'unnamed_span',
+        service: span.service || 'unknown-service',
+        durationMs: Number(span.durationMs) || 1,
+        startOffsetMs: Number(span.startOffsetMs) || 0,
+        status: span.status || 'ok',
+        tags: span.tags || {},
+      },
+      requirePersistence
+    );
   }
 
   // Hot Backup using SQLite 3 WAL Atomic 'VACUUM INTO' (Zero Downtime, Concurrent Read/Write Safe)
@@ -1867,9 +1919,9 @@ class TelemetryStore {
       .run(id, filename, targetPath, sizeBytes, createdAt);
 
     await this.recordAuditLog({
-      actorName: actor?.name || 'Database Administrator',
-      actorEmail: actor?.email || 'admin@sentinel.dev',
-      actorRole: actor?.role || 'Admin',
+      actorName: actor?.name || 'Sentinel system',
+      actorEmail: actor?.email ?? '',
+      actorRole: actor?.role || 'System',
       action: 'database:hot_backup',
       targetType: 'database',
       targetId: id,

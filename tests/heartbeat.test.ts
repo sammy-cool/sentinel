@@ -8,6 +8,7 @@ import {
   executeHeartbeatPing,
   getAutonomousHeartbeatStatus,
   startAutonomousHeartbeat,
+  startConfiguredHeartbeat,
   stopAutonomousHeartbeat,
 } from '../src/lib/autonomousHeartbeat';
 
@@ -71,4 +72,54 @@ test('Health diagnostics distinguish a failed heartbeat from one that has not ru
   assert.deepEqual(ping, { success: false, statusCode: 0 });
   assert.equal(getAutonomousHeartbeatStatus().lastStatusCode, 0);
   assert.notEqual(getAutonomousHeartbeatStatus().lastPingAt, null);
+});
+
+test('Configured automatic heartbeat is off unless the operator explicitly enables it', async (t) => {
+  const previousFlag = process.env.SENTINEL_ENABLE_AUTONOMOUS_HEARTBEAT;
+  const previousRender = process.env.RENDER_EXTERNAL_URL;
+  const previousExternal = process.env.SENTINEL_EXTERNAL_URL;
+  const request = t.mock.method(
+    globalThis,
+    'fetch',
+    async (_url: RequestInfo | URL, init?: RequestInit) => {
+      assert.equal(init?.redirect, 'manual');
+      return new Response(null, { status: 200 });
+    }
+  );
+  try {
+    stopAutonomousHeartbeat();
+    process.env.RENDER_EXTERNAL_URL = 'https://configured.example';
+    delete process.env.SENTINEL_ENABLE_AUTONOMOUS_HEARTBEAT;
+    assert.deepEqual(startConfiguredHeartbeat(), {
+      started: false,
+      reason: 'Automatic heartbeat disabled',
+    });
+    assert.equal(getAutonomousHeartbeatStatus().active, false);
+    process.env.SENTINEL_ENABLE_AUTONOMOUS_HEARTBEAT = 'false';
+    assert.equal(startConfiguredHeartbeat().started, false);
+    assert.equal(request.mock.callCount(), 0);
+    process.env.SENTINEL_ENABLE_AUTONOMOUS_HEARTBEAT = 'true';
+    delete process.env.RENDER_EXTERNAL_URL;
+    delete process.env.SENTINEL_EXTERNAL_URL;
+    assert.deepEqual(startConfiguredHeartbeat(), {
+      started: false,
+      reason: 'No external URL configured',
+    });
+    process.env.RENDER_EXTERNAL_URL = 'https://configured.example';
+    assert.equal(startConfiguredHeartbeat().started, true);
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.equal(request.mock.callCount(), 1);
+    assert.equal(getAutonomousHeartbeatStatus().active, true);
+    assert.equal(getAutonomousHeartbeatStatus().lastStatusCode, 200);
+  } finally {
+    stopAutonomousHeartbeat();
+    for (const [key, value] of [
+      ['SENTINEL_ENABLE_AUTONOMOUS_HEARTBEAT', previousFlag],
+      ['RENDER_EXTERNAL_URL', previousRender],
+      ['SENTINEL_EXTERNAL_URL', previousExternal],
+    ] as const) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  }
 });

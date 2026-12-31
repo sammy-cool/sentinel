@@ -600,7 +600,7 @@ describe('Sentinel Enterprise Platform Verification Suite', () => {
     assert.equal(postRes.status, 201);
     const postJson = await postRes.json();
     assert.equal(postJson.success, true);
-    assert.equal(postJson.data.action, 'incident:resolve');
+    assert.equal(postJson.data.action, 'operator:reported:incident:resolve');
 
     // 2. Fetch audit trail and verify persistence
     const getRes = await fetch(`${BASE_URL}/api/v1/audit?limit=20`);

@@ -2373,7 +2373,7 @@ describe('Sentinel Core Architecture & Unit Test Suite', () => {
     assert.equal(resAuditGood.status, 201);
     const jsonAudit = await resAuditGood.json();
     assert.equal(jsonAudit.success, true);
-    assert.equal(jsonAudit.data.action, 'api_key_rotated');
+    assert.equal(jsonAudit.data.action, 'operator:reported:api_key_rotated');
 
     // 3. Projects POST with malformed JSON body -> 400
     const reqProjBad = new NextRequest('http://localhost:3000/api/v1/projects', {
@@ -3049,7 +3049,7 @@ describe('Sentinel Core Architecture & Unit Test Suite', () => {
     assert.equal(resAuditValid.status, 201);
     const jsonAuditValid = await resAuditValid.json();
     assert.equal(jsonAuditValid.success, true);
-    assert.equal(jsonAuditValid.data.ipAddress, '198.51.100.42');
+    assert.equal(jsonAuditValid.data.ipAddress, undefined);
 
     // 3. Probes route: missing parameters -> 400
     const resProbeMissing = await postProbes(
@@ -3584,7 +3584,7 @@ describe('Sentinel Core Architecture & Unit Test Suite', () => {
     assert.equal(resAuditPost.status, 201);
     const jsonAuditPost = await resAuditPost.json();
     assert.equal(jsonAuditPost.success, true);
-    assert.equal(jsonAuditPost.data.action, 'project:audit:verify');
+    assert.equal(jsonAuditPost.data.action, 'operator:reported:project:audit:verify');
   });
 
   test('86. Exhaustive API Route Defensive Parsing, Query Bounds & Edge-Case Gates', async () => {
@@ -4618,9 +4618,9 @@ describe('Sentinel Core Architecture & Unit Test Suite', () => {
     assert.equal(resAuditDefaults.status, 201);
     const jsonAudit = await resAuditDefaults.json();
     assert.equal(jsonAudit.success, true);
-    assert.equal(jsonAudit.data.actorEmail, 'system@sentinel.dev');
-    assert.equal(jsonAudit.data.actorRole, 'Admin');
-    assert.equal(jsonAudit.data.ipAddress, '198.51.100.42');
+    assert.equal(jsonAudit.data.actorEmail, '');
+    assert.equal(jsonAudit.data.actorRole, 'Operator');
+    assert.equal(jsonAudit.data.ipAddress, undefined);
   });
 
   test('93. Google Core Web Vitals Complete Performance Tier Classification & Webhook Response Text Fallback', async () => {

@@ -1,26 +1,37 @@
 import type { Metadata } from 'next';
 import { LandingClient } from '@/components/LandingClient';
-import { repositoryUrl, publicOrigin } from '@/config/publicSite';
-
-const title = 'Sentinel | Application monitoring for web teams';
-const description =
-  'Investigate slow requests and application errors with traces, logs and browser performance data. Explore Sentinel, an open-source monitoring workspace.';
+import {
+  repositoryUrl,
+  publicOrigin,
+  publicTitle as title,
+  publicDescription as description,
+  socialImageAlt,
+} from '@/config/publicSite';
 
 export const metadata: Metadata = {
   title,
   description,
   alternates: { canonical: '/' },
   openGraph: { title, description, type: 'website', url: '/', siteName: 'Sentinel' },
-  twitter: { card: 'summary', title, description },
+  twitter: {
+    card: 'summary_large_image',
+    title,
+    description,
+    images: [{ url: '/opengraph-image', alt: socialImageAlt }],
+  },
 };
 
 const schema = {
   '@context': 'https://schema.org',
   '@type': 'SoftwareSourceCode',
+  '@id': `${publicOrigin()}/#source`,
   name: 'Sentinel',
   url: publicOrigin(),
   codeRepository: repositoryUrl,
   programmingLanguage: 'TypeScript',
+  runtimePlatform: 'Node.js 24',
+  license: repositoryUrl + '/blob/main/LICENSE',
+  isAccessibleForFree: true,
   description,
 };
 

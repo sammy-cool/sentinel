@@ -156,7 +156,7 @@ function CommandDialog() {
     },
     {
       id: 'reports',
-      label: 'Public Status Pages & SLA Reports',
+      label: 'Telemetry Reports & Recorded Status',
       category: 'Operations',
       icon: <BookOpen className="w-4 h-4" />,
     },

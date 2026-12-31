@@ -3,6 +3,7 @@
 import React, { useState } from 'react';
 import { useTelemetry } from '@/lib/telemetryContext';
 import { otlpCollectorConfig } from '@/lib/integrationSnippets';
+import { repositoryUrl } from '@/config/publicSite';
 import {
   Code2,
   Copy,
@@ -84,14 +85,17 @@ export function IntegrationsView() {
 
 // Set SENTINEL_INGESTION_KEY in the server process environment.
 // Load at the top of your CommonJS server entry point.
-const { initMonitoring } = require('@sentinel-observability/node');
+const { initMonitoring, middleware } = require('@sentinel-observability/node');
 
 initMonitoring({
   projectId: "${projId}",
   ingestionKey: process.env.SENTINEL_INGESTION_KEY,
   endpoint: "${origin}",
   serviceName: "${activeProject?.slug || 'api-service'}"
-});`;
+});
+
+// For Express or Connect, install request instrumentation:
+// app.use(middleware());`;
 
   const otelCode = otlpCollectorConfig(origin, projId);
 
@@ -132,7 +136,7 @@ curl --fail-with-body -sS -X POST ${origin}/api/v1/ingest/events \\
 
         <button
           onClick={() => setActiveTab('logs')}
-          className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-border bg-white text-ink-700 text-xs font-medium hover:bg-paper-100 transition-colors shadow-2xs self-start md:self-auto"
+          className="flex min-h-11 items-center gap-1.5 px-3 py-1.5 rounded-lg border border-border bg-white text-ink-700 text-xs font-medium hover:bg-paper-100 transition-colors shadow-2xs self-start md:self-auto"
         >
           <span>View Ingested Stream</span>
           <Terminal className="w-3.5 h-3.5 text-forest-700" />
@@ -141,8 +145,29 @@ curl --fail-with-body -sS -X POST ${origin}/api/v1/ingest/events \\
 
       <p className="text-sm text-ink-600">
         Treat browser ingestion keys as public. Use server-side collection when the key must stay
-        private.
+        private.{' '}
+        <a
+          className="font-semibold text-forest-800 underline underline-offset-4"
+          href={repositoryUrl + '/tree/main/examples/real-world-store'}
+        >
+          Try the synthetic local storefront
+        </a>
+        .
       </p>
+      {!activeProject && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-forest-200 bg-forest-50 p-3 text-sm">
+          <p className="text-forest-900">
+            Example code only. Create a project before sending data.
+          </p>
+          <button
+            type="button"
+            className="min-h-11 rounded-lg bg-forest-800 px-3 font-semibold text-white"
+            onClick={() => setOnboardingOpen(true)}
+          >
+            Create project
+          </button>
+        </div>
+      )}
 
       {/* Code Snippets Box */}
       <div className="min-w-0 p-3 sm:p-6 bg-white rounded-xl border border-border shadow-soft space-y-4">
@@ -155,7 +180,7 @@ curl --fail-with-body -sS -X POST ${origin}/api/v1/ingest/events \\
                 aria-label="Target application"
                 value={activeProject?.id || ''}
                 onChange={(e) => setSelectedProjectId(e.target.value)}
-                className="min-w-0 w-full sm:w-auto max-w-full px-2.5 py-1.5 rounded-lg border border-border bg-paper-50 text-xs font-semibold text-ink-800 focus:outline-none focus:ring-1 focus:ring-forest-600"
+                className="min-w-0 min-h-11 w-full sm:w-auto max-w-full px-2.5 py-1.5 rounded-lg border border-border bg-paper-50 text-xs font-semibold text-ink-800 focus:outline-none focus:ring-1 focus:ring-forest-600"
               >
                 {projects.map((p) => (
                   <option key={p.id} value={p.id}>
@@ -228,14 +253,16 @@ curl --fail-with-body -sS -X POST ${origin}/api/v1/ingest/events \\
                         : restCode;
                 handleCopy(code, 'tab-code');
               }}
-              className="flex items-center gap-1.5 px-3 py-1.5 bg-paper-100 hover:bg-paper-200 border border-border rounded-lg text-xs font-medium text-ink-700 transition-colors"
+              className="flex min-h-11 items-center gap-1.5 px-3 py-1.5 bg-paper-100 hover:bg-paper-200 border border-border rounded-lg text-xs font-medium text-ink-700 transition-colors"
             >
               {copied === 'tab-code' ? (
                 <Check className="w-3.5 h-3.5 text-forest-700" />
               ) : (
                 <Copy className="w-3.5 h-3.5" />
               )}
-              <span>{copied === 'tab-code' ? 'Copied' : 'Copy Code'}</span>
+              <span>
+                {copied === 'tab-code' ? 'Copied' : activeProject ? 'Copy Code' : 'Copy example'}
+              </span>
             </button>
           </div>
         </div>
@@ -247,7 +274,12 @@ curl --fail-with-body -sS -X POST ${origin}/api/v1/ingest/events \\
           </p>
         )}
         {/* Code display */}
-        <div className="bg-forest-950 text-paper-100 p-4 rounded-xl font-mono text-xs overflow-x-auto leading-relaxed shadow-2xs">
+        <div
+          role="region"
+          aria-label="Integration code"
+          tabIndex={0}
+          className="min-w-0 bg-forest-950 text-paper-100 p-4 rounded-xl font-mono text-xs overflow-x-auto leading-relaxed shadow-2xs"
+        >
           <pre className="text-[11px] leading-relaxed text-paper-200">
             {activeTabSdk === 'browser' && browserCode}
             {activeTabSdk === 'node' && nodeCode}
@@ -283,7 +315,7 @@ curl --fail-with-body -sS -X POST ${origin}/api/v1/ingest/events \\
               id="testService"
               value={testService}
               onChange={(e) => setChoice({ project: projId, service: e.target.value })}
-              className="w-full px-3 py-2 rounded-lg border border-border bg-paper-50 text-xs font-mono text-ink-800"
+              className="w-full min-w-0 min-h-11 px-3 py-2 rounded-lg border border-border bg-paper-50 text-xs font-mono text-ink-800"
             >
               <option value={`${activeProject?.slug || 'web'}-app`}>
                 {activeProject?.slug || 'web'}-app (Frontend/Client)
@@ -309,7 +341,7 @@ curl --fail-with-body -sS -X POST ${origin}/api/v1/ingest/events \\
               id="testLevel"
               value={testLevel}
               onChange={(e) => setTestLevel(e.target.value as any)}
-              className="w-full px-3 py-2 rounded-lg border border-border bg-paper-50 text-xs font-mono text-ink-800"
+              className="w-full min-w-0 min-h-11 px-3 py-2 rounded-lg border border-border bg-paper-50 text-xs font-mono text-ink-800"
             >
               <option value="INFO">INFO (Normal beacon)</option>
               <option value="WARN">WARN (Warning threshold)</option>
@@ -329,15 +361,16 @@ curl --fail-with-body -sS -X POST ${origin}/api/v1/ingest/events \\
               id="testMessage"
               value={testMessage}
               onChange={(e) => setTestMessage(e.target.value)}
-              className="w-full px-3 py-2 rounded-lg border border-border text-xs text-ink-900"
+              className="w-full min-h-11 px-3 py-2 rounded-lg border border-border text-xs text-ink-900"
             />
           </div>
         </div>
 
         <div className="pt-2 flex justify-end">
           <button
+            disabled={!activeProject}
             onClick={handleEmitTestSignal}
-            className="flex items-center gap-1.5 px-4 py-2 bg-forest-800 hover:bg-forest-900 text-white text-xs font-semibold rounded-lg transition-colors shadow-2xs"
+            className="flex min-h-11 items-center gap-1.5 px-4 py-2 bg-forest-800 hover:bg-forest-900 text-white text-xs font-semibold rounded-lg transition-colors shadow-2xs disabled:opacity-60"
           >
             <Send className="w-3.5 h-3.5" />
             <span>Emit Telemetry Signal</span>

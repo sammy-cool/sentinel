@@ -126,7 +126,9 @@ export function TeamView() {
       <section>
         <h2 className="font-display text-lg font-semibold">Recent activity</h2>
         <p className="mt-1 text-sm text-ink-700">
-          Names are recorded labels. The shared login cannot verify who made a change.
+          The shared operator login cannot identify who made a change. Reported notes come from the
+          dashboard; older actor labels are unverified. This history is not complete or
+          tamper-evident.
         </p>
         {auditLogs.length === 0 && (
           <p className="mt-3 text-sm text-ink-700">No activity to show.</p>
@@ -136,12 +138,16 @@ export function TeamView() {
             <li key={entry.id} className="grid gap-2 py-3 md:grid-cols-[12rem_1fr]">
               <div className="text-ink-700">
                 {timestamp(entry.createdAt)}
-                <p>
-                  {entry.actorName} · {entry.actorRole}
-                </p>
+                <p>Actor label: {entry.actorName || 'Not recorded'}</p>
               </div>
               <div>
-                <strong>{entry.action}</strong> · {entry.targetType} {entry.targetId}
+                <p className="mb-1 text-xs font-medium text-forest-800">
+                  {entry.action.startsWith('operator:reported:')
+                    ? 'Reported note'
+                    : 'Recorded event'}
+                </p>
+                <strong>{entry.action.replace(/^operator:reported:/, '')}</strong> ·{' '}
+                {entry.targetType} {entry.targetId}
                 <p className="text-ink-700">{entry.details}</p>
               </div>
             </li>

@@ -231,9 +231,6 @@ export function TelemetryProvider({
         signal: AbortSignal.timeout(15000),
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          actorName: currentUser.name,
-          actorEmail: currentUser.email,
-          actorRole: currentUser.role,
           action,
           targetType,
           targetId,
@@ -249,7 +246,7 @@ export function TelemetryProvider({
         ...prev.filter((item) => item.id !== json.data.id).slice(0, 49),
       ]);
     } catch {
-      addToast({ type: 'warning', title: 'Could not confirm the audit entry' });
+      addToast({ type: 'warning', title: 'Could not confirm the activity note' });
     }
   };
 

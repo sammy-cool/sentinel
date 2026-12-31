@@ -76,7 +76,7 @@ export function IncidentsView() {
           className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-forest-200 bg-forest-50 text-forest-800 text-xs font-medium hover:bg-forest-100 transition-colors shadow-2xs self-start md:self-auto"
         >
           <Sparkles className="w-3.5 h-3.5 text-forest-700" />
-          <span>Generate AI Post-Mortem Report</span>
+          <span>Open AI investigation</span>
         </button>
       </div>
 
@@ -87,7 +87,8 @@ export function IncidentsView() {
             <CheckCircle2 className="w-6 h-6 text-forest-600 mx-auto mb-1" />
             <p className="text-xs font-medium text-ink-700">Zero active incidents recorded</p>
             <p className="text-[11px] text-ink-400 mt-0.5">
-              All monitored endpoints and services operating within nominal SLA.
+              No incidents are recorded in this view. Service health and SLA compliance are not
+              established.
             </p>
             {!isSandboxMode && loadDemoSandbox && (
               <button
@@ -95,7 +96,7 @@ export function IncidentsView() {
                 className="mt-3 px-3 py-1.5 rounded-lg bg-forest-50 border border-forest-200 text-forest-800 text-[11px] font-semibold hover:bg-forest-100 transition-colors inline-flex items-center gap-1.5 cursor-pointer shadow-2xs"
               >
                 <Sparkles className="w-3 h-3 text-forest-600" />
-                <span>Load Demo Incident</span>
+                <span>Load sample incidents</span>
               </button>
             )}
           </div>
@@ -107,6 +108,7 @@ export function IncidentsView() {
             return (
               <button
                 key={inc.id}
+                aria-pressed={isSelected}
                 onClick={() => setSelectedId(inc.id)}
                 className={`p-3.5 rounded-xl border text-left w-full sm:min-w-[280px] transition-all ${
                   isSelected

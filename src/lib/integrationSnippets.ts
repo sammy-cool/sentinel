@@ -1,3 +1,5 @@
+import { MAX_INGEST_RECORDS } from './ingestionLimits';
+
 // Sentinel currently accepts selected OTLP JSON fields for traces and logs.
 export function otlpCollectorConfig(origin: string, projectId: string): string {
   return `# otel-collector-config.yaml
@@ -14,6 +16,12 @@ exporters:
     endpoint: ${JSON.stringify(origin)}
     encoding: json
     compression: none
+    sending_queue:
+      batch:
+        sizer: items
+        min_size: ${MAX_INGEST_RECORDS}
+        max_size: ${MAX_INGEST_RECORDS}
+        flush_timeout: 200ms
     headers:
       x-sentinel-project-id: ${JSON.stringify(projectId)}
       authorization: "Bearer \${env:SENTINEL_INGESTION_KEY}"

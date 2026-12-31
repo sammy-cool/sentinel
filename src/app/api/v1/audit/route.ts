@@ -1,4 +1,4 @@
-import { requireOperator } from '@/lib/operator';
+import { requireOperator, sharedOperatorActor } from '@/lib/operator';
 import { NextRequest, NextResponse } from 'next/server';
 import { serverStore } from '@/lib/serverStore';
 import { getCorsHeaders, handleCorsPreflight, parseJsonRequest } from '@/lib/cors';
@@ -34,6 +34,10 @@ export async function GET(req: NextRequest) {
   }
 }
 
+function boundedText(value: unknown, maxLength: number): value is string {
+  return typeof value === 'string' && value.trim().length > 0 && value.length <= maxLength;
+}
+
 export async function POST(req: NextRequest) {
   const denied = requireOperator(req);
   if (denied) return denied;
@@ -47,29 +51,40 @@ export async function POST(req: NextRequest) {
       );
     }
     const body = parsed.data;
-    const { actorName, actorEmail, actorRole, action, targetType, targetId, details, projectId } =
-      body;
-
-    if (!actorName || !action || !targetType || !targetId || !details) {
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
       return NextResponse.json(
-        { success: false, error: 'Missing required audit log parameters' },
+        { success: false, error: 'Expected a JSON object' },
         { status: 400, headers: cors }
       );
     }
-
-    const clientIp = req.headers.get('x-forwarded-for') || '127.0.0.1';
-
-    const entry = await serverStore.recordAuditLog({
-      projectId,
-      actorName,
-      actorEmail: actorEmail || 'system@sentinel.dev',
-      actorRole: actorRole || 'Admin',
-      action,
-      targetType,
-      targetId,
-      details,
-      ipAddress: clientIp,
-    });
+    const { action, targetType, targetId, details, projectId } = body;
+    if (
+      !boundedText(action, 80) ||
+      !boundedText(targetType, 80) ||
+      !boundedText(targetId, 256) ||
+      !boundedText(details, 4096) ||
+      (projectId !== undefined && !boundedText(projectId, 256))
+    ) {
+      return NextResponse.json(
+        { success: false, error: 'Missing or invalid audit log parameters' },
+        { status: 400, headers: cors }
+      );
+    }
+    // Browser-reported actions are not evidence that a server mutation occurred.
+    // Ignore client actor fields and forwarded addresses; neither is an authenticated identity.
+    const entry = await serverStore.recordAuditLog(
+      {
+        projectId,
+        actorName: sharedOperatorActor.name,
+        actorEmail: sharedOperatorActor.email,
+        actorRole: sharedOperatorActor.role,
+        action: 'operator:reported:' + action,
+        targetType,
+        targetId,
+        details,
+      },
+      true
+    );
 
     return NextResponse.json(
       {

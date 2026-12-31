@@ -302,7 +302,7 @@ async function assertSafeSchemaRebuild(
     sql: `SELECT name FROM sqlite_schema WHERE sql IS NOT NULL AND (
       type = 'view' OR (
         type = 'trigger' AND tbl_name <> ?
-        AND name NOT IN ('delete_project_data', 'require_project_telemetry_spans', 'require_project_server_nodes')
+        AND name NOT IN ('delete_project_data', 'require_project_telemetry_spans', 'require_project_server_nodes', 'require_project_telemetry_logs', 'require_project_telemetry_errors', 'require_project_telemetry_vitals', 'require_project_telemetry_metrics', 'require_project_incidents', 'require_project_alert_rules', 'require_project_synthetic_probes')
       )
     )`,
     args: [table],
@@ -358,6 +358,24 @@ async function migrateScopedTelemetryKeys(client: Client) {
         BEFORE INSERT ON ${table.name}
         WHEN NOT EXISTS (SELECT 1 FROM projects WHERE id = NEW.project_id)
         BEGIN SELECT RAISE(ABORT, 'Telemetry project does not exist'); END;`);
+    }
+    // Additive guards: do not rebuild these tables or delete historic rows.
+    for (const name of [
+      'telemetry_logs',
+      'telemetry_errors',
+      'telemetry_vitals',
+      'telemetry_metrics',
+    ]) {
+      await tx.execute(`CREATE TRIGGER IF NOT EXISTS require_project_${name}
+        BEFORE INSERT ON ${name}
+        WHEN NOT EXISTS (SELECT 1 FROM projects WHERE id = NEW.project_id)
+        BEGIN SELECT RAISE(ABORT, 'Telemetry project does not exist'); END;`);
+    }
+    for (const name of ['incidents', 'alert_rules', 'synthetic_probes']) {
+      await tx.execute(`CREATE TRIGGER IF NOT EXISTS require_project_${name}
+        BEFORE INSERT ON ${name}
+        WHEN NOT EXISTS (SELECT 1 FROM projects WHERE id = NEW.project_id)
+        BEGIN SELECT RAISE(ABORT, 'Operational project does not exist'); END;`);
     }
     await tx.commit();
   } finally {
@@ -430,7 +448,7 @@ export async function seedInitialData(client: Client = getRawDbClient()): Promis
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
           args: [
             'inc-2',
-            'proj-2',
+            'proj-1',
             'Stripe Webhook Delivery ETIMEDOUT Spikes',
             'major',
             'resolved',

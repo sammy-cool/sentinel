@@ -145,3 +145,49 @@ test('Production readiness identifies missing configuration without disclosing s
   assert.match(configurationIssue(remote) ?? '', /TURSO_AUTH_TOKEN/);
   assert.equal(configurationIssue({ ...remote, TURSO_AUTH_TOKEN: 'test' }), undefined);
 });
+
+test('Bulk ingestion rejects oversized requests and malformed late entries before any writes', async (t) => {
+  t.mock.method(serverStore, 'validateKey', async () => true);
+  const native = t.mock.method(serverStore, 'ingestLog', async () => {});
+  const spanWrite = t.mock.method(serverStore, 'recordSpan', async () => {});
+  const otlpSpan = t.mock.method(serverStore, 'ingestSpan', async () => {});
+  const record = { projectId: 'p1', traceId: 'trace' };
+  const tooMany = Array.from({ length: 251 }, () => record);
+  for (const [route, payload] of [
+    [batch, { logs: tooMany }],
+    [batch, { logs: tooMany.slice(0, 200), errors: tooMany.slice(0, 51) }],
+    [spans, tooMany],
+    [logs, { resourceLogs: [{ scopeLogs: [{ logRecords: tooMany }] }] }],
+    [traces, { resourceSpans: [{ scopeSpans: [{ spans: tooMany }] }] }],
+  ] as const)
+    assert.equal((await route(telemetry(payload))).status, 413);
+  assert.equal(
+    (await batch(telemetry({ logs: [{ message: 'valid' }, { level: 123 }] }))).status,
+    400
+  );
+  assert.equal(
+    (await spans(telemetry([record, { ...record, durationMs: 'not-number' }]))).status,
+    400
+  );
+  assert.equal(
+    (
+      await logs(
+        telemetry({ resourceLogs: [{ scopeLogs: [{ logRecords: [{}, { severityText: 123 }] }] }] })
+      )
+    ).status,
+    400
+  );
+  assert.equal(
+    (
+      await traces(
+        telemetry({
+          resourceSpans: [{ scopeSpans: [{ spans: [{}, { startTimeUnixNano: 'not-number' }] }] }],
+        })
+      )
+    ).status,
+    400
+  );
+  assert.equal(native.mock.callCount(), 0);
+  assert.equal(spanWrite.mock.callCount(), 0);
+  assert.equal(otlpSpan.mock.callCount(), 0);
+});

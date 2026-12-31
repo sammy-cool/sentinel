@@ -1,4 +1,4 @@
-import { requireOperator } from '@/lib/operator';
+import { requireOperator, sharedOperatorActor } from '@/lib/operator';
 import { isTursoActive } from '@/lib/db';
 import { NextRequest, NextResponse } from 'next/server';
 import { serverStore } from '@/lib/serverStore';
@@ -72,7 +72,7 @@ export async function POST(req: NextRequest) {
         { success: false, error: 'Keep between 1 and 10 backups.' },
         { status: 400, headers: corsHeaders }
       );
-    const backup = await serverStore.createHotBackup(undefined);
+    const backup = await serverStore.createHotBackup(undefined, sharedOperatorActor);
     if (count < 10) await serverStore.pruneOldBackups(count);
 
     return NextResponse.json(

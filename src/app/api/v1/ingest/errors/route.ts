@@ -1,3 +1,4 @@
+import { IngestionNotPersistedError } from '@/lib/ingestionPersistence';
 import { NextRequest, NextResponse } from 'next/server';
 import { serverStore } from '@/lib/serverStore';
 import { getCorsHeaders, handleCorsPreflight, parseJsonRequest } from '@/lib/cors';
@@ -63,28 +64,34 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const errorEvent = await serverStore.addError({
-      projectId,
-      type,
-      message,
-      stack,
-      file,
-      line: Number(line) || 1,
-      col: Number(col) || 1,
-      service,
-    });
+    const errorEvent = await serverStore.addError(
+      {
+        projectId,
+        type,
+        message,
+        stack,
+        file,
+        line: Number(line) || 1,
+        col: Number(col) || 1,
+        service,
+      },
+      true
+    );
 
     // Also record structured error log entry
-    await serverStore.addLog({
-      projectId,
-      level: 'ERROR',
-      service,
-      message: `${type}: ${message} at ${file}:${line}`,
-      attributes: {
-        errorId: errorEvent.id,
-        occurrences: errorEvent.occurrences,
+    await serverStore.addLog(
+      {
+        projectId,
+        level: 'ERROR',
+        service,
+        message: `${type}: ${message} at ${file}:${line}`,
+        attributes: {
+          errorId: errorEvent.id,
+          occurrences: errorEvent.occurrences,
+        },
       },
-    });
+      true
+    );
 
     return NextResponse.json(
       {
@@ -97,9 +104,14 @@ export async function POST(req: NextRequest) {
       },
       { headers: rateHeaders }
     );
-  } catch {
+  } catch (error) {
+    if (error instanceof IngestionNotPersistedError)
+      return NextResponse.json(
+        { success: false, error: error.message, partialWritePossible: true },
+        { status: 409, headers: corsHeaders }
+      );
     return NextResponse.json(
-      { success: false, error: 'Internal Error Processing' },
+      { success: false, error: 'Internal Error Processing', partialWritePossible: true },
       { status: 500, headers: corsHeaders }
     );
   }

@@ -56,7 +56,7 @@ export function ProjectsView() {
   const handleRotateKey = async (id: string, name: string) => {
     if (
       !confirm(
-        `Rotate ingestion key for "${name}"? A new cryptographically secure key will be generated immediately, and the existing key will be preserved as a secondary key during the grace period for zero downtime.`
+        `Rotate ingestion key for "${name}"? A new primary key will be generated and the current key will remain as a secondary key. Update clients before it is revoked or replaced. This does not guarantee uninterrupted ingestion.`
       )
     ) {
       return;

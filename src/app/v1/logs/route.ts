@@ -1,6 +1,9 @@
+import { IngestionNotPersistedError } from '@/lib/ingestionPersistence';
 import { NextRequest, NextResponse } from 'next/server';
 import { serverStore } from '@/lib/serverStore';
 import { getCorsHeaders, handleCorsPreflight, parseJsonRequest } from '@/lib/cors';
+
+import { countOtlpRecords, MAX_INGEST_RECORDS, validIngestionRecord } from '@/lib/ingestionLimits';
 
 export const dynamic = 'force-dynamic';
 
@@ -46,11 +49,8 @@ function resolveOtlpSeverity(
   return 'INFO';
 }
 
-async function processResourceLogs(
-  resourceLogs: any[],
-  fallbackProjectId: string
-): Promise<number> {
-  let count = 0;
+function prepareResourceLogs(resourceLogs: any[], fallbackProjectId: string) {
+  const prepared = [];
   for (const rl of resourceLogs) {
     const resourceAttrs = parseOtlpAttributes(rl.resource?.attributes);
     const serviceName = resourceAttrs['service.name'] || 'otlp-service';
@@ -61,23 +61,33 @@ async function processResourceLogs(
         const message = extractRecordMessage(record.body);
         const severity = resolveOtlpSeverity(record.severityText, record.severityNumber);
 
-        await serverStore.ingestLog(
-          {
-            projectId: fallbackProjectId,
-            level: severity as any,
-            service: serviceName,
-            message,
-            traceId: record.traceId || undefined,
-            spanId: record.spanId || undefined,
-            attributes: { ...resourceAttrs, ...recordAttrs },
-          },
-          fallbackProjectId
-        );
-        count++;
+        const item = {
+          projectId: fallbackProjectId,
+          level: severity as any,
+          service: serviceName,
+          message,
+          traceId: record.traceId || undefined,
+          spanId: record.spanId || undefined,
+          attributes: { ...resourceAttrs, ...recordAttrs },
+        };
+        if (!validIngestionRecord(item)) throw new Error('Invalid OTLP record fields');
+        prepared.push(item);
       }
     }
   }
-  return count;
+  return prepared;
+}
+
+function failedIngestion(error: unknown, cors: Record<string, string>) {
+  if (error instanceof IngestionNotPersistedError)
+    return NextResponse.json(
+      { error: error.message, partialWritePossible: true },
+      { status: 409, headers: cors }
+    );
+  return NextResponse.json(
+    { partialWritePossible: true, error: 'Failed to process OTLP logs' },
+    { status: 500, headers: cors }
+  );
 }
 
 export async function POST(request: NextRequest) {
@@ -129,7 +139,24 @@ export async function POST(request: NextRequest) {
     }
 
     const resourceLogs = body.resourceLogs || [];
-    const totalIngested = await processResourceLogs(resourceLogs, finalProjectId);
+    const count = countOtlpRecords(resourceLogs, 'scopeLogs', 'logRecords');
+    if (count < 0 || count > MAX_INGEST_RECORDS) {
+      return NextResponse.json(
+        { error: count < 0 ? 'Invalid OTLP record structure' : 'Batch exceeds 250 records' },
+        { status: count < 0 ? 400 : 413, headers: rateHeaders }
+      );
+    }
+    let prepared: ReturnType<typeof prepareResourceLogs>;
+    try {
+      prepared = prepareResourceLogs(resourceLogs, finalProjectId);
+    } catch {
+      return NextResponse.json(
+        { error: 'Invalid OTLP record fields' },
+        { status: 400, headers: rateHeaders }
+      );
+    }
+    for (const item of prepared) await serverStore.ingestLog(item, finalProjectId, true);
+    const totalIngested = prepared.length;
 
     return NextResponse.json(
       {
@@ -139,10 +166,7 @@ export async function POST(request: NextRequest) {
       },
       { headers: rateHeaders }
     );
-  } catch {
-    return NextResponse.json(
-      { error: 'Failed to process OTLP logs' },
-      { status: 400, headers: cors }
-    );
+  } catch (error) {
+    return failedIngestion(error, cors);
   }
 }

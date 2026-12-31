@@ -154,3 +154,15 @@ body:has(.workspace-drawer[open]) {
     scroll-behavior: auto !important;
   }
 }
+
+/* Give workspace controls a comfortable pointer and keyboard target. */
+#workspace
+  :is(
+    button,
+    select,
+    textarea,
+    input:not([type='checkbox']):not([type='radio']):not([type='hidden']):not([type='range'])
+  ) {
+  min-width: 44px;
+  min-height: 44px;
+}

@@ -1,6 +1,9 @@
+import { IngestionNotPersistedError } from '@/lib/ingestionPersistence';
 import { NextRequest, NextResponse } from 'next/server';
 import { serverStore } from '@/lib/serverStore';
 import { getCorsHeaders, handleCorsPreflight, parseJsonRequest } from '@/lib/cors';
+
+import { MAX_INGEST_RECORDS, validIngestionRecord } from '@/lib/ingestionLimits';
 
 export const dynamic = 'force-dynamic';
 
@@ -27,13 +30,13 @@ async function processArrayBatch(items: any[], projectId: string): Promise<numbe
   let count = 0;
   for (const item of items) {
     if (item.type === 'error' || item.stack) {
-      await serverStore.ingestError(item, projectId);
+      await serverStore.ingestError(item, projectId, true);
     } else if (item.metric || item.name === 'CLS' || item.name === 'LCP' || item.name === 'FID') {
-      await serverStore.ingestVital(item, projectId);
+      await serverStore.ingestVital(item, projectId, true);
     } else if (item.traceId && (item.spanId || item.durationMs)) {
-      await serverStore.ingestSpan(item, projectId);
+      await serverStore.ingestSpan(item, projectId, true);
     } else {
-      await serverStore.ingestLog(item, projectId);
+      await serverStore.ingestLog(item, projectId, true);
     }
     count++;
   }
@@ -44,32 +47,35 @@ async function processObjectBatch(body: any, projectId: string): Promise<number>
   let count = 0;
   if (Array.isArray(body.logs)) {
     for (const log of body.logs) {
-      await serverStore.ingestLog(log, projectId);
+      await serverStore.ingestLog(log, projectId, true);
       count++;
     }
   }
   if (Array.isArray(body.errors)) {
     for (const err of body.errors) {
-      await serverStore.ingestError(err, projectId);
+      await serverStore.ingestError(err, projectId, true);
       count++;
     }
   }
   if (Array.isArray(body.vitals)) {
     for (const v of body.vitals) {
-      await serverStore.ingestVital(v, projectId);
-      await serverStore.addLog({
-        projectId,
-        level: 'INFO',
-        service: v.service || 'browser-client',
-        message: `Web Vital measured: ${v.name} = ${v.value} (${v.rating || 'recorded'}) on ${v.route || '/'}`,
-        attributes: { metric: v.name, value: v.value, route: v.route },
-      });
+      await serverStore.ingestVital(v, projectId, true);
+      await serverStore.addLog(
+        {
+          projectId,
+          level: 'INFO',
+          service: v.service || 'browser-client',
+          message: `Web Vital measured: ${v.name} = ${v.value} (${v.rating || 'recorded'}) on ${v.route || '/'}`,
+          attributes: { metric: v.name, value: v.value, route: v.route },
+        },
+        true
+      );
       count++;
     }
   }
   if (Array.isArray(body.spans)) {
     for (const sp of body.spans) {
-      await serverStore.ingestSpan(sp, projectId);
+      await serverStore.ingestSpan(sp, projectId, true);
       count++;
     }
   }
@@ -88,9 +94,7 @@ function matchesProject(body: Record<string, unknown> | unknown[], projectId: st
         Array.isArray(group) &&
         group.every(
           (item) =>
-            item !== null &&
-            typeof item === 'object' &&
-            !Array.isArray(item) &&
+            validIngestionRecord(item) &&
             (item.projectId === undefined || item.projectId === projectId)
         )
     )
@@ -155,6 +159,18 @@ export async function POST(request: NextRequest) {
         { status: 400, headers: rateHeaders }
       );
     }
+    const total = Array.isArray(body)
+      ? body.length
+      : [body.logs, body.errors, body.vitals, body.spans].reduce(
+          (sum, group) => sum + (Array.isArray(group) ? group.length : 0),
+          0
+        );
+    if (total > MAX_INGEST_RECORDS) {
+      return NextResponse.json(
+        { success: false, error: 'Batch exceeds 250 records' },
+        { status: 413, headers: rateHeaders }
+      );
+    }
     const ingestedCount = Array.isArray(body)
       ? await processArrayBatch(body, projectId)
       : await processObjectBatch(body, projectId);
@@ -168,9 +184,14 @@ export async function POST(request: NextRequest) {
       },
       { headers: rateHeaders }
     );
-  } catch {
+  } catch (error) {
+    if (error instanceof IngestionNotPersistedError)
+      return NextResponse.json(
+        { success: false, error: error.message, partialWritePossible: true },
+        { status: 409, headers: cors }
+      );
     return NextResponse.json(
-      { success: false, error: 'Batch ingestion failed' },
+      { success: false, error: 'Batch ingestion failed', partialWritePossible: true },
       { status: 500, headers: cors }
     );
   }

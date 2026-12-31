@@ -62,6 +62,7 @@ function SignalGuide() {
   return (
     <section
       id="signals"
+      tabIndex={-1}
       aria-labelledby="guide-heading"
       className="min-w-0 scroll-mt-24 overflow-hidden rounded-2xl border border-border bg-white shadow-elevated"
     >
@@ -148,10 +149,20 @@ export function LandingPageView() {
             <p className="mt-4 text-sm text-ink-600">
               Pre-release · Opening the workspace requires operator credentials.
             </p>
+            <a
+              href="/demo.html"
+              className="mt-2 inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-forest-800 underline underline-offset-4"
+            >
+              View sample telemetry <ArrowRight aria-hidden="true" className="h-4 w-4" />
+            </a>
           </div>
           <SignalGuide />
         </div>
-        <section className="grid gap-6 border-t border-border py-12 md:grid-cols-2 md:py-16">
+        <section
+          id="getting-started"
+          tabIndex={-1}
+          className="grid scroll-mt-20 gap-6 border-t border-border py-12 md:grid-cols-2 md:py-16"
+        >
           <h2 className="font-display text-4xl tracking-tight text-forest-800">
             Send your first trace
           </h2>
@@ -161,17 +172,35 @@ export function LandingPageView() {
               copy its ingestion key.
             </li>
             <li>
-              Set your OpenTelemetry exporter to HTTP with JSON. Send traces to{' '}
+              Set your OpenTelemetry exporter to HTTP with JSON and no compression. Send traces to{' '}
               <code>/v1/traces</code> on your Sentinel host with the project ingestion key in{' '}
               <code className="break-all">X-Sentinel-Key</code>.
             </li>
             <li>
               Make a request to the service. Open Traces and look for the operation you just ran.
             </li>
+            <li>
+              Read the{' '}
+              <a
+                className="font-semibold text-forest-800 underline underline-offset-4"
+                href={repositoryUrl + '#run-locally'}
+              >
+                local setup guide
+              </a>{' '}
+              to start your own instance, or use the{' '}
+              <a
+                className="font-semibold text-forest-800 underline underline-offset-4"
+                href={repositoryUrl + '#server-and-collector-integrations'}
+              >
+                Node and Collector instructions
+              </a>
+              .
+            </li>
           </ol>
         </section>
         <section
           id="security"
+          tabIndex={-1}
           className="grid scroll-mt-20 gap-6 border-t border-border py-12 md:grid-cols-2 md:py-16"
         >
           <h2 className="flex items-start gap-3 font-display text-4xl tracking-tight text-forest-800">
@@ -194,6 +223,57 @@ export function LandingPageView() {
               Security policy <ArrowUpRight aria-hidden="true" className="h-4 w-4" />
             </a>
           </div>
+        </section>
+        <section
+          aria-labelledby="capabilities-heading"
+          className="grid gap-6 border-t border-border py-12 md:grid-cols-2 md:py-16"
+        >
+          <h2
+            id="capabilities-heading"
+            className="font-display text-4xl tracking-tight text-forest-800"
+          >
+            What does Sentinel support?
+          </h2>
+          <dl className="space-y-5 leading-relaxed text-ink-700">
+            <div>
+              <dt className="font-semibold text-ink-900">Is Sentinel open source?</dt>
+              <dd className="mt-1">
+                Yes. Sentinel is self-hosted, MIT-licensed application monitoring software. Run it
+                with Node.js or Docker; it stores telemetry in local SQLite or remote Turso.
+              </dd>
+            </div>
+            <div>
+              <dt className="font-semibold text-ink-900">Can I use OpenTelemetry?</dt>
+              <dd className="mt-1">
+                Sentinel accepts selected OTLP/HTTP JSON trace and log fields, along with its own
+                HTTP ingestion endpoints for errors and browser performance. It does not accept
+                Protobuf ingestion or persist OTLP metrics.
+              </dd>
+            </div>
+            <div>
+              <dt className="font-semibold text-ink-900">Can other team members sign in?</dt>
+              <dd className="mt-1">
+                The current pre-release uses one shared operator credential. It does not provide
+                separate user accounts or tenant isolation. Use private test data and separate
+                instances for separate trust boundaries.
+              </dd>
+            </div>
+            <div>
+              <dt className="font-semibold text-ink-900">
+                Where can I check the technical details?
+              </dt>
+              <dd className="mt-1">
+                Read the{' '}
+                <a
+                  className="font-semibold text-forest-800 underline underline-offset-4"
+                  href={repositoryUrl + '/blob/main/docs/ARCHITECTURE.md'}
+                >
+                  architecture and operating limits
+                </a>{' '}
+                before connecting a service.
+              </dd>
+            </div>
+          </dl>
         </section>
       </main>
       <footer className="border-t border-border bg-paper-200">

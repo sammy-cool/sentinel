@@ -367,3 +367,272 @@ test('Scoped legacy keys migrate atomically, preserve rowids and reopen without 
     client.close();
   }
 });
+
+test('Concurrent errors aggregate atomically and late deleted-project telemetry cannot create orphan rows', async () => {
+  const project = await serverStore.addProject({
+    name: 'Atomic errors',
+    platform: 'nodejs',
+    environment: 'staging',
+  });
+  const err = {
+    projectId: project.id,
+    type: 'ConcurrentFailure',
+    message: 'Failure',
+    service: 'worker',
+  };
+  await Promise.all(Array.from({ length: 20 }, () => serverStore.addError(err)));
+  const grouped = await db
+    .prepare('SELECT occurrences FROM telemetry_errors WHERE project_id=? AND type=?')
+    .all(project.id, err.type);
+  assert.equal(grouped.length, 1);
+  assert.equal(grouped[0].occurrences, 20);
+  const other = await serverStore.addProject({
+    name: 'Different project',
+    platform: 'nodejs',
+    environment: 'staging',
+  });
+  await serverStore.addError({ ...err, projectId: other.id });
+  assert.equal(
+    (
+      await db
+        .prepare('SELECT occurrences FROM telemetry_errors WHERE project_id=? AND type=?')
+        .get(other.id, err.type)
+    ).occurrences,
+    1
+  );
+  await serverStore.deleteProject(project.id);
+  await assert.rejects(serverStore.addError(err), /Telemetry project does not exist/);
+  await assert.rejects(
+    serverStore.addLog({ projectId: project.id, level: 'INFO', service: 'test', message: 'late' }),
+    /Telemetry project does not exist/
+  );
+  await assert.rejects(
+    serverStore.recordVital(project.id, 'CLS', 0.1, 'test'),
+    /Telemetry project does not exist/
+  );
+  await assert.rejects(
+    db.execute(
+      'INSERT INTO telemetry_metrics (id,project_id,metric_name,value,service) VALUES(?,?,?,?,?)',
+      'metric',
+      project.id,
+      'test',
+      1,
+      'test'
+    ),
+    /Telemetry project does not exist/
+  );
+  for (const table of [
+    'telemetry_logs',
+    'telemetry_vitals',
+    'telemetry_errors',
+    'telemetry_metrics',
+  ]) {
+    assert.equal(
+      (
+        await db
+          .prepare(`SELECT count(*) as count FROM ${table} WHERE project_id=?`)
+          .get(project.id)
+      ).count,
+      0
+    );
+  }
+});
+
+test('Actual batch and OTLP routes persist only within authenticated projects, reject invalid late records, and report storage failure', async (t) => {
+  const { NextRequest } = await import('next/server');
+  const { POST: batch } = await import('../src/app/api/v1/ingest/batch/route');
+  const { POST: logs } = await import('../src/app/v1/logs/route');
+  const project = await serverStore.addProject({
+    name: 'Route persistence',
+    platform: 'nodejs',
+    environment: 'staging',
+  });
+  const req = (body: unknown) =>
+    new NextRequest('http://localhost/ingest', {
+      method: 'POST',
+      headers: {
+        authorization: 'Bearer ' + project.ingestionKey,
+        'x-sentinel-project-id': project.id,
+      },
+      body: JSON.stringify(body),
+    });
+  const initial = (await serverStore.getLogs(100, project.id)).length;
+  assert.equal(
+    (await batch(req({ logs: [{ message: 'not-stored' }, { level: 123 }] }))).status,
+    400
+  );
+  assert.equal((await serverStore.getLogs(100, project.id)).length, initial);
+  assert.equal((await batch(req({ logs: [{ message: 'stored' }] }))).status, 200);
+  assert.equal(
+    (
+      await logs(
+        req({
+          resourceLogs: [
+            { scopeLogs: [{ logRecords: [{ body: { stringValue: 'otlp-stored' } }] }] },
+          ],
+        })
+      )
+    ).status,
+    200
+  );
+  assert.equal((await serverStore.getLogs(100, project.id)).length, initial + 2);
+  t.mock.method(serverStore, 'validateKey', async () => {
+    await serverStore.deleteProject(project.id);
+    return true;
+  });
+  const late = await batch(req({ logs: [{ message: 'late' }] }));
+  assert.equal(late.status, 500);
+  assert.equal((await late.json()).partialWritePossible, true);
+  assert.equal(
+    (
+      await db
+        .prepare('SELECT count(*) AS count FROM telemetry_logs WHERE project_id=?')
+        .get(project.id)
+    ).count,
+    0
+  );
+});
+
+test('Project-owned operational records cannot be recreated after deletion, while audit history survives', async () => {
+  const { NextRequest } = await import('./operator-request');
+  const { POST: createRule } = await import('../src/app/api/v1/alerts/rules/route');
+  const { POST: createProbe } = await import('../src/app/api/v1/probes/route');
+  const { alertEngine } = await import('../src/lib/alertEngine');
+  const project = await serverStore.addProject({
+    name: 'Operational isolation',
+    platform: 'nodejs',
+    environment: 'production',
+  });
+  const ruleData = {
+    projectId: project.id,
+    name: 'Late rule',
+    metricTarget: 'error_count',
+    condition: 'greater_than',
+    threshold: 0,
+    durationWindow: '1m',
+    severity: 'warning',
+  };
+  const probeData = {
+    projectId: project.id,
+    name: 'Late probe',
+    url: 'https://example.com',
+    city: 'US',
+    region: 'global',
+  };
+  const rule = await serverStore.createAlertRule(ruleData);
+  const probe = await serverStore.createSyntheticProbe(probeData);
+  await serverStore.recordAuditLog({
+    projectId: project.id,
+    actorName: 'Operator',
+    actorEmail: 'operator@example.invalid',
+    actorRole: 'Owner',
+    action: 'test',
+    targetType: 'project',
+    targetId: project.id,
+    details: 'Audit history',
+  });
+  await serverStore.deleteProject(project.id);
+  assert.deepEqual(await serverStore.getAlertRules(project.id), []);
+  assert.deepEqual(await serverStore.getSyntheticProbes(project.id), []);
+  await assert.rejects(serverStore.createAlertRule(ruleData), /Operational project does not exist/);
+  await assert.rejects(
+    serverStore.createSyntheticProbe(probeData),
+    /Operational project does not exist/
+  );
+  await assert.rejects(
+    db.execute(
+      'INSERT INTO incidents(id,project_id,title,severity,status,affected_service,started_at) VALUES(?,?,?,?,?,?,?)',
+      'late-incident',
+      project.id,
+      'late',
+      'major',
+      'active',
+      'api',
+      new Date().toISOString()
+    ),
+    /Operational project does not exist/
+  );
+  await (alertEngine as any).handleAlertTrigger(rule, 3);
+  await serverStore.updateProbeResult(probe.id, 200, 1, 'up');
+  assert.deepEqual(await serverStore.getIncidents(project.id), []);
+  assert.deepEqual(await serverStore.getSyntheticProbes(project.id), []);
+  assert.equal(
+    (
+      await db
+        .prepare('SELECT count(*) AS count FROM audit_logs WHERE project_id=?')
+        .get(project.id)
+    ).count,
+    1
+  );
+  const req = (body: unknown) =>
+    new NextRequest('http://localhost/api/v1/operator', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    });
+  assert.equal((await createRule(req(ruleData))).status, 409);
+  assert.equal((await createProbe(req(probeData))).status, 409);
+});
+
+test('Legacy orphan operational rows remain visible for reconciliation but are excluded from scheduler queries', async () => {
+  // Simulate historic rows using a disposable local database with legacy guards absent.
+  await db.exec(
+    'DROP TRIGGER require_project_alert_rules; DROP TRIGGER require_project_synthetic_probes;'
+  );
+  await db.execute(
+    "INSERT INTO alert_rules(id,project_id,name,metric_target,condition,threshold,duration_window,severity) VALUES('legacy-rule','missing-project','Legacy rule','error_count','greater_than',0,'1m','warning')"
+  );
+  await db.execute(
+    "INSERT INTO synthetic_probes(id,project_id,name,url,city,region) VALUES('legacy-probe','missing-project','Legacy probe','https://example.com','US','global')"
+  );
+  await initSchema(getRawDbClient());
+  assert.ok((await serverStore.getAlertRules()).some((rule) => rule.id === 'legacy-rule'));
+  assert.ok((await serverStore.getSyntheticProbes()).some((probe) => probe.id === 'legacy-probe'));
+  assert.ok(
+    !(await serverStore.getAlertRules(undefined, true)).some((rule) => rule.id === 'legacy-rule')
+  );
+  assert.ok(
+    !(await serverStore.getSyntheticProbes(undefined, true)).some(
+      (probe) => probe.id === 'legacy-probe'
+    )
+  );
+});
+
+test('Concurrent scheduler instances produce only one active incident for the same project and title', async () => {
+  const { AlertEngine } = await import('../src/lib/alertEngine');
+  const project = await serverStore.addProject({
+    name: 'Scheduler concurrency',
+    platform: 'nodejs',
+    environment: 'production',
+  });
+  const rule = await serverStore.createAlertRule({
+    projectId: project.id,
+    name: 'Concurrent trigger',
+    metricTarget: 'error_count',
+    condition: 'greater_than',
+    threshold: 0,
+    durationWindow: '1m',
+    severity: 'warning',
+  });
+  const first = new AlertEngine();
+  const second = new AlertEngine();
+  await Promise.all([
+    (first as any).handleAlertTrigger(rule, 3),
+    (second as any).handleAlertTrigger(rule, 3),
+  ]);
+  assert.equal(
+    (
+      await db
+        .prepare('SELECT count(*) AS count FROM incidents WHERE project_id=? AND title=?')
+        .get(project.id, 'Automated: Concurrent trigger')
+    ).count,
+    1
+  );
+  assert.equal(
+    (
+      await db
+        .prepare('SELECT count(*) AS count FROM telemetry_logs WHERE project_id=? AND service=?')
+        .get(project.id, 'sentinel-alert-daemon')
+    ).count,
+    1
+  );
+});

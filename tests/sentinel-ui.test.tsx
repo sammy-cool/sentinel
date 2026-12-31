@@ -357,8 +357,71 @@ describe('Sentinel UI, UX, Design & Accessibility Test Suite', () => {
     assert.ok(screen.getByText(/No Core Web Vitals reported/));
     fireEvent.click(screen.getByRole('button', { name: 'View browser setup' }));
     assert.equal(screen.getByLabelText('Current view').textContent, 'integrations');
-    fireEvent.click(screen.getByRole('button', { name: 'View Frontend JS Exceptions' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Open error explorer' }));
     assert.equal(screen.getByLabelText('Current view').textContent, 'errors');
+  });
+
+  test('real browser vitals and logs do not invent dimensions and support trace filtering', async () => {
+    const original = globalThis.fetch;
+    globalThis.fetch = async () =>
+      new Response(
+        JSON.stringify({
+          success: true,
+          data: {
+            projects: [],
+            vitals: [
+              {
+                name: 'LCP',
+                value: 1.2,
+                unit: 's',
+                target: '< 2.5s',
+                status: 'good',
+                description: 'Largest Contentful Paint',
+              },
+            ],
+            logs: [
+              {
+                id: 'example-log',
+                timestamp: '12:03:04',
+                level: 'DEBUG',
+                service: 'very-long-service-identifier',
+                message: 'Recorded diagnostic',
+                traceId: '0123456789abcdef',
+                attributes: { region: 'example' },
+              },
+            ],
+          },
+        }),
+        { status: 200 }
+      );
+    try {
+      render(
+        <TelemetryProvider>
+          <RumView />
+          <LogsView />
+        </TelemetryProvider>
+      );
+      await screen.findByText('Largest Contentful Paint');
+      assert.ok(screen.getByText(/Average of recorded|Sample average/));
+      assert.ok(screen.getByText(/geographic and route-level breakdowns are not currently/));
+      assert.equal(screen.queryByText('North America (US/CA)'), null);
+      const row = await screen.findByRole('button', { name: /Recorded diagnostic/ });
+      assert.equal(row.getAttribute('type'), 'button');
+      fireEvent.change(screen.getByRole('textbox', { name: /Search log messages/ }), {
+        target: { value: '0123456789abcdef' },
+      });
+      fireEvent.click(screen.getByRole('button', { name: 'DEBUG' }));
+      assert.ok(screen.getByRole('button', { name: /Recorded diagnostic/ }));
+      fireEvent.click(row);
+      assert.equal(row.getAttribute('aria-pressed'), 'true');
+      assert.ok(screen.getByRole('region', { name: 'Structured attributes JSON' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Close log inspector' }));
+      assert.equal(document.activeElement, row);
+      assert.equal(row.getAttribute('aria-pressed'), 'false');
+    } finally {
+      cleanup();
+      globalThis.fetch = original;
+    }
   });
 
   test('15. UptimeView Renders Multi-Region Probes and Register Probe Action', () => {
@@ -518,6 +581,11 @@ describe('Sentinel UI, UX, Design & Accessibility Test Suite', () => {
       screen.getByRole('link', { name: 'Get the source' }).getAttribute('href'),
       'https://github.com/sammy-cool/sentinel'
     );
+    assert.equal(
+      screen.getByRole('link', { name: /sample telemetry/i }).getAttribute('href'),
+      '/demo.html'
+    );
+    assert.ok(screen.getByText(/separate user accounts|separate accounts/i));
     for (const [name, endpoint] of [
       ['Logs', '/v1/logs'],
       ['Errors', '/api/v1/ingest/errors'],
@@ -805,6 +873,11 @@ describe('Sentinel UI, UX, Design & Accessibility Test Suite', () => {
     assert.equal(collector, otlpCollectorConfig('http://localhost:3000', 'proj-sample'));
     assert.match(collector, /encoding: json/);
     assert.match(collector, /compression: none/);
+    assert.match(collector, /sending_queue:\s+batch:\s+sizer: items/);
+    assert.match(collector, /min_size: 250/);
+    assert.match(collector, /max_size: 250/);
+    assert.match(collector, /flush_timeout: 200ms/);
+    assert.doesNotMatch(collector, /processors:/);
     assert.match(collector, /x-sentinel-project-id: "proj-sample"/);
     assert.match(collector, /authorization: "Bearer \$\{env:SENTINEL_INGESTION_KEY\}"/);
     assert.match(collector, /endpoint: 127\.0\.0\.1:4318/);

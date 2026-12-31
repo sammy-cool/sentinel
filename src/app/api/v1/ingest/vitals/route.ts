@@ -1,3 +1,4 @@
+import { IngestionNotPersistedError } from '@/lib/ingestionPersistence';
 import { NextRequest, NextResponse } from 'next/server';
 import { serverStore } from '@/lib/serverStore';
 import { getCorsHeaders, handleCorsPreflight, parseJsonRequest } from '@/lib/cors';
@@ -61,26 +62,34 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    await serverStore.recordVital(projectId, name, Number(value), service);
+    await serverStore.recordVital(projectId, name, Number(value), service, true);
 
-    await serverStore.addLog({
-      projectId,
-      level: 'INFO',
-      service,
-      message: `Web Vital measured: ${name} = ${value}`,
-      attributes: {
-        metric: name,
-        value: Number(value),
+    await serverStore.addLog(
+      {
+        projectId,
+        level: 'INFO',
+        service,
+        message: `Web Vital measured: ${name} = ${value}`,
+        attributes: {
+          metric: name,
+          value: Number(value),
+        },
       },
-    });
+      true
+    );
 
     return NextResponse.json(
       { success: true, data: { name, value, recorded: true } },
       { headers: rateHeaders }
     );
-  } catch {
+  } catch (error) {
+    if (error instanceof IngestionNotPersistedError)
+      return NextResponse.json(
+        { success: false, error: error.message, partialWritePossible: true },
+        { status: 409, headers: corsHeaders }
+      );
     return NextResponse.json(
-      { success: false, error: 'Internal Vitals Error' },
+      { success: false, error: 'Internal Vitals Error', partialWritePossible: true },
       { status: 500, headers: corsHeaders }
     );
   }

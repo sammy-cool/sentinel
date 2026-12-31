@@ -1,10 +1,8 @@
 /**
- * Sentinel Autonomous Self-Sovereign Keep-Alive Heartbeat Daemon
+ * Optional in-process readiness heartbeat.
  *
- * Runs within the Sentinel server process on Render and cloud PaaS hosts.
- * Periodically issues an outbound HTTPS ping to its own public URL (RENDER_EXTERNAL_URL),
- * traversing Render's public ingress load balancer to reset the 15-minute inactivity counter
- * completely autonomously without relying on any external 3rd-party websites or services.
+ * Disabled by default: repeated requests to a free hosting service may
+ * consume its shared monthly usage allowance. Enable only deliberately.
  */
 
 interface HeartbeatGlobalState {
@@ -75,6 +73,7 @@ export async function executeHeartbeatPing(
   try {
     const res = await fetch(pingUrl, {
       method: 'GET',
+      redirect: 'manual',
       headers: {
         'User-Agent': 'Sentinel-Autonomous-Heartbeat/1.0',
         'X-Sentinel-Internal-Ping': 'true',
@@ -82,22 +81,23 @@ export async function executeHeartbeatPing(
       signal: controller.signal,
     });
 
-    clearTimeout(timeoutId);
+    void res.body?.cancel().catch(() => {});
     heartbeatGlobal.__sentinel_heartbeat_last_ping = new Date().toISOString();
     heartbeatGlobal.__sentinel_heartbeat_last_status = res.status;
 
     return { success: res.ok, statusCode: res.status };
-  } catch (error) {
-    clearTimeout(timeoutId);
+  } catch {
     heartbeatGlobal.__sentinel_heartbeat_last_ping = new Date().toISOString();
     heartbeatGlobal.__sentinel_heartbeat_last_status = 0;
     return { success: false, statusCode: 0 };
+  } finally {
+    clearTimeout(timeoutId);
   }
 }
 
 /**
  * Starts the autonomous keep-alive daemon.
- * Default interval is 8 minutes (480,000 ms) to comfortably precede Render's 15-minute sleep threshold.
+ * The explicit heartbeat interval defaults to 8 minutes (480,000 ms).
  */
 export function startAutonomousHeartbeat(config: HeartbeatConfig = {}): {
   started: boolean;
@@ -158,11 +158,17 @@ export function getAutonomousHeartbeatStatus(): HeartbeatStatus {
   };
 }
 
-// Auto-bootstrap in production environment if RENDER_EXTERNAL_URL is configured
-if (
-  typeof process !== 'undefined' &&
-  process.env &&
-  (process.env.RENDER_EXTERNAL_URL || process.env.SENTINEL_EXTERNAL_URL)
-) {
-  startAutonomousHeartbeat();
+/** Auto-start only when the operator explicitly opts in and configures an external URL. */
+export function startConfiguredHeartbeat() {
+  if (process.env.SENTINEL_ENABLE_AUTONOMOUS_HEARTBEAT !== 'true') {
+    return { started: false, reason: 'Automatic heartbeat disabled' };
+  }
+  if (!process.env.RENDER_EXTERNAL_URL && !process.env.SENTINEL_EXTERNAL_URL) {
+    return { started: false, reason: 'No external URL configured' };
+  }
+  return startAutonomousHeartbeat();
+}
+
+if (typeof process !== 'undefined' && process.env) {
+  startConfiguredHeartbeat();
 }

@@ -177,10 +177,10 @@ export function DesignSystemView() {
               <span className="w-1.5 h-1.5 rounded-full bg-forest-600 animate-pulse" />
               Operational (99.98%)
             </span>
-            <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-sand-200 text-sand-500">
+            <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-sand-200 text-ink-900">
               Degraded Latency
             </span>
-            <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-coral-100 text-coral-800">
+            <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-coral-100 text-coral-700">
               Critical Incident P1
             </span>
             <span className="px-2.5 py-0.5 rounded-full text-xs font-mono font-medium bg-paper-200 text-ink-700">
@@ -197,15 +197,17 @@ export function DesignSystemView() {
             role="switch"
             aria-checked={toggleState}
             onClick={() => setToggleState(!toggleState)}
-            className={`w-11 h-6 flex items-center rounded-full p-1 transition-colors duration-200 ${
-              toggleState ? 'bg-forest-800' : 'bg-paper-300'
-            }`}
+            className="flex items-center justify-center min-w-11 min-h-11 rounded-full"
           >
-            <div
-              className={`bg-white w-4 h-4 rounded-full shadow-md transform transition-transform duration-200 ${
-                toggleState ? 'translate-x-5' : 'translate-x-0'
-              }`}
-            />
+            <span
+              className={`w-11 h-6 flex items-center rounded-full p-1 transition-colors ${toggleState ? 'bg-forest-800' : 'bg-paper-300'}`}
+            >
+              <span
+                className={`bg-white w-4 h-4 rounded-full shadow-md transform transition-transform duration-200 ${
+                  toggleState ? 'translate-x-5' : 'translate-x-0'
+                }`}
+              />
+            </span>
           </button>
           <span className="text-xs text-ink-500 font-mono">
             {toggleState ? 'Enabled (Active)' : 'Disabled'}

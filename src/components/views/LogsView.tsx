@@ -2,18 +2,15 @@
 
 import React, { useState } from 'react';
 import { useTelemetry } from '@/lib/telemetryContext';
-import { LogEntry, LogLevel } from '@/types';
+import { LogLevel } from '@/types';
 import {
   FileText,
   Search,
   Filter,
-  Radio,
   Play,
   X,
   Copy,
   Check,
-  ChevronRight,
-  ExternalLink,
   Sparkles,
   ArrowUpRight,
 } from 'lucide-react';
@@ -32,7 +29,8 @@ export function LogsView() {
   const [levelFilter, setLevelFilter] = useState<string>('ALL');
   const [serviceFilter, setServiceFilter] = useState<string>('ALL');
   const [searchFilter, setSearchFilter] = useState<string>('');
-  const [selectedLog, setSelectedLog] = useState<LogEntry | null>(null);
+  const [selectedLogId, setSelectedLogId] = useState<string | null>(null);
+  const selectedLog = logs.find((log) => log.id === selectedLogId);
   const [copiedTrace, setCopiedTrace] = useState(false);
 
   // Dynamically extract all services reporting logs
@@ -46,16 +44,30 @@ export function LogsView() {
     if (serviceFilter !== 'ALL' && log.service !== serviceFilter) return false;
     if (
       searchFilter &&
-      !log.message.toLowerCase().includes(searchFilter.toLowerCase()) &&
-      !log.service.toLowerCase().includes(searchFilter.toLowerCase())
+      ![
+        log.message,
+        log.service,
+        log.traceId,
+        log.spanId,
+        JSON.stringify(log.attributes ?? {}),
+      ].some((value) => value?.toLowerCase().includes(searchFilter.toLowerCase()))
     ) {
       return false;
     }
     return true;
   });
 
-  const handleCopyTrace = (traceId: string) => {
-    navigator.clipboard.writeText(traceId);
+  const handleCopyTrace = async (traceId: string) => {
+    try {
+      await navigator.clipboard.writeText(traceId);
+    } catch {
+      addToast({
+        type: 'error',
+        title: 'Could not copy trace ID',
+        message: 'Select and copy the ID manually.',
+      });
+      return;
+    }
     setCopiedTrace(true);
     addToast({
       type: 'info',
@@ -67,8 +79,8 @@ export function LogsView() {
 
   const levelStyles: Record<LogLevel, string> = {
     INFO: 'bg-paper-200 text-ink-700',
-    WARN: 'bg-sand-200 text-sand-500 font-bold',
-    ERROR: 'bg-coral-100 text-coral-800 font-bold',
+    WARN: 'bg-sand-200 text-ink-900 font-bold',
+    ERROR: 'bg-coral-100 text-coral-700 font-bold',
     DEBUG: 'bg-paper-100 text-ink-500',
   };
 
@@ -85,14 +97,15 @@ export function LogsView() {
             Logs Explorer
           </h1>
           <p className="text-xs sm:text-sm text-ink-600 mt-1 max-w-2xl leading-relaxed">
-            Correlated structured JSON logs indexed with ClickHouse MergeTree storage and linked to
-            distributed traces.
+            Explore recorded structured logs and inspect trace IDs when provided by your
+            instrumentation.
           </p>
         </div>
 
         <div className="flex items-center gap-2">
           <button
             onClick={() => setIsLive(!isLive)}
+            aria-pressed={isLive}
             className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors ${
               isLive
                 ? 'bg-forest-50 border-forest-200 text-forest-800'
@@ -112,26 +125,27 @@ export function LogsView() {
       {/* Filter and Search Bar */}
       <div className="p-4 bg-white rounded-xl border border-border shadow-soft flex flex-col md:flex-row items-stretch md:items-center gap-3">
         {/* Search */}
-        <div className="relative flex-1">
+        <div className="relative min-w-0 flex-1">
           <Search className="w-4 h-4 text-ink-400 absolute left-3 top-1/2 -translate-y-1/2" />
           <input
             type="text"
             value={searchFilter}
             onChange={(e) => setSearchFilter(e.target.value)}
+            aria-label="Search log messages, services, trace IDs and attributes"
             placeholder="Search log messages, trace IDs, IP addresses..."
             className="w-full pl-9 pr-3 py-2 bg-paper-50 rounded-lg border border-border text-xs text-ink-900 focus:outline-none focus:ring-2 focus:ring-forest-600 font-mono"
           />
         </div>
 
         {/* Service selector */}
-        <div className="flex items-center gap-1.5 bg-paper-100 px-3 py-1.5 rounded-lg border border-border-subtle text-xs">
+        <div className="flex min-w-0 max-w-full md:max-w-60 items-center gap-1.5 bg-paper-100 px-3 py-1.5 rounded-lg border border-border-subtle text-xs">
           <Filter className="w-3.5 h-3.5 text-ink-500" />
           <span className="text-ink-600 font-medium">Service:</span>
           <select
             aria-label="Filter logs by service"
             value={serviceFilter}
             onChange={(e) => setServiceFilter(e.target.value)}
-            className="bg-white border border-border rounded px-2 py-1 text-xs text-ink-900 font-mono font-medium focus:outline-none focus:ring-1 focus:ring-forest-600"
+            className="min-w-0 w-full bg-white border border-border rounded px-2 py-1 text-xs text-ink-900 font-mono font-medium focus:outline-none focus:ring-1 focus:ring-forest-600"
           >
             {availableServices.map((svc) => (
               <option key={svc} value={svc}>
@@ -142,11 +156,12 @@ export function LogsView() {
         </div>
 
         {/* Level filter tabs */}
-        <div className="flex items-center gap-1 bg-paper-100 p-1 rounded-lg border border-border-subtle text-xs">
-          {['ALL', 'INFO', 'WARN', 'ERROR'].map((lvl) => (
+        <div className="flex flex-wrap items-center gap-1 bg-paper-100 p-1 rounded-lg border border-border-subtle text-xs">
+          {['ALL', 'INFO', 'WARN', 'ERROR', 'DEBUG'].map((lvl) => (
             <button
               key={lvl}
               onClick={() => setLevelFilter(lvl)}
+              aria-pressed={levelFilter === lvl}
               className={`px-2.5 py-1 rounded-md font-mono font-medium transition-colors ${
                 levelFilter === lvl
                   ? 'bg-forest-800 text-white font-semibold'
@@ -176,19 +191,24 @@ export function LogsView() {
       </div>
 
       {/* Log Feed & Inspector Drawer Layout */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 min-w-0">
         {/* Left 2 Cols: The Log Stream */}
         <div
           className={`${
             selectedLog ? 'lg:col-span-2' : 'lg:col-span-3'
-          } bg-white rounded-xl border border-border shadow-soft overflow-hidden transition-all`}
+          } min-w-0 bg-white rounded-xl border border-border shadow-soft overflow-hidden transition-all`}
         >
           <div className="px-4 py-2.5 bg-paper-50 border-b border-border flex items-center justify-between text-xs text-ink-500 font-mono">
             <span>Showing {filteredLogs.length} events</span>
             <span>Sorted by timestamp (DESC)</span>
           </div>
 
-          <div className="divide-y divide-border-subtle font-mono text-xs max-h-[640px] overflow-y-auto">
+          <div
+            role="region"
+            aria-label="Log events"
+            tabIndex={0}
+            className="divide-y divide-border-subtle font-mono text-xs max-h-[640px] overflow-y-auto"
+          >
             {filteredLogs.length === 0 ? (
               <div className="p-12 text-center text-ink-500 font-sans">
                 <FileText className="w-8 h-8 text-ink-300 mx-auto mb-2" />
@@ -210,10 +230,13 @@ export function LogsView() {
               filteredLogs.map((log) => {
                 const isSelected = selectedLog?.id === log.id;
                 return (
-                  <div
+                  <button
+                    type="button"
                     key={log.id}
-                    onClick={() => setSelectedLog(log)}
-                    className={`p-3 cursor-pointer flex items-start gap-3 transition-colors ${
+                    id={`log-row-${log.id}`}
+                    aria-pressed={isSelected}
+                    onClick={() => setSelectedLogId(log.id)}
+                    className={`w-full min-w-0 text-left p-3 cursor-pointer grid grid-cols-[auto_minmax(0,1fr)] sm:flex sm:items-start gap-2 transition-colors ${
                       isSelected
                         ? 'bg-forest-50/70'
                         : log.level === 'ERROR'
@@ -221,7 +244,7 @@ export function LogsView() {
                           : 'hover:bg-paper-50'
                     }`}
                   >
-                    <span className="text-[11px] text-ink-400 whitespace-nowrap pt-0.5">
+                    <span className="col-span-2 text-[11px] text-ink-500 whitespace-nowrap pt-0.5">
                       {log.timestamp}
                     </span>
 
@@ -233,11 +256,11 @@ export function LogsView() {
                       {log.level}
                     </span>
 
-                    <span className="text-forest-800 font-semibold text-[11px] whitespace-nowrap bg-forest-50 px-1 rounded">
+                    <span className="text-forest-800 font-semibold text-[11px] min-w-0 [overflow-wrap:anywhere] bg-forest-50 px-1 rounded">
                       {log.service}
                     </span>
 
-                    <span className="text-ink-900 flex-1 break-words font-sans text-xs">
+                    <span className="col-span-2 min-w-0 text-ink-900 flex-1 [overflow-wrap:anywhere] font-sans text-xs">
                       {log.message}
                     </span>
 
@@ -246,7 +269,7 @@ export function LogsView() {
                         {log.traceId.substring(0, 8)}...
                       </span>
                     )}
-                  </div>
+                  </button>
                 );
               })
             )}
@@ -255,14 +278,18 @@ export function LogsView() {
 
         {/* Right 1 Col: Selected Log Detail Inspector Drawer */}
         {selectedLog && (
-          <div className="p-5 bg-white rounded-xl border border-border shadow-soft flex flex-col justify-between space-y-4 animate-fadeIn">
+          <div className="min-w-0 [overflow-wrap:anywhere] p-5 bg-white rounded-xl border border-border shadow-soft flex flex-col justify-between space-y-4 animate-fadeIn">
             <div>
               <div className="flex items-center justify-between pb-3 border-b border-border">
                 <span className="text-xs uppercase font-mono tracking-wider text-forest-700 font-bold">
                   Structured Event Inspector
                 </span>
                 <button
-                  onClick={() => setSelectedLog(null)}
+                  aria-label="Close log inspector"
+                  onClick={() => {
+                    document.getElementById(`log-row-${selectedLog.id}`)?.focus();
+                    setSelectedLogId(null);
+                  }}
                   className="p-1 rounded text-ink-400 hover:text-ink-800 hover:bg-paper-100"
                 >
                   <X className="w-4 h-4" />
@@ -273,7 +300,7 @@ export function LogsView() {
                 <div>
                   <span className="text-[10px] uppercase font-mono text-ink-400">Timestamp</span>
                   <div className="font-mono text-ink-900 font-semibold">
-                    {selectedLog.timestamp} UTC
+                    {selectedLog.timestamp}
                   </div>
                 </div>
 
@@ -312,12 +339,13 @@ export function LogsView() {
                       Distributed Trace Link
                     </span>
                     <div className="flex items-center gap-2 mt-0.5">
-                      <span className="font-mono text-xs text-forest-800 bg-forest-50 px-2 py-1 rounded border border-forest-200">
+                      <span className="min-w-0 [overflow-wrap:anywhere] font-mono text-xs text-forest-800 bg-forest-50 px-2 py-1 rounded border border-forest-200">
                         {selectedLog.traceId}
                       </span>
                       <button
                         onClick={() => handleCopyTrace(selectedLog.traceId!)}
                         className="p-1 text-ink-500 hover:text-ink-800 rounded bg-paper-100"
+                        aria-label="Copy Trace ID"
                         title="Copy Trace ID"
                       >
                         {copiedTrace ? (
@@ -334,7 +362,12 @@ export function LogsView() {
                   <span className="text-[10px] uppercase font-mono text-ink-400">
                     Structured Attributes JSON
                   </span>
-                  <pre className="p-2.5 bg-paper-100 rounded-lg text-[11px] font-mono text-ink-800 overflow-x-auto mt-0.5 max-h-40">
+                  <pre
+                    role="region"
+                    aria-label="Structured attributes JSON"
+                    tabIndex={0}
+                    className="p-2.5 bg-paper-100 rounded-lg text-[11px] font-mono text-ink-800 overflow-x-auto mt-0.5 max-h-40"
+                  >
                     {JSON.stringify(selectedLog.attributes, null, 2)}
                   </pre>
                 </div>
@@ -345,7 +378,7 @@ export function LogsView() {
               onClick={() => setActiveTab('traces')}
               className="w-full py-2 bg-forest-800 hover:bg-forest-900 text-white text-xs font-semibold rounded-lg flex items-center justify-center gap-1.5 transition-colors shadow-2xs"
             >
-              <span>View Correlated Waterfall Trace</span>
+              <span>Open trace explorer</span>
               <ArrowUpRight className="w-3.5 h-3.5" />
             </button>
           </div>

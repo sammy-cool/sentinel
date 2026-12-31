@@ -33,6 +33,11 @@ const landingLinks = [
 function LandingNavbar() {
   const [open, setOpen] = useState(false);
   const toggle = React.useRef<HTMLButtonElement>(null);
+  const navigate = (href: string) => {
+    setOpen(false);
+    if (href.startsWith('#'))
+      document.getElementById(href.slice(1))?.focus({ preventScroll: true });
+  };
   return (
     <header
       className="sticky top-0 z-40 border-b border-border bg-paper-100/95 backdrop-blur-md"
@@ -47,21 +52,15 @@ function LandingNavbar() {
         <a
           href="#product"
           aria-label="Sentinel home"
-          onClick={() => setOpen(false)}
+          onClick={() => navigate('#product')}
           className="mr-auto flex min-h-11 items-center"
         >
           <BrandLogo size="sm" />
         </a>
-        <a
-          href="/dashboard"
-          className="order-1 inline-flex min-h-11 items-center gap-2 rounded-lg bg-forest-800 px-3 text-sm font-semibold text-white hover:bg-forest-900 sm:px-5"
-        >
-          Workspace <ArrowRight aria-hidden="true" className="hidden h-4 w-4 sm:block" />
-        </a>
         <button
           ref={toggle}
           onClick={() => setOpen(!open)}
-          className="order-2 grid h-11 w-11 place-items-center rounded-lg text-ink-800 hover:bg-paper-200 md:hidden"
+          className="grid h-11 w-11 place-items-center rounded-lg text-ink-800 hover:bg-paper-200 md:hidden"
           aria-label="Toggle landing navigation"
           aria-expanded={open}
           aria-controls="landing-nav"
@@ -77,7 +76,7 @@ function LandingNavbar() {
             <a
               key={href}
               href={href}
-              onClick={() => setOpen(false)}
+              onClick={() => navigate(href)}
               className="flex min-h-11 items-center gap-1 hover:text-forest-900 hover:underline underline-offset-4"
             >
               {label}
@@ -87,6 +86,12 @@ function LandingNavbar() {
             </a>
           ))}
         </nav>
+        <a
+          href="/dashboard"
+          className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-forest-800 px-3 text-sm font-semibold text-white hover:bg-forest-900 sm:px-5"
+        >
+          Workspace <ArrowRight aria-hidden="true" className="hidden h-4 w-4 sm:block" />
+        </a>
       </div>
     </header>
   );
@@ -239,7 +244,7 @@ function WorkspaceMenu({ setIsLanding }: NavbarProps) {
   return (
     <>
       <div className="px-2 pb-3 border-b font-medium break-words">
-        {currentUser.name} · {currentUser.role}
+        Shared operator · workspace access
       </div>
       {hasPermission(currentUser.role, 'project:create') && (
         <button className={menuAction} onClick={() => setOnboardingOpen(true)}>
@@ -247,7 +252,7 @@ function WorkspaceMenu({ setIsLanding }: NavbarProps) {
         </button>
       )}
       <button className={menuAction} onClick={() => setActiveTab('team')}>
-        Team & permissions
+        Team directory
       </button>
       <button className={menuAction} onClick={() => setActiveTab('settings')}>
         Workspace settings
@@ -304,7 +309,6 @@ function DashboardNavbar({ onToggleMobileNav, setIsLanding }: NavbarProps) {
     setCommandPaletteOpen,
     incidents,
     setActiveTab,
-    currentUser,
     isSandboxMode,
   } = useTelemetry();
   const activeIncidents = incidents.filter((item) => item.status !== 'resolved');
@@ -406,10 +410,10 @@ function DashboardNavbar({ onToggleMobileNav, setIsLanding }: NavbarProps) {
           </Popover>
           <Popover
             title="Workspace menu"
-            label={`Workspace menu · ${isSandboxMode ? 'Demo' : currentUser.name.slice(0, 2).toUpperCase()}`}
+            label={`Workspace menu · ${isSandboxMode ? 'Demo' : 'OP (Shared operator)'}`}
             trigger={
               <span className="rounded-full bg-forest-800 text-paper-100 h-8 w-8 grid place-items-center font-bold">
-                {isSandboxMode ? 'Demo' : currentUser.name.slice(0, 2).toUpperCase()}
+                {isSandboxMode ? 'Demo' : 'OP'}
               </span>
             }
           >

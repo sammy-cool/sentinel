@@ -2,7 +2,7 @@ name: Sentinel Keep-Alive Heartbeat
 
 on:
   schedule:
-    # Check the configured readiness endpoint every ten minutes.
+    # Frequent monitoring is opt-in; free hosting can otherwise exhaust its usage quota.
     - cron: '*/10 * * * *'
   workflow_dispatch:
 
@@ -11,6 +11,7 @@ permissions: {}
 jobs:
   heartbeat:
     name: Ping Health Endpoint
+    if: ${{ github.event_name == 'workflow_dispatch' || vars.SENTINEL_ENABLE_KEEPALIVE == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 3
     steps:
@@ -19,10 +20,10 @@ jobs:
           TARGET_URL: ${{ secrets.RENDER_APP_URL || vars.RENDER_APP_URL }}
         run: |
           if [ -z "$TARGET_URL" ]; then
-            echo "::notice ::RENDER_APP_URL secret or variable is not set. Skipping keepalive ping."
-            exit 0
+            echo "::error ::RENDER_APP_URL secret or variable is not set. No readiness request was made."
+            exit 1
           fi
           TARGET_URL="${TARGET_URL%/}"
-          status=$(curl --silent --show-error --proto '=https' --max-time 45 --output /dev/null --write-out '%{http_code}' -- "${TARGET_URL}/api/v1/health")
+          status=$(curl --silent --show-error --proto '=https' --connect-timeout 15 --max-time 90 --output /dev/null --write-out '%{http_code}' -- "${TARGET_URL}/api/v1/health")
           echo "Readiness returned HTTP $status"
           [[ "$status" == 2?? ]]

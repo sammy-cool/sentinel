@@ -1,243 +1,222 @@
 /**
- * Real-World Customer Storefront & API Backend
- * Runs on Port 4200. Fully instrumented with Sentinel Node & Browser SDK.
+ * Local, synthetic storefront for testing Sentinel's Node and optional browser SDK.
+ * No payments, customer records, database transactions or external network access.
  */
 
-const http = require('http');
-const url = require('url');
-const path = require('path');
-const fs = require('fs');
-
-// Import the real Sentinel Node SDK
+const http = require('node:http');
+const { randomUUID } = require('node:crypto');
 const sentinel = require('../../packages/node-sdk/index.js');
 
-// 1. Initialize Sentinel SDK
-sentinel.initMonitoring({
-  projectId: 'proj-1', // Connected to "E-Commerce Storefront"
-  ingestionKey: 'snt_live_ecom_7f8a9b2c3d4e',
-  endpoint: 'http://localhost:3000',
-  serviceName: 'ecom-production-store',
-  heartbeatIntervalMs: 4000,
-});
+function config(env) {
+  const endpoint = new URL(env.SENTINEL_ENDPOINT || 'http://127.0.0.1:3000');
+  if (
+    endpoint.protocol !== 'http:' ||
+    endpoint.hostname !== '127.0.0.1' ||
+    endpoint.username ||
+    endpoint.password ||
+    endpoint.pathname !== '/' ||
+    endpoint.search ||
+    endpoint.hash
+  ) {
+    throw new Error('The synthetic example requires a loopback HTTP Sentinel endpoint.');
+  }
+  const projectId = env.SENTINEL_PROJECT_ID;
+  const ingestionKey = env.SENTINEL_INGESTION_KEY;
+  if (!projectId || !ingestionKey) {
+    throw new Error('Set SENTINEL_PROJECT_ID and SENTINEL_INGESTION_KEY for a local test project.');
+  }
+  const browserId = env.SENTINEL_BROWSER_PROJECT_ID;
+  const browserKey = env.SENTINEL_BROWSER_INGESTION_KEY;
+  if (Boolean(browserId) !== Boolean(browserKey)) {
+    throw new Error('Both optional browser project variables are required together.');
+  }
+  if (browserKey && (browserKey === ingestionKey || browserId === projectId)) {
+    throw new Error('Use a separate disposable browser project; its key is public.');
+  }
+  const port = Number(env.SENTINEL_EXAMPLE_PORT || 4200);
+  if (!Number.isInteger(port) || port < 1 || port > 65535) {
+    throw new Error('SENTINEL_EXAMPLE_PORT must be a valid TCP port.');
+  }
+  return {
+    endpoint: endpoint.origin,
+    projectId,
+    ingestionKey,
+    port,
+    browser: browserKey ? { projectId: browserId, ingestionKey: browserKey } : null,
+  };
+}
 
-const PORT = 4200;
+function escapeHtml(value) {
+  return String(value).replace(
+    /[&<>"']/g,
+    (character) =>
+      ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character]
+  );
+}
 
 const products = [
-  { id: 'prod_1', name: 'Minimalist Ceramic Desk Lamp', price: 89.0, stock: 14 },
-  { id: 'prod_2', name: 'Noise-Cancelling Wooden Headphones', price: 249.0, stock: 8 },
-  { id: 'prod_3', name: 'Linen Mechanical Keyboard Wristrest', price: 34.0, stock: 42 },
-  { id: 'prod_4', name: 'Hand-Crafted Leather Laptop Sleeve', price: 110.0, stock: 19 },
+  { id: 'lamp', name: 'Ceramic desk lamp' },
+  { id: 'sleeve', name: 'Laptop sleeve' },
 ];
 
-const server = http.createServer((req, res) => {
-  const startTime = Date.now();
-  const parsedUrl = url.parse(req.url, true);
-  const pathname = parsedUrl.pathname;
-
-  // Intercept finish to send real HTTP request latency metrics
-  res.on('finish', () => {
-    const durationMs = Date.now() - startTime;
-    const level = res.statusCode >= 500 ? 'ERROR' : res.statusCode >= 400 ? 'WARN' : 'INFO';
-    sentinel.log(level, `HTTP ${req.method} ${pathname} -> ${res.statusCode} (${durationMs}ms)`, {
-      method: req.method,
-      path: pathname,
-      statusCode: res.statusCode,
-      durationMs,
-      clientIp: req.socket.remoteAddress,
-    });
-  });
-
-  // Enable CORS
-  res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
-
-  if (req.method === 'OPTIONS') {
-    res.writeHead(204);
-    res.end();
-    return;
-  }
-
-  // 1. Frontpage (Storefront HTML with Sentinel Browser SDK)
-  if (pathname === '/') {
-    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
-    res.end(`<!DOCTYPE html>
+function storefront(settings) {
+  const browser = settings.browser
+    ? `<script src="${escapeHtml(settings.endpoint)}/sdk/sentinel.js"
+        data-project-id="${escapeHtml(settings.browser.projectId)}"
+        data-ingest-key="${escapeHtml(settings.browser.ingestionKey)}"
+        data-api-url="${escapeHtml(settings.endpoint)}" async></script>`
+    : '';
+  return `<!doctype html>
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <title>Acme Artisan Goods — Real Production Storefront</title>
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700&display=swap" rel="stylesheet">
+  <title>Sentinel synthetic storefront</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
   <style>
-    body { font-family: 'Plus Jakarta Sans', sans-serif; background: #FAF9F5; margin: 0; padding: 40px 20px; color: #17201B; }
-    .store { max-width: 720px; margin: 0 auto; background: #FFFFFF; border: 1px solid #DFE3DA; border-radius: 16px; padding: 32px; box-shadow: 0 4px 20px rgba(18,56,38,0.04); }
-    .header { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #DFE3DA; padding-bottom: 16px; margin-bottom: 24px; }
-    .badge { background: #E0EEE4; color: #14422A; font-size: 11px; font-weight: 600; padding: 4px 10px; border-radius: 999px; }
-    .product-card { display: flex; justify-content: space-between; align-items: center; padding: 16px; border: 1px solid #EAECE6; border-radius: 10px; margin-bottom: 12px; }
-    .btn { background: #103623; color: white; border: none; padding: 8px 16px; border-radius: 8px; font-size: 12px; font-weight: 600; cursor: pointer; }
-    .btn:hover { background: #0C2719; }
-    .btn-danger { background: #DF5626; }
-    .btn-danger:hover { background: #B83B14; }
-    .btn-warn { background: #F4A783; color: #5C1D06; }
-    .status-box { margin-top: 24px; padding: 14px; background: #F4F3ED; border-radius: 10px; font-family: monospace; font-size: 12px; }
+    * { box-sizing: border-box; }
+    body { font: 100%/1.5 system-ui, sans-serif; background: #FAF9F5; margin: 0; padding: 24px 16px; color: #17201B; }
+    main { max-width: 44rem; margin: auto; background: #fff; border: 1px solid #DFE3DA; border-radius: 16px; padding: clamp(16px,4vw,32px); }
+    h1 { font: 600 clamp(2rem,6vw,2.75rem)/1.1 Georgia,serif; margin-block: 0 1rem; }
+    .product { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:8px; border-top:1px solid #DFE3DA; padding-block:12px; }
+    .actions { display:flex; flex-wrap:wrap; gap:8px; margin-block:16px; }
+    button,a { min-height:44px; }
+    button { background:#103623; color:#fff; border:0; border-radius:8px; padding:10px 14px; font:inherit; cursor:pointer; }
+    button:hover { background:#0C2719; }
+    a { color:#103623; display:inline-flex; align-items:center; }
+    :focus-visible { outline: 2px solid #103623; outline-offset: 3px; }
+    #status { background:#E9F0EB; padding:12px; min-height:4rem; overflow-wrap:anywhere; }
   </style>
-
-  <!-- Real Sentinel Browser SDK Injected into Storefront -->
-  <script src="http://localhost:3000/sdk/sentinel.js" 
-          data-project-id="proj-1" 
-          data-ingest-key="snt_live_ecom_7f8a9b2c3d4e"
-          data-api-url="http://localhost:3000">
-  </script>
+  ${browser}
 </head>
 <body>
-  <div class="store">
-    <div class="header">
-      <div>
-        <h1 style="margin:0; font-size: 20px;">Acme Artisan Goods (Port 4200)</h1>
-        <div style="font-size: 12px; color: #57675E;">Real application actively feeding telemetry into Sentinel at :3000</div>
-      </div>
-      <span class="badge">● Sentinel SDK Live</span>
+  <main>
+    <h1>Synthetic storefront</h1>
+    <p>Practice sending local telemetry with sample requests. No real purchases or customer data.</p>
+    <p>${settings.browser ? 'Optional browser telemetry uses the separate public test key.' : 'Server telemetry only. Optional browser telemetry is disabled.'}</p>
+    ${products.map((p) => `<div class="product"><strong>${p.name}</strong><button data-product="${p.id}">Simulate checkout</button></div>`).join('')}
+    <div class="actions">
+      <button id="slow">Send a slow request (about 450 ms)</button>
+      <button id="error">Send a synthetic HTTP 500</button>
     </div>
-
-    <div id="catalog">
-      ${products
-        .map(
-          (p) => `
-        <div class="product-card">
-          <div>
-            <div style="font-weight: 600; font-size: 14px;">${p.name}</div>
-            <div style="font-size: 12px; color: #57675E;">$${p.price.toFixed(2)} USD • In Stock: ${p.stock}</div>
-          </div>
-          <button class="btn" onclick="buyItem('${p.id}', '${p.name}', ${p.price})">Buy Now</button>
-        </div>
-      `
-        )
-        .join('')}
-    </div>
-
-    <div style="margin-top: 24px; display: flex; gap: 8px;">
-      <button class="btn btn-warn" onclick="testSlowQuery()">Test Slow 450ms Latency API</button>
-      <button class="btn btn-danger" onclick="testServerCrash()">Trigger Real Server Exception</button>
-    </div>
-
-    <div class="status-box" id="logBox">
-      [Ready] Click 'Buy Now' or buttons above. Real HTTP requests will flow through port 4200 and report to Sentinel!
-    </div>
-
-    <div style="margin-top: 20px; font-size: 12px; text-align: center;">
-      <a href="http://localhost:3000" target="_blank" style="color: #103623; font-weight: bold; text-decoration: none;">
-        → View Real Ingested Telemetry on Sentinel Dashboard (Port 3000)
-      </a>
-    </div>
-  </div>
-
+    <p id="status" role="status">Ready. Check Sentinel Logs and Traces to confirm delivery.</p>
+    <a href="${escapeHtml(settings.endpoint)}/dashboard">Open your local Sentinel workspace</a>
+  </main>
   <script>
-    function buyItem(id, name, price) {
-      document.getElementById('logBox').innerText = 'Fired POST /api/checkout for ' + name + ' ($' + price + ')...';
-      fetch('/api/checkout', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ productId: id, amount: price })
-      })
-      .then(r => r.json())
-      .then(data => {
-        document.getElementById('logBox').innerText = '✓ Success: Order ' + data.orderId + ' confirmed! Telemetry sent to Sentinel.';
-      });
+    const status = document.getElementById('status');
+    async function request(path, options) {
+      status.textContent = 'Sending ' + path + '…';
+      try {
+        const response = await fetch(path, options);
+        const data = await response.json();
+        status.textContent = response.ok ? data.message : 'HTTP ' + response.status + ': ' + data.error;
+        status.textContent += ' Check Sentinel to confirm telemetry delivery.';
+      } catch {
+        status.textContent = 'The local request could not be completed.';
+      }
     }
-
-    function testSlowQuery() {
-      document.getElementById('logBox').innerText = 'Fired GET /api/slow-operation (simulating 450ms latency)...';
-      fetch('/api/slow-operation')
-      .then(r => r.json())
-      .then(data => {
-        document.getElementById('logBox').innerText = '✓ Completed in ' + data.latencyMs + 'ms. Latency spike recorded!';
-      });
-    }
-
-    function testServerCrash() {
-      document.getElementById('logBox').innerText = 'Fired GET /api/trigger-crash (triggering 500 error)...';
-      fetch('/api/trigger-crash').then(r => {
-        document.getElementById('logBox').innerText = '✗ Received HTTP ' + r.status + ' Internal Error. Exception logged in Sentinel!';
-      });
-    }
+    document.querySelectorAll('[data-product]').forEach(button => button.addEventListener('click', () =>
+      request('/api/checkout', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({productId:button.dataset.product})})
+    ));
+    document.getElementById('slow').addEventListener('click', () => request('/api/slow-operation'));
+    document.getElementById('error').addEventListener('click', () => request('/api/trigger-crash'));
   </script>
 </body>
-</html>`);
-    return;
-  }
+</html>`;
+}
 
-  // 2. Product Catalog API
-  if (pathname === '/api/catalog') {
-    res.writeHead(200, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify({ success: true, products }));
-    return;
-  }
+function json(res, status, body) {
+  res.writeHead(status, { 'Content-Type': 'application/json' });
+  res.end(JSON.stringify(body));
+}
 
-  // 3. Checkout API
-  if (pathname === '/api/checkout' && req.method === 'POST') {
-    let body = '';
-    req.on('data', (chunk) => (body += chunk));
-    req.on('end', () => {
-      const orderId = `ORD-${Math.floor(Math.random() * 90000 + 10000)}`;
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(
-        JSON.stringify({
-          success: true,
-          orderId,
-          status: 'confirmed',
-          message: 'Order recorded in primary PostgreSQL database',
-        })
-      );
+function checkout(req, res) {
+  let body = '';
+  let tooLarge = false;
+  req.setEncoding('utf8');
+  req.on('data', (chunk) => {
+    if (tooLarge) return;
+    body += chunk;
+    if (Buffer.byteLength(body) > 8192) {
+      tooLarge = true;
+      json(res, 413, { error: 'Sample checkout request is too large' });
+    }
+  });
+  req.on('end', () => {
+    if (tooLarge) return;
+    try {
+      const { productId } = JSON.parse(body);
+      if (!products.some((product) => product.id === productId)) {
+        return json(res, 400, { error: 'Unknown sample product' });
+      }
+      return json(res, 200, {
+        success: true,
+        orderId: 'sample-' + randomUUID(),
+        message: 'Sample checkout completed in memory. Nothing was charged or stored.',
+      });
+    } catch {
+      return json(res, 400, { error: 'Invalid sample checkout request' });
+    }
+  });
+}
+
+function start(settings) {
+  sentinel.initMonitoring({
+    projectId: settings.projectId,
+    ingestionKey: settings.ingestionKey,
+    endpoint: settings.endpoint,
+    serviceName: 'sample-storefront',
+  });
+  const instrument = sentinel.middleware();
+  const server = http.createServer((req, res) => {
+    instrument(req, res, () => {
+      const pathname = new URL(req.url, 'http://127.0.0.1').pathname;
+      if (pathname === '/' && req.method === 'GET') {
+        res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+        return res.end(storefront(settings));
+      }
+      if (pathname === '/api/catalog' && req.method === 'GET') {
+        return json(res, 200, { success: true, products });
+      }
+      if (pathname === '/api/checkout' && req.method === 'POST') {
+        return checkout(req, res);
+      }
+      if (pathname === '/api/slow-operation' && req.method === 'GET') {
+        const startedAt = Date.now();
+        return setTimeout(() => {
+          const latencyMs = Date.now() - startedAt;
+          json(res, 200, {
+            success: true,
+            latencyMs,
+            message: `Sample request took ${latencyMs} ms.`,
+          });
+        }, 450);
+      }
+      if (pathname === '/api/trigger-crash' && req.method === 'GET') {
+        sentinel.captureException(new Error('Synthetic storefront error'), {
+          endpoint: '/api/trigger-crash',
+        });
+        return json(res, 500, { error: 'Synthetic error (the local server is still running)' });
+      }
+      return json(res, 404, { error: 'Sample route not found' });
     });
-    return;
-  }
-
-  // 4. Slow Endpoint (Simulating high latency bottleneck)
-  if (pathname === '/api/slow-operation') {
-    const delay = Math.floor(Math.random() * 200) + 350;
-    setTimeout(() => {
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ success: true, latencyMs: delay }));
-    }, delay);
-    return;
-  }
-
-  // 5. Crash / Error Endpoint
-  if (pathname === '/api/trigger-crash') {
-    const crashError = new Error(
-      'DatabaseConnectionTimeout: ResourceRequest timed out after 5000ms on order-pool'
+  });
+  server.listen(settings.port, '127.0.0.1', () => {
+    console.log(
+      `Synthetic store at http://127.0.0.1:${settings.port}; verify receipts in Sentinel.`
     );
-    sentinel.captureException(crashError, {
-      endpoint: '/api/trigger-crash',
-      severity: 'critical',
-    });
-    res.writeHead(500, { 'Content-Type': 'application/json' });
-    res.end(
-      JSON.stringify({
-        success: false,
-        error: 'DatabaseConnectionTimeout: Pool exhausted (50/50 connections occupied)',
-      })
-    );
-    return;
+  });
+  return server;
+}
+
+if (require.main === module) {
+  let settings;
+  try {
+    settings = config(process.env);
+  } catch (error) {
+    console.error(error.message);
+    process.exitCode = 1;
   }
+  if (settings) start(settings);
+}
 
-  // 404 Handler
-  res.writeHead(404, { 'Content-Type': 'application/json' });
-  res.end(JSON.stringify({ error: 'Route not found' }));
-});
-
-server.listen(PORT, () => {
-  console.log(`[Acme Storefront] Live customer app running on http://localhost:${PORT}`);
-  console.log(
-    `[Acme Storefront] Instrumented with @sentinel-observability/node -> reporting to http://localhost:3000`
-  );
-
-  // Simulated traffic: runs occasionally (every 60s) so it doesn't flood user's logs
-  setInterval(() => {
-    http
-      .get(`http://localhost:${PORT}/api/catalog`, (res) => {
-        res.resume();
-      })
-      .on('error', () => {});
-  }, 60000);
-});
+module.exports = { config, storefront, start };

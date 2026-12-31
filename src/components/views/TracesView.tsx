@@ -66,8 +66,8 @@ export function TracesView() {
             Distributed Tracing Waterfall
           </h1>
           <p className="text-xs sm:text-sm text-ink-600 mt-1 max-w-2xl leading-relaxed">
-            Follow a single distributed request from frontend fetch through API gateway,
-            authentication middleware, PostgreSQL, and third-party payment gateways.
+            Inspect recorded spans and their parent relationships. Missing instrumentation is not
+            reconstructed.
           </p>
         </div>
 
@@ -76,7 +76,7 @@ export function TracesView() {
           className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-forest-200 bg-forest-50 text-forest-800 text-xs font-medium hover:bg-forest-100 transition-colors shadow-2xs self-start md:self-auto"
         >
           <Sparkles className="w-3.5 h-3.5 text-forest-700" />
-          <span>Explain Trace Anomaly with AI</span>
+          <span>Open AI investigation</span>
         </button>
       </div>
 
@@ -84,12 +84,7 @@ export function TracesView() {
         <EmptyStateCard
           icon={GitCommit}
           title="No Distributed Traces Ingested"
-          description="Sentinel automatically correlates OpenTelemetry traces across microservices using W3C traceparent headers. Start sending spans to view flame graphs, latency waterfalls, and database query timings."
-          codeSnippet={`// Instrument Express / Fastify / Next.js
-const { trace } = require('@sentinel/node');
-await trace('order:checkout', async (span) => {
-  // your business logic here
-});`}
+          description="Send spans with matching trace IDs and parent relationships to inspect their recorded duration and waterfall."
           primaryAction={{
             label: 'Quickstart SDK Integration',
             onClick: () => setOnboardingOpen?.(true),

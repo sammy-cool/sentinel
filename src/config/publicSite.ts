@@ -1,4 +1,9 @@
 export const repositoryUrl = 'https://github.com/sammy-cool/sentinel';
+export const publicTitle = 'Sentinel | Open-source application monitoring';
+export const publicDescription =
+  'Self-host Sentinel to investigate slow requests with traces, logs, errors and browser performance measurements. Pre-release, single-operator software.';
+export const socialImageAlt =
+  'Sentinel — find slow requests with self-hosted traces, logs and browser telemetry. Open-source, pre-release.';
 
 export function publicOrigin(): string {
   const configured =

@@ -1,20 +1,8 @@
 'use client';
 
-import React, { useState } from 'react';
+import React from 'react';
 import { useTelemetry } from '@/lib/telemetryContext';
-import {
-  BarChart3,
-  TrendingUp,
-  Layers,
-  Clock,
-  ArrowUpRight,
-  Plus,
-  Filter,
-  Activity,
-  Server,
-  AlertTriangle,
-  CheckCircle2,
-} from 'lucide-react';
+import { BarChart3, ArrowUpRight } from 'lucide-react';
 
 export function AnalyticsView() {
   const {
@@ -23,37 +11,29 @@ export function AnalyticsView() {
     traces = [],
     projects = [],
     metrics = [],
-    addToast,
+    setActiveTab,
   } = useTelemetry();
-  const [selectedService, setSelectedService] = useState<string>('all');
-
   const totalEvents = logs.length + errors.length + traces.length;
-  const errorCount = errors.length + logs.filter((l) => l.level === 'ERROR').length;
-  const overallErrorRate =
-    totalEvents > 0 ? Number(((errorCount / totalEvents) * 100).toFixed(2)) : 0;
-
-  // Derive unique services and their telemetry profile
-  const serviceStatsMap = new Map<string, { logs: number; errors: number; lastActive: string }>();
-
+  const serviceStatsMap = new Map<
+    string,
+    { logs: number; errorLogs: number; errorGroups: number }
+  >();
   logs.forEach((log) => {
-    const s = log.service || 'core-platform';
-    const entry = serviceStatsMap.get(s) || { logs: 0, errors: 0, lastActive: log.timestamp };
+    const service = log.service || 'Unknown service';
+    const entry = serviceStatsMap.get(service) || { logs: 0, errorLogs: 0, errorGroups: 0 };
     entry.logs += 1;
-    if (log.level === 'ERROR') entry.errors += 1;
-    serviceStatsMap.set(s, entry);
+    if (log.level === 'ERROR') entry.errorLogs += 1;
+    serviceStatsMap.set(service, entry);
   });
-
-  errors.forEach((err) => {
-    const s = err.service || 'core-platform';
-    const entry = serviceStatsMap.get(s) || { logs: 0, errors: 0, lastActive: err.lastSeen };
-    entry.errors += err.occurrences || 1;
-    serviceStatsMap.set(s, entry);
+  errors.forEach((error) => {
+    const service = error.service || 'Unknown service';
+    const entry = serviceStatsMap.get(service) || { logs: 0, errorLogs: 0, errorGroups: 0 };
+    entry.errorGroups += 1;
+    serviceStatsMap.set(service, entry);
   });
-
   const servicesList = Array.from(serviceStatsMap.entries()).map(([service, stats]) => {
-    const total = stats.logs + stats.errors;
-    const rate = total > 0 ? Number(((stats.errors / total) * 100).toFixed(1)) : 0;
-    return { service, ...stats, total, rate };
+    const rate = stats.logs ? ((stats.errorLogs / stats.logs) * 100).toFixed(1) + '%' : '—';
+    return { service, ...stats, rate };
   });
 
   // Log levels count
@@ -64,10 +44,12 @@ export function AnalyticsView() {
   const safeLogsLength = Math.max(logs.length, 1);
 
   const peakThroughput = metrics.length > 0 ? Math.max(...metrics.map((m) => m.requests)) : 0;
-  const avgLatency =
-    metrics.length > 0
-      ? Math.round(metrics.reduce((acc, m) => acc + m.latency, 0) / metrics.length)
-      : 0;
+  const spanCount = metrics.reduce((acc, point) => acc + point.requests, 0);
+  const avgLatency = spanCount
+    ? Math.round(
+        metrics.reduce((acc, point) => acc + point.latency * point.requests, 0) / spanCount
+      )
+    : null;
 
   return (
     <div className="space-y-6 animate-fadeIn pb-12">
@@ -82,23 +64,16 @@ export function AnalyticsView() {
             Telemetry Analytics & Metrics Breakdown
           </h1>
           <p className="text-xs sm:text-sm text-ink-600 mt-1 max-w-2xl leading-relaxed">
-            Multi-service event correlation and latency distributions computed directly from
-            Sentinel&apos;s SQLite WAL telemetry ledger.
+            Counts of loaded telemetry records and hourly span measurements from the selected scope.
           </p>
         </div>
 
         <button
-          onClick={() =>
-            addToast({
-              type: 'info',
-              title: 'Custom Dashboard Saved',
-              message: 'Current widget layout pinned to organization overview.',
-            })
-          }
+          onClick={() => setActiveTab('reports')}
           className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-forest-800 text-white text-xs font-semibold hover:bg-forest-900 transition-colors shadow-2xs self-start md:self-auto"
         >
-          <Plus className="w-4 h-4" />
-          <span>Save Dashboard View</span>
+          <ArrowUpRight className="w-4 h-4" />
+          <span>Open reports</span>
         </button>
       </div>
 
@@ -108,21 +83,21 @@ export function AnalyticsView() {
         <div className="p-5 bg-white rounded-xl border border-border shadow-soft flex flex-col justify-between">
           <div>
             <div className="flex items-center justify-between text-xs text-ink-500 font-medium">
-              <span>Ingested Events in Window</span>
+              <span>Loaded telemetry records</span>
               <span className="font-mono text-forest-800 font-semibold bg-forest-50 px-2 py-0.5 rounded text-[11px]">
-                Active Stream
+                Loaded sample
               </span>
             </div>
             <div className="mt-2 font-display text-3xl font-bold text-ink-900 tabular-nums">
               {totalEvents.toLocaleString()}
             </div>
             <p className="text-xs text-ink-600 mt-1">
-              Real-time events captured across logs, errors, and distributed trace spans.
+              Count of loaded log entries, error groups and traces; not a count of unique requests.
             </p>
           </div>
           <div className="mt-4 pt-3 border-t border-border text-[11px] text-ink-500 flex justify-between font-mono">
             <span>Logs: {logs.length}</span>
-            <span>Spans: {traces.length}</span>
+            <span>Traces: {traces.length}</span>
             <span>Errors: {errors.length}</span>
           </div>
         </div>
@@ -131,22 +106,25 @@ export function AnalyticsView() {
         <div className="p-5 bg-white rounded-xl border border-border shadow-soft flex flex-col justify-between">
           <div>
             <div className="flex items-center justify-between text-xs text-ink-500 font-medium">
-              <span>Peak Cluster Throughput</span>
+              <span>Peak hourly span count</span>
               <span className="font-mono text-forest-800 font-semibold bg-forest-50 px-2 py-0.5 rounded text-[11px]">
                 Observed Peak
               </span>
             </div>
             <div className="mt-2 font-display text-3xl font-bold text-ink-900 tabular-nums">
               {peakThroughput.toLocaleString()}{' '}
-              <span className="text-base font-normal text-ink-500">req/s</span>
+              <span className="text-base font-normal text-ink-500">spans/hour</span>
             </div>
             <p className="text-xs text-ink-600 mt-1">
-              Sustained peak request volume across all monitored service routes.
+              Largest hourly bucket of recorded spans in the past 24 hourly buckets.
             </p>
           </div>
           <div className="mt-4 pt-3 border-t border-border text-[11px] text-ink-500 flex justify-between font-mono">
-            <span>Avg Latency: {avgLatency}ms</span>
-            <span className="text-forest-700">Error Rate: {overallErrorRate}%</span>
+            <span>Mean span duration: {avgLatency === null ? '—' : `${avgLatency}ms`}</span>
+            <span className="text-forest-700">
+              Error logs:{' '}
+              {logs.length ? `${((errLogLevelCount / logs.length) * 100).toFixed(1)}%` : '—'}
+            </span>
           </div>
         </div>
 
@@ -154,21 +132,21 @@ export function AnalyticsView() {
         <div className="p-5 bg-white rounded-xl border border-border shadow-soft flex flex-col justify-between">
           <div>
             <div className="flex items-center justify-between text-xs text-ink-500 font-medium">
-              <span>Instrumented Services</span>
+              <span>Services in loaded logs/errors</span>
               <span className="font-mono text-forest-800 font-semibold bg-forest-50 px-2 py-0.5 rounded text-[11px]">
-                {servicesList.length} Connected
+                {servicesList.length} observed
               </span>
             </div>
             <div className="mt-2 font-display text-3xl font-bold text-ink-900 tabular-nums">
               {servicesList.length}
             </div>
             <p className="text-xs text-ink-600 mt-1">
-              Active backend, worker, and frontend services reporting telemetry.
+              Service names observed in loaded log entries or error groups.
             </p>
           </div>
           <div className="mt-4 pt-3 border-t border-border text-[11px] text-ink-500 flex justify-between font-mono">
             <span>Projects: {projects.length}</span>
-            <span className="text-forest-700">Operational</span>
+            <span className="text-forest-700">Loaded sample</span>
           </div>
         </div>
       </div>
@@ -253,7 +231,7 @@ export function AnalyticsView() {
       <div className="p-5 bg-white rounded-xl border border-border shadow-soft">
         <div className="flex items-center justify-between mb-4 pb-2 border-b border-border">
           <h3 className="font-display text-base font-semibold text-ink-900">
-            Service Telemetry Volume & Error Ratios
+            Service log and error summary
           </h3>
           <span className="text-xs text-ink-500 font-mono">Fleet Breakdown</span>
         </div>
@@ -263,39 +241,30 @@ export function AnalyticsView() {
             No active service events recorded yet. Ingest telemetry to view breakdown.
           </div>
         ) : (
-          <div className="overflow-x-auto">
+          <div
+            role="region"
+            aria-label="Service log and error summary"
+            tabIndex={0}
+            className="overflow-x-auto"
+          >
             <table className="w-full text-xs text-left">
               <thead className="bg-paper-100 text-ink-500 font-semibold border-b border-border">
                 <tr>
                   <th className="py-2.5 px-3">Service Identifier</th>
-                  <th className="py-2.5 px-3">Total Events</th>
-                  <th className="py-2.5 px-3">Logged Errors</th>
-                  <th className="py-2.5 px-3">Error Rate</th>
-                  <th className="py-2.5 px-3 text-right">Health Status</th>
+                  <th className="py-2.5 px-3">Log entries</th>
+                  <th className="py-2.5 px-3">Error-level logs</th>
+                  <th className="py-2.5 px-3">Error-log share</th>
+                  <th className="py-2.5 px-3 text-right">Error groups</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
                 {servicesList.map((s) => (
                   <tr key={s.service} className="hover:bg-paper-50/60 transition-colors">
                     <td className="py-3 px-3 font-semibold text-ink-900 font-mono">{s.service}</td>
-                    <td className="py-3 px-3 text-ink-700 font-mono">{s.total}</td>
-                    <td className="py-3 px-3 text-ink-700 font-mono">{s.errors}</td>
-                    <td className="py-3 px-3 font-mono">
-                      <span className={s.rate > 5 ? 'text-coral-700 font-bold' : 'text-forest-700'}>
-                        {s.rate}%
-                      </span>
-                    </td>
-                    <td className="py-3 px-3 text-right">
-                      {s.rate > 5 ? (
-                        <span className="inline-flex items-center gap-1 text-[11px] text-coral-700 font-semibold bg-coral-50 border border-coral-200 px-2 py-0.5 rounded">
-                          <AlertTriangle className="w-3 h-3 text-coral-600" /> Degraded
-                        </span>
-                      ) : (
-                        <span className="inline-flex items-center gap-1 text-[11px] text-forest-800 font-semibold bg-forest-50 border border-forest-200 px-2 py-0.5 rounded">
-                          <CheckCircle2 className="w-3 h-3 text-forest-600" /> Healthy
-                        </span>
-                      )}
-                    </td>
+                    <td className="py-3 px-3 text-ink-700 font-mono">{s.logs}</td>
+                    <td className="py-3 px-3 text-ink-700 font-mono">{s.errorLogs}</td>
+                    <td className="py-3 px-3 font-mono">{s.rate}</td>
+                    <td className="py-3 px-3 text-right font-mono">{s.errorGroups}</td>
                   </tr>
                 ))}
               </tbody>

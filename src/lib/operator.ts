@@ -41,3 +41,10 @@ export function requireOperator(req: NextRequest) {
   }
   return null;
 }
+
+// The shared credential identifies an operator capability, never an individual account.
+export const sharedOperatorActor = {
+  name: 'Shared operator',
+  email: '',
+  role: 'Operator',
+} as const;

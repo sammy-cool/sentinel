@@ -1,7 +1,10 @@
+import { IngestionNotPersistedError } from '@/lib/ingestionPersistence';
 import crypto from 'node:crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import { serverStore } from '@/lib/serverStore';
 import { getCorsHeaders, handleCorsPreflight, parseJsonRequest } from '@/lib/cors';
+
+import { countOtlpRecords, MAX_INGEST_RECORDS, validIngestionRecord } from '@/lib/ingestionLimits';
 
 export const dynamic = 'force-dynamic';
 
@@ -39,11 +42,8 @@ function isSpanError(status?: any, spanAttrs: Record<string, string> = {}): bool
   return httpStatus >= 500;
 }
 
-async function processResourceSpans(
-  resourceSpans: any[],
-  fallbackProjectId: string
-): Promise<number> {
-  let count = 0;
+function prepareResourceSpans(resourceSpans: any[], fallbackProjectId: string) {
+  const prepared = [];
   for (const rs of resourceSpans) {
     const resourceAttrs = parseOtlpAttributes(rs.resource?.attributes);
     const serviceName = resourceAttrs['service.name'] || 'otlp-service';
@@ -54,26 +54,36 @@ async function processResourceSpans(
         const durationMs = calculateSpanDuration(span.startTimeUnixNano, span.endTimeUnixNano);
         const error = isSpanError(span.status, spanAttrs);
 
-        await serverStore.ingestSpan(
-          {
-            projectId: fallbackProjectId,
-            traceId: span.traceId || `tr_${crypto.randomBytes(6).toString('hex')}`,
-            parentId: span.parentSpanId || null,
-            id: span.spanId || `sp_${crypto.randomBytes(4).toString('hex')}`,
-            name: span.name || 'OTLP Span',
-            service: serviceName,
-            durationMs: Math.max(1, durationMs),
-            startOffsetMs: 0,
-            status: error ? 'error' : 'ok',
-            tags: { ...resourceAttrs, ...spanAttrs },
-          },
-          fallbackProjectId
-        );
-        count++;
+        const item = {
+          projectId: fallbackProjectId,
+          traceId: span.traceId || `tr_${crypto.randomBytes(6).toString('hex')}`,
+          parentId: span.parentSpanId || null,
+          id: span.spanId || `sp_${crypto.randomBytes(4).toString('hex')}`,
+          name: span.name || 'OTLP Span',
+          service: serviceName,
+          durationMs: Math.max(1, durationMs),
+          startOffsetMs: 0,
+          status: error ? 'error' : 'ok',
+          tags: { ...resourceAttrs, ...spanAttrs },
+        };
+        if (!validIngestionRecord(item)) throw new Error('Invalid OTLP record fields');
+        prepared.push(item);
       }
     }
   }
-  return count;
+  return prepared;
+}
+
+function failedIngestion(error: unknown, cors: Record<string, string>) {
+  if (error instanceof IngestionNotPersistedError)
+    return NextResponse.json(
+      { error: error.message, partialWritePossible: true },
+      { status: 409, headers: cors }
+    );
+  return NextResponse.json(
+    { partialWritePossible: true, error: 'Failed to process OTLP traces' },
+    { status: 500, headers: cors }
+  );
 }
 
 export async function POST(request: NextRequest) {
@@ -125,7 +135,24 @@ export async function POST(request: NextRequest) {
     }
 
     const resourceSpans = body.resourceSpans || [];
-    const totalIngested = await processResourceSpans(resourceSpans, finalProjectId);
+    const count = countOtlpRecords(resourceSpans, 'scopeSpans', 'spans');
+    if (count < 0 || count > MAX_INGEST_RECORDS) {
+      return NextResponse.json(
+        { error: count < 0 ? 'Invalid OTLP record structure' : 'Batch exceeds 250 records' },
+        { status: count < 0 ? 400 : 413, headers: rateHeaders }
+      );
+    }
+    let prepared: ReturnType<typeof prepareResourceSpans>;
+    try {
+      prepared = prepareResourceSpans(resourceSpans, finalProjectId);
+    } catch {
+      return NextResponse.json(
+        { error: 'Invalid OTLP record fields' },
+        { status: 400, headers: rateHeaders }
+      );
+    }
+    for (const item of prepared) await serverStore.ingestSpan(item, finalProjectId, true);
+    const totalIngested = prepared.length;
 
     return NextResponse.json(
       {
@@ -135,10 +162,7 @@ export async function POST(request: NextRequest) {
       },
       { headers: rateHeaders }
     );
-  } catch {
-    return NextResponse.json(
-      { error: 'Failed to process OTLP traces' },
-      { status: 400, headers: cors }
-    );
+  } catch (error) {
+    return failedIngestion(error, cors);
   }
 }

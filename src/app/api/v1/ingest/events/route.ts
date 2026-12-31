@@ -1,3 +1,4 @@
+import { IngestionNotPersistedError } from '@/lib/ingestionPersistence';
 import { NextRequest, NextResponse } from 'next/server';
 import { serverStore } from '@/lib/serverStore';
 import { getCorsHeaders, handleCorsPreflight, parseJsonRequest } from '@/lib/cors';
@@ -55,17 +56,20 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const logEntry = await serverStore.addLog({
-      projectId,
-      level: (level.toUpperCase() as any) || 'INFO',
-      service: service || 'external-app',
-      message: message || `Custom event: ${event || 'unnamed'}`,
-      attributes: {
-        ...attributes,
-        clientIp: req.headers.get('x-forwarded-for') || '127.0.0.1',
-        userAgent: req.headers.get('user-agent') || 'unknown',
+    const logEntry = await serverStore.addLog(
+      {
+        projectId,
+        level: (level.toUpperCase() as any) || 'INFO',
+        service: service || 'external-app',
+        message: message || `Custom event: ${event || 'unnamed'}`,
+        attributes: {
+          ...attributes,
+          clientIp: req.headers.get('x-forwarded-for') || '127.0.0.1',
+          userAgent: req.headers.get('user-agent') || 'unknown',
+        },
       },
-    });
+      true
+    );
 
     return NextResponse.json(
       {
@@ -78,7 +82,12 @@ export async function POST(req: NextRequest) {
       },
       { headers: rateHeaders }
     );
-  } catch {
+  } catch (error) {
+    if (error instanceof IngestionNotPersistedError)
+      return NextResponse.json(
+        { success: false, error: error.message, partialWritePossible: false },
+        { status: 409, headers: corsHeaders }
+      );
     return NextResponse.json(
       { success: false, error: 'Internal Ingestion Error' },
       { status: 500, headers: corsHeaders }

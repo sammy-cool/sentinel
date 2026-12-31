@@ -1,4 +1,4 @@
-import { requireOperator } from '@/lib/operator';
+import { requireOperator, sharedOperatorActor } from '@/lib/operator';
 import { NextRequest, NextResponse } from 'next/server';
 import { serverStore } from '@/lib/serverStore';
 import { getCorsHeaders, handleCorsPreflight, parseJsonRequest } from '@/lib/cors';
@@ -90,6 +90,7 @@ async function updatePolicy(
   const updated = await serverStore.updateProjectRotationPolicy(id, {
     rotationSchedule,
     autoRotate,
+    actor: sharedOperatorActor,
   });
   if (!updated) {
     return NextResponse.json(
@@ -128,7 +129,7 @@ export async function PATCH(req: NextRequest) {
 
     // Background or on-demand automated rotation evaluation
     if (action === 'check-rotations') {
-      const rotated = await serverStore.checkAndRotateDueKeys();
+      const rotated = await serverStore.checkAndRotateDueKeys(sharedOperatorActor);
       return NextResponse.json(
         { success: true, count: rotated.length, data: rotated },
         { headers: corsHeaders }
@@ -144,7 +145,10 @@ export async function PATCH(req: NextRequest) {
 
     // Explicit Key Rotation Action
     if (action === 'rotate-key') {
-      const result = await serverStore.rotateProjectKey(id, { retainSecondary });
+      const result = await serverStore.rotateProjectKey(id, {
+        retainSecondary,
+        actor: sharedOperatorActor,
+      });
       if (!result) {
         return NextResponse.json(
           { success: false, error: 'Project not found' },

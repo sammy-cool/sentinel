@@ -24,7 +24,7 @@ npm run test:coverage
 
 ## Reporting results
 
-`npm run test:coverage` reruns the suites with c8. The report includes TypeScript and TSX under `src`, including files that never ran. Review statements, branches, functions and lines in the summary and `coverage/lcov.info`. Confirm source mapping for compiled Next.js routes. Browser SDKs, deployment manifests and scripts are outside this measurement.
+`npm run test:coverage` reruns the suites with c8. The report includes TypeScript and TSX under `src`, including files that never ran. Review statements, branches, functions and lines in the summary and `coverage/lcov.info`. Confirm source mapping for compiled Next.js routes. Browser SDKs, deployment manifests and scripts are outside this measurement. The coverage command enforces minimum aggregate floors of 71% lines/statements, 73% branches and 83% functions, rounded down from the verified 10d0375 baseline (71.01%, 73.30%, 83.92%). These are regression floors, not the 100% target or a SonarQube gate; improve them with meaningful tests rather than relaxing scope or thresholds.
 
 - Add a regression test for each fix. Report suite totals, skipped checks and coverage scope separately. Target 100% coverage. A passing suite measures test outcomes. SonarJS lint runs locally. Only report a SonarQube quality gate from an actual analysis of the revision.
 - Keep the light forest and paper palette, use live project data and provide empty, loading and recovery states. Check keyboard access, focus restoration, labels, zoom, 44 px touch targets and overflow at 320 px and desktop widths. Include screenshots without credentials or customer records.

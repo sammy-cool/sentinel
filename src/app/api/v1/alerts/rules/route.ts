@@ -65,7 +65,13 @@ export async function POST(req: NextRequest) {
     });
 
     return NextResponse.json({ success: true, data: rule }, { status: 201, headers: corsHeaders });
-  } catch {
+  } catch (error) {
+    if (error instanceof Error && error.message.includes('Operational project does not exist')) {
+      return NextResponse.json(
+        { success: false, error: 'Select an existing project' },
+        { status: 409, headers: corsHeaders }
+      );
+    }
     return NextResponse.json(
       { success: false, error: 'Unable to complete the request' },
       { status: 500, headers: corsHeaders }
